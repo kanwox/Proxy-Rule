@@ -1503,15 +1503,11 @@ function main(params, profileName) {
             ? subDNS.ipv6
             : ipv6Enabled;
 
-    // 客户端/订阅显式设置 dns.listen 时原样继承，缺省回落至回环非特权端口 127.0.0.1:1053
-    const dnsListen =
-        typeof subDNS.listen === "string" && subDNS.listen.trim() !== ""
-            ? subDNS.listen.trim()
-            : "127.0.0.1:1053";
-
     params.dns = {
         enable: true,
-        listen: dnsListen,
+        // 固定回环 + 非特权端口：订阅常见 0.0.0.0:53，被系统 DNS 占住或在非 root 环境绑定会触发 Permission denied (os error 13)；
+        // 要给局域网设备当 DNS 用时改这一行并自行确认端口与防火墙
+        listen: "127.0.0.1:1053",
         ipv6: dnsIPv6,
         ...(subDNS["append-system"] === false
             ? { "append-system": false }

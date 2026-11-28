@@ -1514,7 +1514,7 @@ check("concord-contract: 不兼容告警源被静默清除（含 B5 保留 ECH�
     assert.equal(warnings.length, 0, "清洗不应产生日志: " + warnings.join("; "));
 });
 
-check("concord-contract: B10 尊重订阅与客户端设置（非默认 dns.listen 继承与缺省值、append-system）", () => {
+check("concord-contract: B10 尊重订阅与客户端设置（固定 dns.listen 127.0.0.1:1053、append-system）", () => {
     const { main } = loadConcord();
     const out = main({
         proxies: [C_OK],
@@ -1527,7 +1527,7 @@ check("concord-contract: B10 尊重订阅与客户端设置（非默认 dns.list
         "geox-url": { mmdb: "https://example.com/geo.mmdb" },
         tun: { enable: true, stack: "gvisor", mtu: 1500, "auto-route": false },
         dns: {
-            listen: "127.0.0.1:5353",
+            listen: "0.0.0.0:53",
             "append-system": false,
             nameserver: ["https://dns.example/dns-query"]
         },
@@ -1543,18 +1543,24 @@ check("concord-contract: B10 尊重订阅与客户端设置（非默认 dns.list
     assert.equal(out.tun.stack, "gvisor", "合法栈应继承");
     assert.equal(out.tun.mtu, 1500);
     assert.equal(out.tun["auto-route"], false);
-    assert.equal(out.dns.listen, "127.0.0.1:5353", "非默认 dns.listen 应原样继承");
+    assert.equal(out.dns.listen, "127.0.0.1:1053", "dns.listen 应固定为 127.0.0.1:1053（与 Clash_rule.js 一致）");
     assert.equal(out.dns["append-system"], false, "显式 append-system: false 应保留");
     assert.ok(out.dns.nameserver.includes("https://dns.example/dns-query"), "订阅 DNS 应继承");
     assert.equal(out.profile["store-selected"], false, "订阅 profile 应优先");
 
-    // 省略 dns.listen 时回退默认 127.0.0.1:1053；append-system: true 不输出
+    // 任意自定义或省略 dns.listen 均固定为 127.0.0.1:1053；append-system: true 不输出
+    const outCustom = main({
+        proxies: [C_OK],
+        dns: { listen: "127.0.0.1:5353", "append-system": true }
+    });
+    assert.equal(outCustom.dns.listen, "127.0.0.1:1053", "自定义 dns.listen 也应统一固定为 127.0.0.1:1053");
+    assert.equal(outCustom.dns["append-system"], undefined, "append-system: true 不应透传");
+
     const outDefault = main({
         proxies: [C_OK],
-        dns: { "append-system": true }
+        dns: {}
     });
-    assert.equal(outDefault.dns.listen, "127.0.0.1:1053", "省略 dns.listen 时应回退默认 127.0.0.1:1053");
-    assert.equal(outDefault.dns["append-system"], undefined, "append-system: true 不应透传");
+    assert.equal(outDefault.dns.listen, "127.0.0.1:1053", "省略 dns.listen 时应输出 127.0.0.1:1053");
 });
 
 check("concord-contract: B4/B7/B8/B9/B11/C1/C2/C4 运行时专项回归", () => {
