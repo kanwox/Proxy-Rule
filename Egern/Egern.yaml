@@ -19,10 +19,13 @@ bypass_tunnel_proxy:
   - "*.local"
   - "*.lan"
   - "*.home.arpa"
+  - "*.home"
 real_ip_domains:
   - "*.lan"
   - "*.local"
   - "*.home.arpa"
+  - "*.home"
+  - "*.push.apple.com"
   - "*.ntp.org"
   - time.apple.com
   - time.asia.apple.com
@@ -34,9 +37,15 @@ real_ip_domains:
   - ntp.ntsc.ac.cn
   - "*.msftconnecttest.com"
   - "*.msftncsi.com"
+  - captive.apple.com
   - localhost.ptlogin2.qq.com
   - localhost.sec.qq.com
   - localhost.work.weixin.qq.com
+  - "*.cmpassport.com"
+  - id6.me
+  - "*.10099.com.cn"
+  - lancache.steamcontent.com
+  - "stun.*"
   - "*.stun.*"
   - "*.xboxlive.com"
   - "*.playstation.net"
@@ -46,16 +55,18 @@ real_ip_domains:
 dns:
   bootstrap:
     - system
+  # 仅过滤 0.0.0.0 污染/空响应，保留 127.0.0.1 与 ::1 避免与 localhost.ptlogin2.qq.com 等本地登录域冲突
   block_ips:
     - "0.0.0.0"
-    - "127.0.0.1"
-    - "::1"
   upstreams:
+    # 国内 DoH3/DoH：纯 IP 形式免引导解析，h3 与 https 并发竞速（亦可选配 DoQ，如 quic://dns.alidns.com:853）
     china:
+      - h3://223.5.5.5/dns-query
       - https://223.5.5.5/dns-query
       - https://1.12.12.12/dns-query
-    # 海外 DoH：IP 形式免引导解析，经代理规则出站
+    # 海外 DoH3/DoH：IP 形式免引导解析，经代理规则出站（UDP 443 受限时自动回退 https）
     foreign:
+      - h3://1.1.1.1/dns-query
       - https://1.1.1.1/dns-query
       - https://8.8.8.8/dns-query
   # 节点解析强制直连国内 DoH（跳过 forward），防解析循环
@@ -63,9 +74,9 @@ dns:
     - https://223.5.5.5/dns-query
     - https://1.12.12.12/dns-query
   forward:
-    # 广告域名在 DNS 层直接拦截
+    # 广告域名在 DNS 层直接拦截（AWAvenue-Ads-Rule 无 Egern 专属 YAML，采用 Egern 原生支持的 Surge RULE-SET .list）
     - proxy_rule_set:
-        match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/Reject.yaml"
+        match: "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Surge-RULE-SET.list"
         value: reject
         update_interval: 604800
     # 局域网/私网域名交给系统 DNS
@@ -81,7 +92,10 @@ dns:
     - domain_suffix:
         match: home
         value: system
-    # 国内域名走国内 DoH
+    # 国内域名走国内 DoH（先覆盖未收录 .cn 后缀，再按 ChinaDomain.yaml 细分）
+    - domain_suffix:
+        match: cn
+        value: china
     - proxy_rule_set:
         match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/ChinaDomain.yaml"
         value: china
@@ -271,6 +285,10 @@ rules:
       match: home.arpa
       policy: DIRECT
   - ip_cidr:
+      match: 0.0.0.0/8
+      policy: DIRECT
+      no_resolve: true
+  - ip_cidr:
       match: 10.0.0.0/8
       policy: DIRECT
       no_resolve: true
@@ -303,7 +321,7 @@ rules:
       policy: DIRECT
       no_resolve: true
   - rule_set:
-      match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/Reject.yaml"
+      match: "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Surge-RULE-SET.list"
       policy: REJECT
       update_interval: 604800
   # 海外 DoH 强制经主代理出站，避免兜底设为 DIRECT 时解析失效

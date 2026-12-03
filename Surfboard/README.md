@@ -1,6 +1,6 @@
 # Surfboard
 
-适用于 Surfboard 客户端（Android，需 `mobile-2.35.1` 及以上以支持 `update-interval` 自动更新，推荐 `2.36.0+` 以获得 VLESS / REALITY / XHTTP 与 DoH3 / DoQ / DoT 支持）。
+适用于 Surfboard 客户端（Android，需 `mobile-2.36.0+` 以支持 `encrypted-dns-server`（DoH3 / DoQ / DoT）、`update-interval` 自动更新及 VLESS / REALITY / XHTTP）。
 
 ---
 
@@ -31,5 +31,6 @@
 ## ✨ 核心特性
 
 - **地区测速**：内置 5 大地区测速组（HK / JP / SG / TW / US），通过正则自动匹配节点并使用 HTTP 204 测速。
-- **业务分流**：对齐 13 大独立业务组与国内直连分流，内联局域网、Synology 与 Apple TV+ 规则。
-- **DNS 与内网解析**：内置 IP 直连 DoH、`[Host]` 局域网系统解析与常用系统服务 real-ip 白名单。
+- **业务分流与去广告**：对齐 13 大独立业务组；去广告迁移至轻量活跃的 `AWAvenue-Ads-Rule`；国内 IP 使用原生 `GEOIP,CN,DIRECT,no-resolve` 替代超长外部 IP 列表（规避 Surfboard `FINAL` 不支持 `dns-failed` 导致的解析中断与 DNS 泄漏，同时显著降低内存占用）；内联局域网/私网与组播/广播直连规则（IP 规则带 `no-resolve`，与 `[General]` `skip-proxy` 双重保障内网直连）以及 Synology 与 Apple TV+ 规则。
+- **现代加密 DNS 与 QUIC 治理**：采用 IP 直连 DoH3（`h3://223.5.5.5/dns-query`）+ IP 直连 DoH（`https://223.5.5.5/dns-query`、`https://1.12.12.12/dns-query`）并行兜底，配合 `[Host]` 局域网系统解析与运营商一键登录 / 常用服务 `always-real-ip` 白名单；通过 `PROTOCOL,QUIC` 阻断 YouTube（`googlevideo.com`）及代理兜底 QUIC 流量，不误伤国内直连 QUIC。
+- **规则集兼容性说明**：部分业务分流规则集复用自 `Repcz/Tool@X` 的 Surge 规则集，其中包含的 `IP-ASN`（如 Telegram / TikTok）、`URL-REGEX`（如 AI）及 macOS / Windows 桌面端 `PROCESS-NAME` 规则在 Surfboard（Android）中会被静默忽略，不影响配置加载与常规域名分流。

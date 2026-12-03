@@ -1,6 +1,6 @@
 # Concord
 
-适用于支持 JavaScript 扩展脚本的 [Concord](https://github.com/Vialibrex/concord) 内核客户端（如 FlClash），仅支持节点平铺订阅。Concord 是 Rust 实现的独立代理内核，配置采用 Clash 格式；本脚本与 Clash / Mihomo 版保持统一的分流策略，并针对 Concord 的字段支持范围做了净化适配。
+适用于支持 JavaScript 扩展脚本的 [Concord](https://github.com/concord-net/concord) 内核客户端（如 FlClash），仅支持节点平铺订阅。Concord 是 Rust 实现的独立代理内核，配置采用 Clash 格式；本脚本与 Clash / Mihomo 版保持统一的分流策略，并针对 Concord 的字段支持范围做了净化适配。
 
 ---
 
@@ -30,12 +30,13 @@
 
 - **自动分组**：覆盖 23 个国家/地区，同地区节点 ≥2 个自动创建 **Concord 原生 `smart` 智能组**（支持连接失败自动换节点重拨与 1 小时域名粘性，可通过 `REGION_GROUP_TYPE` 切回 `url-test`）。
 - **连接嗅探**：启用 HTTP/TLS/QUIC 嗅探与 `parse-pure-ip`，还原真实域名分流；`skip-domain` 精简为米家与 Apple Push（`+.push.apple.com`）。
-- **DNS 优化**：Fake-IP (ARC) + **`fake-ip-filter-mode: rule`**（Apple / Google / Microsoft / AI 优先 `fake-ip`，避免国内 CDN 域名被 `cn-domain` 截走 `real-ip`），国内 IP-DoH 解析（`223.5.5.5` / `1.12.12.12`），广告域名接入 **AWAvenue-Ads-Rule** 并在 DNS 层直接拒答。
-- **节点净化**：自动过滤流量/到期等提示节点，重名自动编号并同步重写 `dialer-proxy` 引用，为 TLS 节点（`vless`/`vmess`/`trojan`/`anytls`、带 `shadow-tls`/`jls` 的 `snell` 与 XHTTP `download-settings`）补全 Chrome uTLS 指纹（保留 `chrome120`）。
-- **字段净化**：静默剔除 Concord 不支持的顶层/分段死键与节点类型/传输/加密/DNS 协议（原生保留 `tailscale`、`ts://`、`tuic-server` 与 DNS `#网卡名` 绑定），规范化大小写与下划线键名，过滤非法 `DomainTrie` 域名模式，清理非法 hosts 与悬空/成环引用，避免不兼容告警与整份拒载。
+- **DNS 优化**：Fake-IP (ARC) + **`fake-ip-filter-mode: rule`**（Apple / Google / Microsoft / AI 优先 `fake-ip`，避免国内 CDN 域名被 `cn-domain` 截走 `real-ip`；广告域名放行 `real-ip` 以在 DNS 层直接拒答），默认锁定内置海外代理 DoH 防泄漏（如需继承无 `fallback` 的订阅 `nameserver` 可开启 `INHERIT_SUB_DNS`），国内 IP-DoH 解析（`223.5.5.5` / `1.12.12.12`），广告域名接入 **AWAvenue-Ads-Rule** 并在 DNS 层直接拒答。
+- **节点净化**：自动过滤流量/到期等提示节点，重名自动编号并同步重写 `dialer-proxy` 引用，为 TLS 节点（`vless`/`vmess`/`trojan`/`anytls`、带 `shadow-tls`/`jls` 的 `ss` 与 `snell`、以及 XHTTP `download-settings`）补全 Chrome uTLS 指纹（保留 `chrome120`）；同步将 `wireguard`/`masque`/`openvpn` 的 `ip-stack.congestion-controller: bbr3` 回退 `cubic` 并过滤非 UDP/TCP 的 `remote-dns-resolve` DNS 条目。
+- **字段净化**：静默剔除 Concord 不支持的顶层/分段死键与节点类型/传输/加密/DNS 协议（原生保留 `tailscale` 节点、`tuic-server` 与 DNS `#网卡名` 绑定，剔除内核不支持的 `ts://`/`tailscale://`/`et://` 等 DNS 协议），规范化大小写与下划线键名（含 `snell` 版本与 `obfs-opts.mode` 校验），过滤非法 `DomainTrie` 域名模式，清理非法 hosts（含 `*.`/`+.` 通配别名环）与悬空/成环引用，避免不兼容告警与整份拒载。
 - **继承与覆写边界清晰**：
-  - **原样继承**：客户端/订阅自管设置如 `tun`（仅剔除内核不应用的死键）、`mixed-port`、`allow-lan`、`lan-allowed-ips`、`lan-disallowed-ips`、`listeners` / `tunnels` / `ss-config` / `vmess-config`（并自动清洗悬空的 `rule` 与 `proxy` 引用）、`mode`、`log-level`、`external-controller`、`ntp`、`mitm` 等原样透传；`ipv6` 默认开启，若订阅显式设为 `false` 则尊重。
+  - **原样继承**：客户端/订阅自管设置如 `tun`（仅剔除内核不应用的死键）、`mixed-port`、`allow-lan`、`lan-allowed-ips`、`lan-disallowed-ips`、`listeners` / `tunnels` / `ss-config` / `vmess-config`（并自动清洗悬空的 `rule` 与 `proxy` 引用）、`mode`、`log-level`、`external-controller`、`ntp`、`mitm`、`mesh` 及新版 `memory-watchdog` 等可选键原样透传；`ipv6` 默认开启，若订阅显式设为 `false` 则同步关闭 `dns.ipv6` 且省略 `fake-ip-range6`。
   - **脚本覆写**：统一设置 `basicOptions`（`unified-delay`、`tcp-concurrent`、`find-process-mode: off`、TCP 保活）、`sniffer`、DNS 分流（固定 `dns.listen: 127.0.0.1:1053`，避免 53 端口权限/占用错误）与 `fake-ip-filter-mode: rule`、`rule-providers`、`proxy-groups` 与 `rules`。
+- **注意事项**：规则内置 `IN-TYPE,TUN` + `DST-PORT,853` 阻断以防 DoT 绕过分流；Android 如开启系统「私人 DNS」并设为严格指定主机名可能断网，请改为「自动」或关闭。新版 Concord 中 `mesh.tailscale.enable` 默认已变为 `false`（需显式设 `enable: true` 才会加入 tailnet）；移动端/低内存场景可按需启用新版 `memory-watchdog` 等可选键（脚本天然透传）。
 
 ---
 
@@ -55,6 +56,7 @@
 | `CN_DNS_PLAIN` | `["223.5.5.5", "119.29.29.29"]` | 引导 DNS（`default-nameserver`）与直连兜底 DNS（`direct-nameserver`） |
 | `TEST_URL_PROXY` | `"https://www.gstatic.com/generate_204"` | 地区组延迟探测 URL |
 | `PREFER_H3` | `false` | DoH 并发尝试 HTTP/3（UDP 受限环境下建议保持关闭） |
-| `BLOCK_QUIC` | `false` | 阻断 UDP 443 迫使回退 TCP（仅节点不支持 UDP 时开启） |
+| `BLOCK_QUIC` | `false` | 以 `REJECT-DROP` 阻断非国内流量 UDP 443 迫使回退 TCP（不影响 `cn-domain` 国内直连 QUIC） |
+| `INHERIT_SUB_DNS` | `false` | 是否继承无 `fallback` 订阅的 `nameserver`（默认 `false` 锁定海外代理 DoH 防泄漏；企业内网等需使用订阅全局 DNS 时可设为 `true`） |
 
 </div>

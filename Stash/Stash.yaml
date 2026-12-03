@@ -8,6 +8,7 @@ proxy-providers:
     path: ./all.yaml
     benchmark-url: http://www.gstatic.com/generate_204
     benchmark-timeout: 5
+    # 注：stash.wiki 仅在 proxy-groups 级文档化 exclude-filter（iOS/tvOS/macOS 5.1+ Beta），proxy-providers 级未文档化，故保留负向前瞻 filter 以兼容 3.6+/4.3+
     filter: '(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|本站|网址|客服|欢迎|Expire|Traffic|Reset|(剩余|已用|可用|查询|超出|总)流量|流量([:：]|\s*(剩余|已用|可用|重置|耗尽|不足|提醒|查询|统计|清零))|(到期|过期|剩余|重置|更新|刷新|有效)时间|时间[:：]|(官网|最新|发布|永久|备用|防失联|防走丢)地址|地址[:：]|有效期|有效至|(QQ|TG|Telegram|电报|交流|官方|通知|用户)群|群([:：|｜\s]|$)|加群|入群|群聊|群号|群组|群链接|加入(我们|群|TG|电报|频道|Telegram|QQ)|防(失联|走丢)|(^|[^A-Za-z0-9])(\d+\s*Days?|(Data|Used|Left|Remain|Quota)\s*[:：\s]*\d+(\.\d+)?\s*(GB|TB)|\d+(\.\d+)?\s*(GB|TB)\s*/\s*\d+(\.\d+)?\s*(GB|TB))([^A-Za-z0-9]|$))).*$'
 
 dns:
@@ -16,19 +17,24 @@ dns:
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
+  # DoH3（#h3=true）与 DoH 并发竞速，UDP 443 受限时自动回退 DoH；亦可选配 DoQ（如 quic://dns.alidns.com:853）
   nameserver:
+    - 'https://223.5.5.5/dns-query#h3=true'
     - https://223.5.5.5/dns-query
     - https://1.12.12.12/dns-query
-  # 注：Stash 不支持 rcode:// 否定回答；iOS 3.7+ / macOS 4.4+ 可在下方 ads-domain 规则追加 ,pre-matching 实现 DNS 层拦截
+  # iOS / tvOS 3.6+ / macOS 4.3+ 支持 rcode:// 否定回答，配合 fake-ip-filter 实现 DNS 层拒答广告；iOS / tvOS / macOS 5.0+ 另可在下方 ads-domain 规则追加 ,pre-matching
   nameserver-policy:
     'rule-set:private-domain':
       - system
+    'rule-set:ads-domain': ['rcode://name_error']
   proxy-server-nameserver:
     - https://223.5.5.5/dns-query
     - https://1.12.12.12/dns-query
   fake-ip-filter:
     - 'rule-set:cn-domain'
     - 'rule-set:private-domain'
+    - 'rule-set:ads-domain'
+    - '+.home'
     - '+.ntp.org'
     - '+.stun.*'
     - '+.stun.*.*'
@@ -45,9 +51,14 @@ dns:
     - 'ntp.ntsc.ac.cn'
     - '+.msftconnecttest.com'
     - '+.msftncsi.com'
+    - 'captive.apple.com'
     - 'localhost.ptlogin2.qq.com'
     - 'localhost.sec.qq.com'
     - 'localhost.work.weixin.qq.com'
+    - '+.cmpassport.com'
+    - 'id6.me'
+    - '+.10099.com.cn'
+    - 'lancache.steamcontent.com'
     - '+.xboxlive.com'
     - '+.playstation.net'
     - '+.xbox.com'
@@ -143,6 +154,14 @@ proxy-groups:
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
+  # 地区自动测速组：Stash iOS / tvOS / macOS 5.1+ Beta 可按需切换为 type: smart（smart 组不使用 interval/tolerance/lazy，支持可选 policy-priority）：
+  # - name: HK
+  #   type: smart
+  #   hidden: true
+  #   icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/hk.png
+  #   use: [All]
+  #   filter: '(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z0-9])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)'
+  #   # policy-priority: 'Premium:0.7;x3|3x:1.5'
   - name: HK
     type: url-test
     hidden: true
@@ -359,7 +378,7 @@ rules:
   - IP-CIDR6,::/128,REJECT,no-resolve
   - RULE-SET,private-domain,DIRECT
   - RULE-SET,lan-cidr,DIRECT,no-resolve
-  # Stash iOS 3.7+ / macOS 4.4+ 可追加 ,pre-matching 实现 DNS 层拦截
+  # Stash iOS / tvOS / macOS 5.0+ 可追加 ,pre-matching 提前至建连前拦截（3.6–4.x 已通过上方 nameserver-policy 的 rcode://name_error 在 DNS 层拒答）
   - RULE-SET,ads-domain,REJECT-DROP,no-track
   - RULE-SET,synology-domain,DIRECT
   - AND,((DST-PORT,123),(NETWORK,udp)),DIRECT

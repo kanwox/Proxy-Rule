@@ -12,7 +12,8 @@ const CN_DNS_DOH = [
 const CN_DNS_PLAIN = ["223.5.5.5", "119.29.29.29"];
 const TEST_URL_PROXY = "https://www.gstatic.com/generate_204";
 const PREFER_H3 = false;          // DoH 并发尝试 HTTP/3：UDP 被限速或不支持时反而更慢
-const BLOCK_QUIC = false;         // 拒绝 UDP 443 迫使回退 TCP；仅节点不支持 UDP 时开（国内直连 QUIC 会一并回退）
+const BLOCK_QUIC = false;         // 拒绝非国内流量 UDP 443（REJECT-DROP）迫使回退 TCP；仅节点不支持 UDP 时开
+const INHERIT_SUB_DNS = false;    // 是否继承无 fallback 订阅的 nameserver（默认锁定脚本内置海外代理 DoH 防泄漏）
 
 // 部分客户端脚本引擎无 console.warn：统一经此降级输出，避免 TypeError 中断转换
 const warnLog = (...args) => {
@@ -53,10 +54,9 @@ function main(params, profileName) {
     );
 
     // 订阅原始 rule-providers 快照：判断 rule-set: 依赖是否确有定义，须在下方覆写前读取
-    const subRuleProviders = Object.assign(
-        {},
-        params["rule-providers"] || {}
-    );
+    const subRuleProviders = isPlainObject(params["rule-providers"])
+        ? Object.assign({}, params["rule-providers"])
+        : {};
 
     const basicOptions = {
         "unified-delay": true,
@@ -418,6 +418,14 @@ function main(params, profileName) {
             .map(proxy => proxy.name)
     );
 
+    // 可作为出站（dialer-proxy / rule-provider.proxy）的内建策略名，排除非出站指令
+    const isOutboundBuiltin = name =>
+        BUILTIN_POLICIES.has(name) &&
+        name !== "RULES" &&
+        name !== "PASS" &&
+        name !== "PASS-RULE" &&
+        !name.startsWith("REJECT");
+
     // 校验 DNS 条目尾部 "#目标"：合法整条保留，指向已删除对象则剥掉并补 #RULES
     const refValid = ref =>
         BUILTIN_POLICIES.has(ref) ||
@@ -425,7 +433,8 @@ function main(params, profileName) {
         REGION_NAMES.has(ref) ||
         PROXY_NAMES.has(ref);
 
-    // Mihomo DNS URL 尾部 # 后支持的无等号布尔参数（保留原样，不按代理目标校验）
+    // Mihomo DNS URL 尾部 # 后常见的无等号布尔参数：内核将无 "=" 段按代理/网卡名解析，
+    // 须归一化为 `${flag}=true`（respect-rules 转 #RULES 或剥离），避免覆盖前置 #proxy
     const DNS_BARE_FLAGS = new Set([
         "h3",
         "ecs-override",
@@ -641,8 +650,9 @@ function main(params, profileName) {
         /^(system|rcode|dhcp):\/\//i.test(s) ||
         s.toLowerCase() === "system";
 
-    // # 后按 "&" 分段：含 "=" 的参数、合法布尔开关（h3 / disable-ipv6 / respect-rules / disable-qtype-* 等）与网卡绑定原样保留；
-    // 代理/策略组名经百分号解码并结合 proxyRenames 校验，全部失效或原订阅 respect-rules 且无路由目标时补 #RULES
+    // # 后按 "&" 分段：含 "=" 的参数与网卡绑定原样保留，已知裸布尔标志归一化为 `${flag}=true`
+    // （respect-rules 转为 #RULES）；代理/策略组名经百分号解码并优先查 proxyRenames 后校验，
+    // 全部失效、或原订阅 respect-rules / 条目含 respect-rules 且无有效目标时补 #RULES
     const stripDanglingRef = (entry, respectRules = false) => {
         const s = String(entry).trim();
         const hash = s.indexOf("#");
@@ -666,12 +676,15 @@ function main(params, profileName) {
         let hasRespectRulesFlag = false;
 
         for (const part of rawParts) {
-            if (part.includes("=")) {
+            const decoded = safeDecode(part);
+            if (decoded.includes("=")) {
                 paramParts.push(part);
-            } else if (isDnsBareFlag(part)) {
-                flagParts.push(part);
-                if (part.toLowerCase() === "respect-rules") {
+            } else if (isDnsBareFlag(decoded)) {
+                const lower = decoded.toLowerCase();
+                if (lower === "respect-rules") {
                     hasRespectRulesFlag = true;
+                } else {
+                    flagParts.push(lower + "=true");
                 }
             } else {
                 targetParts.push(part);
@@ -682,27 +695,26 @@ function main(params, profileName) {
 
         for (const part of targetParts) {
             const decoded = safeDecode(part);
-
-            if (refValid(decoded) || isInterfaceBinding(decoded)) {
-                validTargets.push(part);
-                continue;
-            }
-
             const renamed = proxyRenames.get(decoded);
+
             if (renamed !== undefined && refValid(renamed)) {
                 const encoded =
                     part !== decoded || /[\s#&%]/.test(renamed)
                         ? encodeURIComponent(renamed)
                         : renamed;
                 validTargets.push(encoded);
+                continue;
+            }
+
+            if (refValid(decoded) || isInterfaceBinding(decoded)) {
+                validTargets.push(part);
             }
         }
 
         const needRulesFallback =
             !isSpecialDnsScheme(base) &&
-            !hasRespectRulesFlag &&
-            ((targetParts.length > 0 && validTargets.length === 0) ||
-                (targetParts.length === 0 && respectRules));
+            validTargets.length === 0 &&
+            (targetParts.length > 0 || respectRules || hasRespectRulesFlag);
 
         const finalTargets = needRulesFallback ? ["RULES"] : validTargets;
         const finalParts = [...finalTargets, ...flagParts, ...paramParts];
@@ -713,25 +725,29 @@ function main(params, profileName) {
     };
 
     // 节点解析 DNS 不得经代理/策略组或 respect-rules 出站，否则形成"需要节点才能解析节点"的循环；
-    // 合法传输参数、非路由布尔开关与网卡绑定予以保留
+    // 合法传输参数与网卡绑定保留，非路由裸布尔开关归一化为 `${flag}=true`
     const stripProxyRefs = entry => {
         const s = String(entry).trim();
         const hash = s.indexOf("#");
 
         if (hash === -1) return s;
 
-        const kept = s
-            .slice(hash + 1)
+        const kept = [];
+        s.slice(hash + 1)
             .split("&")
             .map(part => part.trim())
-            .filter(
-                part =>
-                    part !== "" &&
-                    (part.includes("=") ||
-                        (isDnsBareFlag(part) &&
-                            part.toLowerCase() !== "respect-rules") ||
-                        isInterfaceBinding(safeDecode(part)))
-            );
+            .forEach(part => {
+                if (part === "") return;
+                const decoded = safeDecode(part);
+                if (decoded.includes("=") || isInterfaceBinding(decoded)) {
+                    kept.push(part);
+                } else if (isDnsBareFlag(decoded)) {
+                    const lower = decoded.toLowerCase();
+                    if (lower !== "respect-rules") {
+                        kept.push(lower + "=true");
+                    }
+                }
+            });
 
         return kept.length > 0
             ? s.slice(0, hash) + "#" + kept.join("&")
@@ -881,9 +897,9 @@ function main(params, profileName) {
                 subNS.length > 0 ||
                 Object.keys(subPolicy).length > 0
             ) {
-                // 按原优先关系迁入（policy 优先于 nameserver）
+                // 按原优先关系迁入（policy 优先于 nameserver；默认不继承订阅 nameserver，仅 INHERIT_SUB_DNS 开启时继承）
                 proxyServerNameserver =
-                    subNS.length > 0
+                    INHERIT_SUB_DNS && subNS.length > 0
                         ? [...new Set(subNS.map(stripProxyRefs))]
                         : [...CN_DNS_DOH];
 
@@ -947,11 +963,8 @@ function main(params, profileName) {
         proxyServerNameserverPolicy
     } = dnsInfo;
 
-    // DNS 层 IPv6：订阅显式指定则继承，否则跟随全局 ipv6 开关
-    const dnsIPv6 =
-        typeof subDNS.ipv6 === "boolean"
-            ? subDNS.ipv6
-            : ipv6Enabled;
+    // DNS 层 IPv6：顶层关闭 IPv6 时同步关闭（避免 ipv6: false 与 dns.ipv6: true / fake-ip-range6 冲突）；否则订阅显式关闭则尊重
+    const dnsIPv6 = ipv6Enabled && subDNS.ipv6 !== false;
 
     params.dns = {
         enable: true,
@@ -979,7 +992,7 @@ function main(params, profileName) {
         // rule 模式按从上到下顺序决策：
         // 1) 窄范围 real-ip 刚需（局域网、NCSI、NTP、游戏平台、STUN），置顶避免 time.apple.com / time.windows.com / msftconnecttest.com 等被下方大规则集遮蔽
         // 2) Apple / Google / Microsoft / AI 强制 fake-ip（早于 cn-domain，避免其 @cn 国内 CDN 域名拿到真实 IP 绕过策略组分流）
-        // 3) 继承并清洗后的订阅条目 + private-domain / cn-domain / fakeip-filter 兜底 real-ip + MATCH,fake-ip
+        // 3) 继承并清洗后的订阅条目 + ads-domain / private-domain / cn-domain / fakeip-filter 兜底 real-ip（使广告域走 nameserver-policy 拒答）+ MATCH,fake-ip
         "fake-ip-filter": [
             ...new Set([
                 "DOMAIN-SUFFIX,lan,real-ip",
@@ -1011,6 +1024,7 @@ function main(params, profileName) {
                 "RULE-SET,microsoft-domain,fake-ip",
                 "RULE-SET,ai-domain,fake-ip",
                 ...subFilter,
+                "RULE-SET,ads-domain,real-ip",
                 "RULE-SET,private-domain,real-ip",
                 "RULE-SET,cn-domain,real-ip",
                 "RULE-SET,fakeip-filter,real-ip",
@@ -1027,9 +1041,9 @@ function main(params, profileName) {
                       proxyServerNameserverPolicy
               }
             : {}),
-        // 订阅无 fallback 且有 nameserver 时独占使用；带 fallback 或未指定则用海外 DoH 兜底
+        // 默认锁定脚本内置海外代理 DoH 防泄漏；仅在开启 INHERIT_SUB_DNS 且订阅无 fallback 时继承订阅 nameserver
         nameserver:
-            !hasFallbackComplexity && subNS.length > 0
+            INHERIT_SUB_DNS && !hasFallbackComplexity && subNS.length > 0
                 ? [...new Set(subNS)]
                 : [
                       "https://1.1.1.1/dns-query#主代理",
@@ -1149,7 +1163,7 @@ function main(params, profileName) {
     Object.keys(carriedRuleProviders).forEach(name => {
         const provider = carriedRuleProviders[name];
 
-        if (isPlainObject(provider) && provider.type === "file") {
+        if (!isPlainObject(provider) || provider.type === "file") {
             droppedCarriedRS.add(name);
             return;
         }
@@ -1173,6 +1187,25 @@ function main(params, profileName) {
 
         // path 可能与自建 provider 缓存文件冲突；basename 换成 sub-<原名>，保留原扩展名
         const finalProvider = Object.assign({}, provider);
+
+        // 清洗搬运 provider 的悬空 proxy 字段（同步改名表，无效出站删除以回退默认直连）
+        Object.keys(finalProvider).forEach(key => {
+            if (key.toLowerCase() !== "proxy") return;
+            const raw = finalProvider[key];
+            if (typeof raw !== "string" || raw.trim() === "") {
+                delete finalProvider[key];
+                return;
+            }
+            const trimmed = raw.trim();
+            const resolved = proxyRenames.get(trimmed) || trimmed;
+            const validOutbound =
+                OWN_GROUPS.indexOf(resolved) !== -1 ||
+                REGION_NAMES.has(resolved) ||
+                PROXY_NAMES.has(resolved) ||
+                isOutboundBuiltin(resolved);
+            if (validOutbound) finalProvider[key] = resolved;
+            else delete finalProvider[key];
+        });
 
         if (
             typeof finalProvider.path === "string" &&
@@ -1236,10 +1269,11 @@ function main(params, profileName) {
     }
 
     // 仅这四类协议顶层按 TLS 补全默认指纹，hysteria2 / tuic 内核未提供该字段；
-    // snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
+    // ss（shadow-tls/restls/jls）、snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
     const FP_OK = ["vless", "vmess", "trojan", "anytls"];
     const NO_IP_VERSION_TYPES = new Set(["direct", "reject", "dns"]);
     const SNELL_TLS_OBFS = new Set(["shadow-tls", "restls", "jls"]);
+    const SS_TLS_PLUGINS = new Set(["shadow-tls", "restls", "jls"]);
 
     const hasRealityKey = opts =>
         isPlainObject(opts) &&
@@ -1279,6 +1313,18 @@ function main(params, profileName) {
 
             if (usesTLS) {
                 proxy["client-fingerprint"] = "chrome";
+            }
+        }
+
+        if (
+            proxy.type === "ss" &&
+            SS_TLS_PLUGINS.has(String(proxy.plugin || "").toLowerCase()) &&
+            isPlainObject(proxy["plugin-opts"])
+        ) {
+            normalizeFingerprint(proxy["plugin-opts"]);
+            if (!proxy["plugin-opts"]["client-fingerprint"]) {
+                proxy["plugin-opts"]["client-fingerprint"] =
+                    proxy["client-fingerprint"] || "chrome";
             }
         }
 
@@ -1392,14 +1438,13 @@ function main(params, profileName) {
         );
     }
 
-    // dialer-proxy 在连接时按名字查找前置代理：旧名已不再命中任何目标时，
-    // 若它对应一个被改名的节点则改到新名字；悬空引用删除，节点之间的环断开；
-    // 组与内建策略只作为端点，不参与环检测
+    // dialer-proxy 在连接时按名字查找前置代理：优先按 proxyRenames 同步重定向，
+    // 排除非出站内建名与悬空引用，断开节点间成环及经策略组直接成员形成的自环
     const fixDialerProxies = (proxies, groupList) => {
         const known = new Set([
             ...proxies.map(proxy => proxy.name),
             ...groupList.map(group => group.name),
-            ...BUILTIN_POLICIES
+            ...[...BUILTIN_POLICIES].filter(isOutboundBuiltin)
         ]);
 
         proxies.forEach(proxy => {
@@ -1408,8 +1453,7 @@ function main(params, profileName) {
             if (typeof target !== "string" || target === "") return;
 
             const renamed = proxyRenames.get(target);
-
-            if (!known.has(target) && renamed !== undefined) {
+            if (renamed !== undefined) {
                 proxy["dialer-proxy"] = renamed;
             }
 
@@ -1419,16 +1463,16 @@ function main(params, profileName) {
         });
 
         const byName = new Map(proxies.map(proxy => [proxy.name, proxy]));
-        const done = new Set();
+        const groupMembers = new Map(
+            groupList.map(group => [group.name, new Set(group.proxies || [])])
+        );
 
         proxies.forEach(proxy => {
-            if (done.has(proxy.name)) return;
-
             const path = [];
             const onPath = new Set();
             let cur = proxy.name;
 
-            while (byName.has(cur) && !done.has(cur)) {
+            while (byName.has(cur)) {
                 if (onPath.has(cur)) {
                     for (let i = path.indexOf(cur); i < path.length; i++) {
                         delete byName.get(path[i])["dialer-proxy"];
@@ -1441,10 +1485,18 @@ function main(params, profileName) {
 
                 const next = byName.get(cur)["dialer-proxy"];
                 if (typeof next !== "string" || next === "") break;
+                if (!byName.has(next)) {
+                    const members = groupMembers.get(next);
+                    if (
+                        members &&
+                        path.some(nodeName => members.has(nodeName))
+                    ) {
+                        delete byName.get(cur)["dialer-proxy"];
+                    }
+                    break;
+                }
                 cur = next;
             }
-
-            path.forEach(name => done.add(name));
         });
     };
 
@@ -1537,7 +1589,7 @@ function main(params, profileName) {
         "AND,((DST-PORT,123),(NETWORK,udp)),DIRECT",
         ...(BLOCK_QUIC
             ? [
-                  "AND,((DST-PORT,443),(NETWORK,udp)),REJECT"
+                  "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((RULE-SET,cn-domain)))),REJECT-DROP"
               ]
             : []),
 

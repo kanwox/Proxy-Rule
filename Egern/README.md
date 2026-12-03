@@ -35,5 +35,5 @@
 
 - **原生 YAML**：基于 Egern 原生规范组织分流与策略，开启策略切换自动断连（`close_connections_on_policy_change`），并在全部业务组与 `兜底` 中通过 YAML 1.2 锚点直接展开单节点。
 - **Smart 选优**：各地区组通过 `flatten` 展开节点，采用 `smart` 策略自动择优。
-- **DNS 层去广告与防污染**：在 `dns.forward` 中引入 `Reject.yaml` 实现 DNS 层拦截，并启用 `hijack_dns` 与 `block_ips` 拦截硬编码 DNS 并过滤污染回环响应，海外 DoH 经 `主代理` 强制出站。
-- **规则集与内联精简**：局域网、群晖（Synology）与 Apple TV+ 采用内联规则精准分流；因非国内域名默认经代理走海外 DoH 不会泄露国内 DNS，国内 IP 使用原生 `geoip: CN` 直接解析匹配，确保未收录国内域名也能准确直连。
+- **DNS 层去广告与现代解析**：去广告迁移至轻量低误杀的 [AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)（采用 Egern 原生支持的 Surge `RULE-SET` `.list` 规则集），在 `dns.forward` 与 `rules` 实现 DNS 与规则双层拦截；国内外上游均启用 IP 形式 DoH3（`h3://`）与 DoH（`https://`）并发竞速（UDP 443 受限时自动回退 DoH，海外上游经 `主代理` 强制出站），配合 `hijack_dns`、`domain_suffix: cn` 兜底与仅拦截 `0.0.0.0` 的 `block_ips`（保留 `127.0.0.1` / `::1` 以兼容本地登录域）。
+- **规则集与内联精简**：局域网（含 `0.0.0.0/8` 与 `*.home`）、群晖（Synology）与 Apple TV+ 采用内联规则精准分流，Real-IP 白名单涵盖运营商一键登录、Apple 推送、STUN 与系统连通检测；因非国内域名默认经代理走海外加密 DNS 不会泄露国内 DNS，国内 IP 使用原生 `geoip: CN` 直接解析匹配，确保未收录国内域名也能准确直连。

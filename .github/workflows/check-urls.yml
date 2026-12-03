@@ -1,4 +1,4 @@
-# 每周定时与手动触发：检查仓库中引用的上游远程规则集、脚本与图标 URL 存活性
+# 每周定时与手动触发：检查仓库中引用的上游远程规则集、脚本、图标、DoH 与测速外链存活性
 # 不在 push / pull_request 触发，确保 PR CI 100% 离线且确定性通过
 name: Check Upstream URLs
 
@@ -20,10 +20,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
@@ -35,29 +37,74 @@ jobs:
 
           const FILES = [
             "README.md",
+            "docs/client-capability-matrix.md",
+            "Clash/README.md",
             "Clash/Clash_rule.js",
+            "Concord/README.md",
             "Concord/Concord_rule.js",
+            "Surge/README.md",
             "Surge/Surge.conf",
+            "Surfboard/README.md",
             "Surfboard/Surfboard.conf",
+            "Loon/README.md",
             "Loon/Loon.conf",
+            "Shadowrocket/README.md",
             "Shadowrocket/Shadowrocket.conf",
+            "QuantumultX/README.md",
             "QuantumultX/QuantumultX.conf",
+            "Stash/README.md",
             "Stash/Stash.yaml",
+            "Egern/README.md",
             "Egern/Egern.yaml"
           ];
 
-          const CDN_URL_RE = /https:\/\/cdn\.jsdmirror\.com\/gh\/[^\s"'`,)>]+/g;
+          // 仅匹配 ASCII URL 字符并排除 INI 逗号分隔符与 Markdown 包裹符
+          const URL_RE = /https?:\/\/[A-Za-z0-9\-._~:/?#@!$&*+;=%]+/g;
+          const CDN_PREFIX = "https://cdn.jsdmirror.com/gh/";
           const GH_MIRROR_RE = /^https:\/\/cdn\.jsdmirror\.com\/gh\/([^/]+)\/([^/@]+)@([^/]+)\/(.+)$/;
+          const ASSET_EXT_RE = /\.(?:list|ya?ml|mrs|mmdb|js|conf|png|jpe?g|webp|ico|svg|txt|json)$/i;
+          const HTML_BODY_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<title\b)/i;
+          const WAF_BODY_RE = /(?:just a moment\.\.\.|attention required!\s*\|\s*cloudflare|access denied|cf-browser-verification)/i;
+          const DOH_QUERY = "AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB"; // RFC 8484: www.example.com A
+          const USER_AGENT = "Proxy-Rule-URL-Checker/2.0 (+https://github.com/kanwox/Proxy-Rule)";
 
           const cdnUrls = new Set();
+          const directUrls = new Set();
+
+          function normalizeUrl(raw) {
+            const cleaned = raw.replace(/#.*$/, "").replace(/[.;:]+$/, "");
+            if (!cleaned || cleaned.includes("${")) return null;
+            if (
+              cleaned.endsWith("/IconSet/Color") ||
+              cleaned.endsWith("/circle/128") ||
+              cleaned.endsWith("/geo")
+            ) {
+              return null;
+            }
+            try {
+              const parsed = new URL(cleaned);
+              if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+              return parsed.href;
+            } catch {
+              return null;
+            }
+          }
+
+          function recordUrl(raw) {
+            const url = normalizeUrl(raw);
+            if (!url) return;
+            if (url.startsWith(CDN_PREFIX)) {
+              cdnUrls.add(url);
+            } else {
+              directUrls.add(url);
+            }
+          }
 
           for (const file of FILES) {
+            if (!fs.existsSync(file)) continue;
             const text = fs.readFileSync(file, "utf8");
-            for (const match of text.matchAll(CDN_URL_RE)) {
-              const url = match[0];
-              if (url.includes("${")) continue;
-              if (url.endsWith("/IconSet/Color") || url.endsWith("/circle/128") || url.endsWith("/geo")) continue;
-              cdnUrls.add(url);
+            for (const match of text.matchAll(URL_RE)) {
+              recordUrl(match[0]);
             }
           }
 
@@ -73,7 +120,9 @@ jobs:
 
           function collectStrings(value) {
             if (typeof value === "string") {
-              if (value.startsWith("https://cdn.jsdmirror.com/gh/")) cdnUrls.add(value);
+              for (const match of value.matchAll(URL_RE)) {
+                recordUrl(match[0]);
+              }
               return;
             }
             if (Array.isArray(value)) {
@@ -91,73 +140,235 @@ jobs:
             collectStrings(out);
           }
 
-          const sortedUrls = [...cdnUrls].sort();
-          console.log(`Discovered ${sortedUrls.length} unique cdn.jsdmirror.com/gh URLs.`);
+          const sortedCdnUrls = [...cdnUrls].sort();
+          const sortedDirectUrls = [...directUrls].sort();
+          console.log(
+            `Discovered ${sortedCdnUrls.length} unique CDN URLs and ${sortedDirectUrls.length} unique direct URLs.`
+          );
 
-          async function fetchWithRetry(url, retries = 3) {
+          function classifyUrl(url) {
+            const u = new URL(url);
+            if (/\/generate_204$/i.test(u.pathname)) return "probe204";
+            if (/\/dns-query$/i.test(u.pathname)) return "doh";
+            if (
+              u.hostname === "cdn.jsdmirror.com" ||
+              u.hostname === "raw.githubusercontent.com" ||
+              u.hostname === "img.shields.io" ||
+              ASSET_EXT_RE.test(u.pathname)
+            ) {
+              return "asset";
+            }
+            return "page";
+          }
+
+          function parseRetryAfterMs(headerValue) {
+            if (!headerValue) return null;
+            const trimmed = headerValue.trim();
+            if (/^\d+$/.test(trimmed)) {
+              return Math.min(Math.max(Number(trimmed) * 1000, 1000), 30000);
+            }
+            const dateMs = Date.parse(trimmed);
+            if (!Number.isNaN(dateMs)) {
+              return Math.min(Math.max(dateMs - Date.now(), 1000), 30000);
+            }
+            return null;
+          }
+
+          async function checkResource(url, kind, retries = 3) {
             let lastError = null;
             for (let attempt = 1; attempt <= retries; attempt++) {
+              let retryAfterMs = null;
               try {
-                let res = await fetch(url, {
-                  method: "HEAD",
+                const headers = { "User-Agent": USER_AGENT };
+                let targetUrl = url;
+                let method = "GET";
+
+                if (kind === "doh") {
+                  targetUrl = `${url}?dns=${DOH_QUERY}`;
+                  headers.Accept = "application/dns-message";
+                } else if (kind === "page") {
+                  method = "HEAD";
+                }
+
+                let res = await fetch(targetUrl, {
+                  method,
+                  headers,
                   redirect: "follow",
-                  signal: AbortSignal.timeout(15000)
+                  signal: AbortSignal.timeout(20000)
                 });
-                if (res.status === 405 || res.status === 501) {
-                  res = await fetch(url, {
+
+                if (method === "HEAD" && (res.status === 405 || res.status === 501)) {
+                  res = await fetch(targetUrl, {
                     method: "GET",
+                    headers,
                     redirect: "follow",
-                    signal: AbortSignal.timeout(15000)
+                    signal: AbortSignal.timeout(20000)
                   });
                 }
-                if (res.ok) return { ok: true, status: res.status };
-                lastError = `HTTP ${res.status}`;
+
+                if (res.status === 429 || res.status === 503) {
+                  retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+                }
+
+                if (kind === "probe204") {
+                  await res.body?.cancel?.();
+                  if (res.status === 204 || res.ok) {
+                    return { ok: true, status: res.status };
+                  }
+                  lastError = `HTTP ${res.status}`;
+                } else if (kind === "page") {
+                  await res.body?.cancel?.();
+                  if (res.ok) {
+                    return { ok: true, status: res.status };
+                  }
+                  lastError = `HTTP ${res.status}`;
+                } else if (kind === "doh") {
+                  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+                  const buf = new Uint8Array(await res.arrayBuffer());
+                  if (res.ok && contentType.includes("application/dns-message") && buf.byteLength >= 12) {
+                    return { ok: true, status: res.status, bytes: buf.byteLength };
+                  }
+                  lastError = !res.ok
+                    ? `HTTP ${res.status}`
+                    : `Invalid DoH response (${contentType || "no content-type"}, ${buf.byteLength} bytes)`;
+                } else {
+                  if (!res.ok) {
+                    await res.body?.cancel?.();
+                    lastError = `HTTP ${res.status}`;
+                  } else if (res.status === 204) {
+                    await res.body?.cancel?.();
+                    lastError = "Unexpected HTTP 204 (empty asset)";
+                  } else {
+                    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+                    const buf = new Uint8Array(await res.arrayBuffer());
+                    if (contentType.includes("text/html") || contentType.includes("application/xhtml+xml")) {
+                      lastError = `Unexpected HTML/WAF content-type (${contentType})`;
+                    } else if (buf.byteLength === 0) {
+                      lastError = "Empty response body (0 bytes)";
+                    } else {
+                      const head = Buffer.from(buf.subarray(0, 512)).toString("utf8");
+                      if (HTML_BODY_RE.test(head) || WAF_BODY_RE.test(head)) {
+                        lastError = "HTML/WAF error page detected in body";
+                      } else {
+                        return { ok: true, status: res.status, bytes: buf.byteLength };
+                      }
+                    }
+                  }
+                }
+
                 if (res.status === 404 || res.status === 410) break;
               } catch (err) {
                 lastError = err instanceof Error ? err.message : String(err);
               }
+
               if (attempt < retries) {
-                await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+                const waitMs = retryAfterMs ?? Math.min(attempt * 2000, 10000);
+                await new Promise(resolve => setTimeout(resolve, waitMs));
               }
             }
             return { ok: false, error: lastError };
           }
 
-          const failures = [];
-          const mirrorWarnings = [];
+          const upstreamFailures = [];
+          const mirrorFailures = [];
+          const directFailures = [];
           const CONCURRENCY = 6;
 
-          async function checkOne(cdnUrl) {
+          async function checkOneCdn(cdnUrl) {
             const m = GH_MIRROR_RE.exec(cdnUrl);
             if (!m) {
-              failures.push({ cdnUrl, rawUrl: "(invalid format)", error: "无法转换为 raw.githubusercontent.com URL" });
+              const err = "无法转换为 raw.githubusercontent.com URL";
+              upstreamFailures.push({ url: cdnUrl, error: err });
+              console.error(`::error::Invalid CDN mirror URL: ${cdnUrl} (${err})`);
               return;
             }
             const rawUrl = `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}/${m[4]}`;
-            const rawRes = await fetchWithRetry(rawUrl, 3);
+            const rawRes = await checkResource(rawUrl, "asset", 3);
             if (!rawRes.ok) {
-              failures.push({ cdnUrl, rawUrl, error: rawRes.error });
-              console.error(`FAIL  ${rawUrl} (${rawRes.error})`);
+              upstreamFailures.push({ url: rawUrl, error: rawRes.error });
+              console.error(`::error::Upstream check failed: ${rawUrl} (${rawRes.error})`);
             } else {
-              console.log(`PASS  ${rawUrl} (${rawRes.status})`);
+              console.log(`PASS [upstream] ${rawUrl} (${rawRes.status}, ${rawRes.bytes}B)`);
             }
 
-            // 非阻塞检查 cdn.jsdmirror.com 镜像可达性，仅在 403/5xx 或网络异常时输出 warning
-            const cdnRes = await fetchWithRetry(cdnUrl, 1);
+            // 实际客户端消费的 cdn.jsdmirror.com 镜像：允许重试吸收偶发抖动，仍失败则告警并置非零退出码
+            const cdnRes = await checkResource(cdnUrl, "asset", 3);
             if (!cdnRes.ok) {
-              mirrorWarnings.push({ cdnUrl, error: cdnRes.error });
-              console.warn(`::warning::CDN mirror check failed (non-fatal): ${cdnUrl} (${cdnRes.error})`);
+              mirrorFailures.push({ url: cdnUrl, error: cdnRes.error });
+              console.error(`::error::CDN mirror check failed: ${cdnUrl} (${cdnRes.error})`);
+            } else {
+              console.log(`PASS [mirror]   ${cdnUrl} (${cdnRes.status}, ${cdnRes.bytes}B)`);
             }
           }
 
-          for (let i = 0; i < sortedUrls.length; i += CONCURRENCY) {
-            await Promise.all(sortedUrls.slice(i, i + CONCURRENCY).map(checkOne));
+          async function checkOneDirect(url) {
+            const kind = classifyUrl(url);
+            const res = await checkResource(url, kind, 3);
+            if (!res.ok) {
+              directFailures.push({ url, kind, error: res.error });
+              console.error(`::error::Direct URL check failed (${kind}): ${url} (${res.error})`);
+            } else {
+              const sizeInfo = typeof res.bytes === "number" ? `, ${res.bytes}B` : "";
+              console.log(`PASS [${kind}] ${url} (${res.status}${sizeInfo})`);
+            }
           }
+
+          for (let i = 0; i < sortedCdnUrls.length; i += CONCURRENCY) {
+            await Promise.all(sortedCdnUrls.slice(i, i + CONCURRENCY).map(checkOneCdn));
+          }
+
+          for (let i = 0; i < sortedDirectUrls.length; i += CONCURRENCY) {
+            await Promise.all(sortedDirectUrls.slice(i, i + CONCURRENCY).map(checkOneDirect));
+          }
+
+          const totalFailures =
+            upstreamFailures.length + mirrorFailures.length + directFailures.length;
 
           console.log(
-            `\nSummary: ${sortedUrls.length - failures.length} passed, ${failures.length} failed, ${mirrorWarnings.length} mirror warnings`
+            `\nSummary: upstream ${sortedCdnUrls.length - upstreamFailures.length}/${sortedCdnUrls.length}, ` +
+              `mirror ${sortedCdnUrls.length - mirrorFailures.length}/${sortedCdnUrls.length}, ` +
+              `direct ${sortedDirectUrls.length - directFailures.length}/${sortedDirectUrls.length} ` +
+              `(${totalFailures} failed)`
           );
-          if (failures.length > 0) {
+
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            const esc = s => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+            const lines = [
+              "## Upstream URL Check Summary",
+              "",
+              "| Category | Total | Passed | Failed |",
+              "| --- | ---: | ---: | ---: |",
+              `| Upstream (\`raw.githubusercontent.com\`) | ${sortedCdnUrls.length} | ${sortedCdnUrls.length - upstreamFailures.length} | ${upstreamFailures.length} |`,
+              `| CDN Mirror (\`cdn.jsdmirror.com\`) | ${sortedCdnUrls.length} | ${sortedCdnUrls.length - mirrorFailures.length} | ${mirrorFailures.length} |`,
+              `| Direct URLs (raw / DoH / 204 / links) | ${sortedDirectUrls.length} | ${sortedDirectUrls.length - directFailures.length} | ${directFailures.length} |`,
+              ""
+            ];
+
+            if (totalFailures > 0) {
+              lines.push(
+                "### Failed URLs",
+                "",
+                "| Category | URL | Reason |",
+                "| --- | --- | --- |"
+              );
+              for (const f of upstreamFailures) {
+                lines.push(`| upstream | \`${esc(f.url)}\` | ${esc(f.error)} |`);
+              }
+              for (const f of mirrorFailures) {
+                lines.push(`| mirror | \`${esc(f.url)}\` | ${esc(f.error)} |`);
+              }
+              for (const f of directFailures) {
+                lines.push(`| direct (${esc(f.kind)}) | \`${esc(f.url)}\` | ${esc(f.error)} |`);
+              }
+              lines.push("");
+            } else {
+              lines.push("All upstream, CDN mirror, and direct URLs passed validation.", "");
+            }
+
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+          }
+
+          if (totalFailures > 0) {
             process.exit(1);
           }
           EOF

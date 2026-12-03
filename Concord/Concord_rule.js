@@ -1,5 +1,5 @@
 // Concord_rule.js V1.5
-// Concord 内核（https://github.com/Vialibrex/concord）的订阅覆写脚本。
+// Concord 内核（https://github.com/concord-net/concord）的订阅覆写脚本。
 // Concord 是独立的代理内核，配置采用 Clash 格式；本脚本从节点平铺的订阅
 // 生成地区组、应用分流与 fake-ip DNS。
 // 订阅中内核不支持的字段按黑名单静默丢弃，未知键保留；
@@ -20,7 +20,8 @@ const CN_DNS_DOH = [
 const CN_DNS_PLAIN = ["223.5.5.5", "119.29.29.29"];
 const TEST_URL_PROXY = "https://www.gstatic.com/generate_204";
 const PREFER_H3 = false;          // DoH 并发尝试 HTTP/3：UDP 被限速或不支持时反而更慢
-const BLOCK_QUIC = false;         // 拒绝 UDP 443 迫使回退 TCP；仅节点不支持 UDP 时开（国内直连 QUIC 会一并回退）
+const BLOCK_QUIC = false;         // 拒绝非国内流量 UDP 443（REJECT-DROP）迫使回退 TCP；仅节点不支持 UDP 时开
+const INHERIT_SUB_DNS = false;    // 是否继承无 fallback 订阅的 nameserver（默认锁定脚本内置海外代理 DoH 防泄漏）
 
 // 部分客户端脚本引擎无 console.warn：统一经此降级输出，避免 TypeError 中断转换
 const warnLog = (...args) => {
@@ -86,6 +87,14 @@ const BUILTIN_POLICIES = new Set([
     "RULES"
 ]);
 
+// 可作为出站（dialer-proxy / rule-provider.proxy）的内建策略名，排除非出站指令
+const isOutboundBuiltin = name =>
+    BUILTIN_POLICIES.has(name) &&
+    name !== "RULES" &&
+    name !== "PASS" &&
+    name !== "PASS-RULE" &&
+    !name.startsWith("REJECT");
+
 // 客户端设置段落中 Concord 不应用的死键：删除不改变任何生效设置，仅消除忽略告警。
 // 内核读取并生效的设置（allow-lan、LAN 名单、端口等）及 INERT 静默键（tun.stack、gso-max-size 等）不在此列
 
@@ -148,8 +157,24 @@ const CONCORD_SS_CIPHER_OK = new Set([
     "rc4-md5", "chacha20-ietf", "chacha20", "xchacha20"
 ]);
 
-// Concord 不支持的 DNS 上游协议（剔除后清空的 policy 键会成 REFUSED 黑洞；ts:// / tailscale:// 已原生支持）
-const CONCORD_DNS_SCHEME_DROP = /^(et|easytier):\/\//i;
+// Concord 不支持的 DNS 上游协议（剔除后清空的 policy 键会成 REFUSED 黑洞；仅支持 type: tailscale 节点，不支持 ts:// / tailscale:// DNS 上游）
+const CONCORD_DNS_SCHEME_DROP = /^(et|easytier|ts|tailscale):\/\//i;
+
+// snell 合法 obfs-opts.mode 白名单（proxy/src/snell/mod.rs 仅认严格小写）
+const CONCORD_SNELL_OBFS_OK = new Set(["", "tls", "http", "shadow-tls", "jls"]);
+
+// wireguard / masque / openvpn 节点类型集合（用于 ip-stack 与 remote-dns-resolve 净化）
+const CONCORD_TUN_PROXY_TYPES = new Set(["wireguard", "masque", "openvpn"]);
+
+// 仅保留 UDP/TCP 形式（裸 IP/主机或 udp:// / tcp://）的 remote-dns-resolve DNS 条目
+const isUdpOrTcpDns = entry => {
+    const head = String(entry).trim().split("#")[0].trim();
+    if (!head || head.toLowerCase() === "system") return false;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(head)) {
+        return /^(udp|tcp):\/\//i.test(head);
+    }
+    return true;
+};
 
 // 节点准入：丢弃 Concord 会隔离/拒绝构建的节点，避免策略组引用后整组拒绝连接
 const concordNodeSupported = proxy => {
@@ -224,17 +249,39 @@ const concordNodeSupported = proxy => {
     }
 
     // snell 构建期限制（proxy/src/snell/mod.rs validate）：
-    // version 0 按 1、5 按 4 处理；v1/v2 不支持 UDP；v6 PSK 须 12–255 字节、
-    // userkey 至多 255 字节，且拒绝 simple-obfs tls/http；restls 任何版本都不支持
+    // version 0 按 1、5 按 4 处理，仅接受归一化 1/2/3/4/6；v1/v2 不支持 UDP；
+    // obfs-opts.mode 仅接受 ""/tls/http/shadow-tls/jls（严格小写，已在规范化阶段转小写）；
+    // v6 PSK 须 12–255 字节、userkey 至多 255 字节，且拒绝 simple-obfs tls/http
     if (type === "snell") {
-        const rawVersion = Number(proxy.version) || 0;
+        const hasVersion =
+            proxy.version !== undefined &&
+            proxy.version !== null &&
+            String(proxy.version).trim() !== "";
+        const rawVersion = hasVersion ? Number(proxy.version) : 0;
+        if (!Number.isInteger(rawVersion) || rawVersion < 0) return false;
         const version =
             rawVersion === 0 ? 1 : rawVersion === 5 ? 4 : rawVersion;
+        if (
+            version !== 1 &&
+            version !== 2 &&
+            version !== 3 &&
+            version !== 4 &&
+            version !== 6
+        ) {
+            return false;
+        }
         const obfs = isPlainObject(proxy["obfs-opts"])
             ? proxy["obfs-opts"]
             : {};
-        const obfsMode = String(obfs.mode || "");
-        if (obfsMode === "restls") return false;
+        const obfsMode =
+            obfs.mode === undefined || obfs.mode === null
+                ? ""
+                : typeof obfs.mode === "string"
+                  ? obfs.mode.trim().toLowerCase()
+                  : null;
+        if (obfsMode === null || !CONCORD_SNELL_OBFS_OK.has(obfsMode)) {
+            return false;
+        }
         if ((version === 1 || version === 2) && proxy.udp === true) {
             return false;
         }
@@ -273,6 +320,8 @@ const concordNormalizeNode = proxy => {
         "realm-opts",
         "obfs-opts",
         "ss-opts",
+        "plugin-opts",
+        "ip-stack",
         "amnezia-wg-option"
     ].forEach(sub => {
         if (isPlainObject(proxy[sub])) foldKeys(proxy[sub]);
@@ -326,34 +375,63 @@ const concordNormalizeNode = proxy => {
     if ("smux" in proxy && !isPlainObject(proxy.smux)) delete proxy.smux;
 
     // 仅废弃的 chrome_* 下划线变体与 randomized 需规范化；chrome120 为 Concord 有效指纹，保留不动
-    const fp = proxy["client-fingerprint"];
-    if (typeof fp === "string") {
-        if (/^chrome_/i.test(fp)) proxy["client-fingerprint"] = "chrome";
+    const normalizeFpField = target => {
+        if (!isPlainObject(target)) return;
+        const fp = target["client-fingerprint"];
+        if (typeof fp !== "string") return;
+        if (/^chrome_/i.test(fp)) target["client-fingerprint"] = "chrome";
         else if (fp.toLowerCase() === "randomized") {
-            proxy["client-fingerprint"] = "random";
+            target["client-fingerprint"] = "random";
         }
-    }
+    };
+    normalizeFpField(proxy);
 
-    // xhttp download-settings 内的指纹同样参与废弃名告警（proxy/warn.rs）
+    // xhttp download-settings 与 ss plugin-opts 内的指纹同样参与废弃名告警（proxy/warn.rs）
     const xhttpOpts = isPlainObject(proxy["xhttp-opts"])
         ? proxy["xhttp-opts"]
         : {};
     if (isPlainObject(xhttpOpts["download-settings"])) {
-        const target = xhttpOpts["download-settings"];
-        const dfp = target["client-fingerprint"];
-        if (typeof dfp === "string") {
-            if (/^chrome_/i.test(dfp)) target["client-fingerprint"] = "chrome";
-            else if (dfp.toLowerCase() === "randomized") {
-                target["client-fingerprint"] = "random";
-            }
-        }
+        normalizeFpField(xhttpOpts["download-settings"]);
+    }
+    if (proxy.type === "ss" && isPlainObject(proxy["plugin-opts"])) {
+        normalizeFpField(proxy["plugin-opts"]);
     }
 
-    // mode/userkey 仅 snell v6 有效，其余版本删除（version 缺省按非 v6 处理）
-    if (String(proxy.type || "").toLowerCase() === "snell") {
+    // snell：obfs-opts.mode 统一小写（snell/mod.rs 区分大小写）；mode/userkey 仅 v6 有效
+    if (proxy.type === "snell") {
+        if (
+            isPlainObject(proxy["obfs-opts"]) &&
+            typeof proxy["obfs-opts"].mode === "string"
+        ) {
+            proxy["obfs-opts"].mode = proxy["obfs-opts"].mode
+                .trim()
+                .toLowerCase();
+        }
         if (Number(proxy.version) !== 6) {
             delete proxy.mode;
             delete proxy.userkey;
+        }
+    }
+
+    // wireguard / masque / openvpn：ip-stack.congestion-controller: bbr3 回退 cubic，
+    // 且 remote-dns-resolve 仅支持 UDP/TCP DNS，净化非 UDP/TCP 条目消除 proxy_option 告警
+    if (CONCORD_TUN_PROXY_TYPES.has(proxy.type)) {
+        const ipStack = proxy["ip-stack"];
+        if (
+            isPlainObject(ipStack) &&
+            typeof ipStack["congestion-controller"] === "string" &&
+            ipStack["congestion-controller"].trim().toLowerCase() === "bbr3"
+        ) {
+            ipStack["congestion-controller"] = "cubic";
+        }
+        if (typeof proxy.dns === "string") {
+            if (!isUdpOrTcpDns(proxy.dns)) delete proxy.dns;
+        } else if (Array.isArray(proxy.dns)) {
+            const filteredDns = proxy.dns.filter(
+                item => typeof item === "string" && isUdpOrTcpDns(item)
+            );
+            if (filteredDns.length > 0) proxy.dns = filteredDns;
+            else delete proxy.dns;
         }
     }
 
@@ -364,7 +442,7 @@ const concordNormalizeNode = proxy => {
     }
 };
 
-// dialer-proxy 引用校验：先按改名表同步重定向，再清除悬空引用与环（避免 Concord 拒绝整份配置）
+// dialer-proxy 引用校验：先按改名表同步重定向，排除非出站内建名与悬空引用，断开节点环及经组直接成员自环
 const concordFixDialers = (proxies, groups, proxyRenames = new Map()) => {
     proxies.forEach(proxy => {
         const target = proxy["dialer-proxy"];
@@ -376,7 +454,7 @@ const concordFixDialers = (proxies, groups, proxyRenames = new Map()) => {
     const known = new Set([
         ...proxies.map(proxy => proxy.name),
         ...groups.map(group => group.name),
-        ...[...BUILTIN_POLICIES].filter(name => name !== "RULES")
+        ...[...BUILTIN_POLICIES].filter(isOutboundBuiltin)
     ]);
     proxies.forEach(proxy => {
         const target = proxy["dialer-proxy"];
@@ -390,13 +468,14 @@ const concordFixDialers = (proxies, groups, proxyRenames = new Map()) => {
     });
 
     const byName = new Map(proxies.map(proxy => [proxy.name, proxy]));
-    const done = new Set();
+    const groupMembers = new Map(
+        groups.map(group => [group.name, new Set(group.proxies || [])])
+    );
     proxies.forEach(proxy => {
-        if (done.has(proxy.name)) return;
         const path = [];
         const onPath = new Set();
         let cur = proxy.name;
-        while (byName.has(cur) && !done.has(cur)) {
+        while (byName.has(cur)) {
             if (onPath.has(cur)) {
                 for (let i = path.indexOf(cur); i < path.length; i++) {
                     delete byName.get(path[i])["dialer-proxy"];
@@ -407,9 +486,15 @@ const concordFixDialers = (proxies, groups, proxyRenames = new Map()) => {
             path.push(cur);
             const next = byName.get(cur)["dialer-proxy"];
             if (typeof next !== "string" || next === "") break;
+            if (!byName.has(next)) {
+                const members = groupMembers.get(next);
+                if (members && path.some(nodeName => members.has(nodeName))) {
+                    delete byName.get(cur)["dialer-proxy"];
+                }
+                break;
+            }
             cur = next;
         }
-        path.forEach(name => done.add(name));
     });
 };
 
@@ -535,11 +620,13 @@ const concordCleanHosts = hosts => {
 
     const deleted = new Set();
     const alias = new Map();
+    const activeKeys = new Set();
     const lowerKeys = new Map(
         Object.keys(hosts).map(key => [key.toLowerCase(), key])
     );
 
     Object.keys(hosts).forEach(key => {
+        const lower = key.toLowerCase();
         const items = itemsOf(hosts[key]);
         if (
             !validKey(key) ||
@@ -549,41 +636,79 @@ const concordCleanHosts = hosts => {
             deleted.add(key);
             return;
         }
+        activeKeys.add(lower);
         if (items.length === 1) {
             const value = items[0];
             if (value === "lan" || isIp(value) || value.startsWith("script:")) {
                 return;
             }
-            if (value.includes(":") || value.toLowerCase() === key.toLowerCase()) {
+            if (value.includes(":") || value.toLowerCase() === lower) {
                 deleted.add(key);
+                activeKeys.delete(lower);
                 return;
             }
-            alias.set(key.toLowerCase(), value.toLowerCase());
+            alias.set(lower, value.toLowerCase());
         }
     });
 
-    // 别名环（大小写不敏感）：删除环上条目
-    alias.forEach((target, start) => {
-        if (deleted.has(lowerKeys.get(start))) return;
-        const chain = [];
-        const onChain = new Set();
-        let cur = start;
-        while (
-            cur !== undefined &&
-            alias.has(cur) &&
-            !deleted.has(lowerKeys.get(cur))
-        ) {
-            if (onChain.has(cur)) {
-                for (let i = chain.indexOf(cur); i < chain.length; i++) {
-                    deleted.add(lowerKeys.get(chain[i]));
+    // 模拟 Concord hosts.rs 的 DomainTrie 查找顺序：精确匹配 → 单级 * 通配（精确段多者优先）→ 最长 +. 后缀通配
+    const lookupHostKey = target => {
+        if (activeKeys.has(target)) return target;
+        const tLabels = target.split(".");
+        let bestWild = null;
+        let bestExact = -1;
+        for (const k of activeKeys) {
+            if (!k.includes("*") || k.startsWith("+.")) continue;
+            const kLabels = k.split(".");
+            if (kLabels.length !== tLabels.length) continue;
+            let exact = 0;
+            let matched = true;
+            for (let i = 0; i < kLabels.length; i++) {
+                if (kLabels[i] === tLabels[i]) exact++;
+                else if (kLabels[i] !== "*") {
+                    matched = false;
+                    break;
                 }
-                break;
             }
-            onChain.add(cur);
-            chain.push(cur);
-            cur = alias.get(cur);
+            if (matched && exact > bestExact) {
+                bestExact = exact;
+                bestWild = k;
+            }
         }
-    });
+        if (bestWild !== null) return bestWild;
+        for (let i = 0; i < tLabels.length; i++) {
+            const candidate = "+." + tLabels.slice(i).join(".");
+            if (activeKeys.has(candidate)) return candidate;
+        }
+        return undefined;
+    };
+
+    // 别名环检测（含 *. / +. 通配别名环，迭代至不动点避免删环后暴露新通配环）
+    let removed;
+    do {
+        removed = false;
+        alias.forEach((target, start) => {
+            if (!activeKeys.has(start)) return;
+            const chain = [start];
+            const onChain = new Set([start]);
+            let cur = lookupHostKey(target);
+            while (cur !== undefined && activeKeys.has(cur)) {
+                if (onChain.has(cur)) {
+                    for (let i = chain.indexOf(cur); i < chain.length; i++) {
+                        const k = chain[i];
+                        deleted.add(lowerKeys.get(k));
+                        activeKeys.delete(k);
+                        removed = true;
+                    }
+                    break;
+                }
+                if (!alias.has(cur)) break;
+                onChain.add(cur);
+                chain.push(cur);
+                cur = lookupHostKey(alias.get(cur));
+            }
+        });
+    } while (removed);
 
     deleted.forEach(key => delete hosts[key]);
 };
@@ -622,10 +747,9 @@ function main(params, profileName) {
     delete params.profile["smart-collector-size"];
 
     // 订阅原始 rule-providers 快照：判断 rule-set: 依赖是否确有定义，须在下方覆写前读取
-    const subRuleProviders = Object.assign(
-        {},
-        params["rule-providers"] || {}
-    );
+    const subRuleProviders = isPlainObject(params["rule-providers"])
+        ? Object.assign({}, params["rule-providers"])
+        : {};
 
     const basicOptions = {
         "unified-delay": true,
@@ -1157,7 +1281,8 @@ function main(params, profileName) {
         /^(system|rcode|dhcp):\/\//i.test(s) ||
         s.toLowerCase() === "system";
 
-    // Clash/Mihomo/Concord 常见裸布尔 DNS 参数（不含 "="），不得误判为悬空代理名
+    // Clash/Mihomo/Concord 常见裸布尔 DNS 参数（不含 "="）：内核将无 "=" 段按代理/网卡名解析，
+    // 须归一化为 `${flag}=true`（respect-rules 转 #RULES 或剥离，Concord 未用的 no-ecs 直接剥离）
     const BARE_DNS_FLAGS = new Set([
         "h3",
         "ecs-override",
@@ -1183,8 +1308,8 @@ function main(params, profileName) {
         }
     };
 
-    // # 后按 "&" 分段：含 "=" 或已知裸布尔标志为参数原样保留，其余段经百分号解码并查改名表后校验；
-    // 目标全部失效，或原订阅 respect-rules 且条目无目标时，补 #RULES 交给路由，避免裸 URL 直连（污染/泄漏）
+    // # 后按 "&" 分段：含 "=" 参数原样保留，已知裸布尔标志归一化为 `${flag}=true`（respect-rules 转 #RULES、no-ecs 剥离）；
+    // 其余段经百分号解码并优先查改名表后校验；目标全部失效、或原订阅/条目含 respect-rules 且无有效目标时补 #RULES
     const stripDanglingRef = (entry, respectRules = false) => {
         const s = String(entry).trim();
         const hash = s.indexOf("#");
@@ -1204,10 +1329,18 @@ function main(params, profileName) {
 
         const paramParts = [];
         const targetParts = [];
+        let hasRespectRulesFlag = false;
         rawParts.forEach(part => {
             const decoded = decodeFragmentPart(part);
-            if (decoded.includes("=") || isBareDnsFlag(decoded)) {
+            if (decoded.includes("=")) {
                 paramParts.push(part);
+            } else if (isBareDnsFlag(decoded)) {
+                const lower = decoded.toLowerCase();
+                if (lower === "respect-rules") {
+                    hasRespectRulesFlag = true;
+                } else if (lower !== "no-ecs") {
+                    paramParts.push(lower + "=true");
+                }
             } else {
                 targetParts.push({ raw: part, decoded });
             }
@@ -1229,16 +1362,10 @@ function main(params, profileName) {
             }
         });
 
-        const hasRespectRulesFlag = paramParts.some(
-            part => decodeFragmentPart(part).toLowerCase() === "respect-rules"
-        );
-
         const needRulesFallback =
-            (targetParts.length > 0 && validTargets.length === 0) ||
-            (targetParts.length === 0 &&
-                respectRules &&
-                !hasRespectRulesFlag &&
-                !isSpecialDnsScheme(base));
+            !isSpecialDnsScheme(base) &&
+            validTargets.length === 0 &&
+            (targetParts.length > 0 || respectRules || hasRespectRulesFlag);
 
         const finalTargets = needRulesFallback ? ["RULES"] : validTargets;
         const finalParts = [...finalTargets, ...paramParts];
@@ -1249,30 +1376,32 @@ function main(params, profileName) {
     };
 
     // 节点解析 DNS 不得经代理/策略组或 respect-rules 出站，否则形成"需要节点才能解析节点"的循环；
-    // 保留传输参数与非路由裸布尔标志
+    // 保留传输参数与网卡绑定，非路由裸布尔标志归一化为 `${flag}=true`（剥离 respect-rules 与 no-ecs）
     const stripProxyRefs = entry => {
         const s = String(entry).trim();
         const hash = s.indexOf("#");
 
         if (hash === -1) return s;
 
-        const params = s
-            .slice(hash + 1)
+        const kept = [];
+        s.slice(hash + 1)
             .split("&")
             .map(part => part.trim())
-            .filter(part => {
-                if (part === "") return false;
+            .forEach(part => {
+                if (part === "") return;
                 const decoded = decodeFragmentPart(part);
-                return (
-                    decoded.includes("=") ||
-                    (isBareDnsFlag(decoded) &&
-                        decoded.toLowerCase() !== "respect-rules") ||
-                    isInterfaceBinding(decoded)
-                );
+                if (decoded.includes("=") || isInterfaceBinding(decoded)) {
+                    kept.push(part);
+                } else if (isBareDnsFlag(decoded)) {
+                    const lower = decoded.toLowerCase();
+                    if (lower !== "respect-rules" && lower !== "no-ecs") {
+                        kept.push(lower + "=true");
+                    }
+                }
             });
 
-        return params.length > 0
-            ? s.slice(0, hash) + "#" + params.join("&")
+        return kept.length > 0
+            ? s.slice(0, hash) + "#" + kept.join("&")
             : s.slice(0, hash);
     };
 
@@ -1431,9 +1560,9 @@ function main(params, profileName) {
                 subNS.length > 0 ||
                 Object.keys(subPolicy).length > 0
             ) {
-                // 按原优先关系迁入（policy 优先于 nameserver）
+                // 按原优先关系迁入（policy 优先于 nameserver；默认不继承订阅 nameserver，仅 INHERIT_SUB_DNS 开启时继承）
                 proxyServerNameserver =
-                    subNS.length > 0
+                    INHERIT_SUB_DNS && subNS.length > 0
                         ? [...new Set(subNS.map(stripProxyRefs))]
                         : [...CN_DNS_DOH];
 
@@ -1497,11 +1626,8 @@ function main(params, profileName) {
         proxyServerNameserverPolicy
     } = dnsInfo;
 
-    // DNS 层 IPv6：订阅显式指定则继承，否则跟随全局 ipv6 开关
-    const dnsIPv6 =
-        typeof subDNS.ipv6 === "boolean"
-            ? subDNS.ipv6
-            : ipv6Enabled;
+    // DNS 层 IPv6：顶层关闭 IPv6 时同步关闭（避免 ipv6: false 与 dns.ipv6: true / fake-ip-range6 冲突）；否则订阅显式关闭则尊重
+    const dnsIPv6 = ipv6Enabled && subDNS.ipv6 !== false;
 
     params.dns = {
         enable: true,
@@ -1534,7 +1660,7 @@ function main(params, profileName) {
         // 1) 局域网、NTP、连通性探测、游戏平台、STUN 刚需 real-ip 置顶（避免 time.apple.com / time.windows.com /
         //    msftconnecttest.com / xboxlive.com 等被下方 apple/google/microsoft 规则集抢先命中 fake-ip）
         // 2) Apple / Google / Microsoft / AI 优先 fake-ip，避免其国内 CDN 域名被后续 cn-domain 截走 real-ip
-        // 3) 订阅合法条目与私网 / 国内 / 社区 fakeip-filter 规则集兜底 real-ip，其余一律 fake-ip
+        // 3) 订阅合法条目与广告 / 私网 / 国内 / 社区 fakeip-filter 规则集兜底 real-ip（使广告域走 nameserver-policy 拒答），其余一律 fake-ip
         "fake-ip-filter": [
             ...new Set([
                 "DOMAIN-SUFFIX,lan,real-ip",
@@ -1567,6 +1693,7 @@ function main(params, profileName) {
                 "RULE-SET,microsoft-domain,fake-ip",
                 "RULE-SET,ai-domain,fake-ip",
                 ...subFilterRules,
+                "RULE-SET,ads-domain,real-ip",
                 "RULE-SET,private-domain,real-ip",
                 "RULE-SET,cn-domain,real-ip",
                 "RULE-SET,fakeip-filter,real-ip",
@@ -1583,9 +1710,9 @@ function main(params, profileName) {
                       proxyServerNameserverPolicy
               }
             : {}),
-        // 订阅无 fallback 且有 nameserver 时独占使用；带 fallback 或未指定则用海外 DoH 兜底
+        // 默认锁定脚本内置海外代理 DoH 防泄漏；仅在开启 INHERIT_SUB_DNS 且订阅无 fallback 时继承订阅 nameserver
         nameserver:
-            !hasFallbackComplexity && subNS.length > 0
+            INHERIT_SUB_DNS && !hasFallbackComplexity && subNS.length > 0
                 ? [...new Set(subNS)]
                 : [
                       "https://1.1.1.1/dns-query#主代理",
@@ -1705,7 +1832,7 @@ function main(params, profileName) {
     Object.keys(carriedRuleProviders).forEach(name => {
         const provider = carriedRuleProviders[name];
 
-        if (isPlainObject(provider) && provider.type === "file") {
+        if (!isPlainObject(provider) || provider.type === "file") {
             droppedCarriedRS.add(name);
             return;
         }
@@ -1729,6 +1856,25 @@ function main(params, profileName) {
 
         // path 可能与自建 provider 缓存文件冲突；basename 换成 sub-<原名>，保留原扩展名
         const finalProvider = Object.assign({}, provider);
+
+        // 清洗搬运 provider 的悬空 proxy 字段（同步改名表，无效出站删除以回退默认直连）
+        Object.keys(finalProvider).forEach(key => {
+            if (key.toLowerCase() !== "proxy") return;
+            const raw = finalProvider[key];
+            if (typeof raw !== "string" || raw.trim() === "") {
+                delete finalProvider[key];
+                return;
+            }
+            const trimmed = raw.trim();
+            const resolved = proxyRenames.get(trimmed) || trimmed;
+            const validOutbound =
+                OWN_GROUPS.indexOf(resolved) !== -1 ||
+                REGION_NAMES.has(resolved) ||
+                PROXY_NAMES.has(resolved) ||
+                isOutboundBuiltin(resolved);
+            if (validOutbound) finalProvider[key] = resolved;
+            else delete finalProvider[key];
+        });
 
         if (
             typeof finalProvider.path === "string" &&
@@ -1791,8 +1937,9 @@ function main(params, profileName) {
         }
     }
 
-    // 默认指纹补全：vless/vmess/trojan/anytls TLS 节点、snell（shadow-tls / jls）与 xhttp download-settings；不覆盖已有取值
+    // 默认指纹补全：vless/vmess/trojan/anytls TLS 节点、ss（shadow-tls / jls）、snell（shadow-tls / jls）与 xhttp download-settings；不覆盖已有取值
     const FP_OK = ["vless", "vmess", "trojan", "anytls"];
+    const SS_TLS_PLUGINS = new Set(["shadow-tls", "jls"]);
     const hasRealityKey = opts =>
         isPlainObject(opts) &&
         typeof opts["public-key"] === "string" &&
@@ -1822,6 +1969,16 @@ function main(params, profileName) {
             if (usesTLS) {
                 proxy["client-fingerprint"] = "chrome";
             }
+        }
+
+        if (
+            proxy.type === "ss" &&
+            SS_TLS_PLUGINS.has(String(proxy.plugin || "").toLowerCase()) &&
+            isPlainObject(proxy["plugin-opts"]) &&
+            !proxy["plugin-opts"]["client-fingerprint"]
+        ) {
+            proxy["plugin-opts"]["client-fingerprint"] =
+                proxy["client-fingerprint"] || "chrome";
         }
 
         if (proxy.type === "snell" && !proxy["client-fingerprint"]) {
@@ -1958,7 +2115,7 @@ function main(params, profileName) {
         "AND,((DST-PORT,123),(NETWORK,udp)),DIRECT",
         ...(BLOCK_QUIC
             ? [
-                  "AND,((DST-PORT,443),(NETWORK,udp)),REJECT"
+                  "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((RULE-SET,cn-domain)))),REJECT-DROP"
               ]
             : []),
 
