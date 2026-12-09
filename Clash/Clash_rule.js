@@ -1,7 +1,8 @@
-// Clash_rule.js V5.7
-// 需较新的 mihomo 内核；首次启动联网下载规则集，在日志确认全部下载成功。
+// Clash_rule.js V5.8
+// 需较新的 mihomo 内核（最低 ≥ 1.19.27，推荐 ≥ 1.19.34）；首次启动联网下载规则集，在日志确认全部下载成功。
 
 // ── 可调参数（集中维护） ──
+const CDN_PREFIX = "https://cdn.jsdmirror.com/gh"; // 规则集与图标镜像前缀（遇突发限流 403 可改用其他 GitHub 镜像）
 const DEFAULT_IP_VERSION = "dual"; // 双栈偏好：dual(并发择优) / ipv6-prefer / ipv4-prefer
 const REGION_MIN_NODES = 2;        // 达到该值才建组
 const RS_INTERVAL = 604800;        // 规则集更新周期：一周
@@ -43,7 +44,7 @@ function main(params, profileName) {
     // 不支持该形态，直接拒绝生成
     if (Object.keys(params["proxy-providers"] || {}).length > 0) {
         throw new Error(
-            "[Clash_rule.js] 检测到 proxy-providers 订阅，本脚本仅支持节点平铺的订阅形式，已拒绝生成配置。"
+            "[Clash_rule.js] 检测到 proxy-providers 订阅。本脚本需在预处理阶段读取节点列表以动态生成 23 地区组并过滤信息节点，不支持 proxy-providers 形态；请改用节点平铺订阅，或将订阅转换为标准 Clash 节点列表后导入。"
         );
     }
 
@@ -73,7 +74,7 @@ function main(params, profileName) {
     const ipv6Enabled = params.ipv6 !== false;
     params.ipv6 = ipv6Enabled;
     Object.assign(params, basicOptions);
-    // 内核已移除该字段并会在启动时报错
+    // Mihomo 已弃用并移除该全局指纹字段（启动时记录错误日志），改为在节点级按协议补全 client-fingerprint
     delete params["global-client-fingerprint"];
     // 订阅 sub-rules 引用原组/规则集，重建后必然悬空并导致内核拒载；脚本不生成 SUB-RULE，整段丢弃
     delete params["sub-rules"];
@@ -104,21 +105,20 @@ function main(params, profileName) {
 
     // 节点名里的信息类关键词（剩余流量、到期时间、群链接等），这些不该单独成为可选节点
     const excludeFilter =
-        "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|本站|网址|客服|欢迎|Expire|Traffic|Reset|(剩余|已用|可用|查询|超出|总)流量|流量([:：]|\\s*(剩余|已用|可用|重置|耗尽|不足|提醒|查询|统计|清零))|(到期|过期|剩余|重置|更新|刷新|有效)时间|时间[:：]|(官网|最新|发布|永久|备用|防失联|防走丢)地址|地址[:：]|有效期|有效至|(QQ|TG|Telegram|电报|交流|官方|通知|用户)群|群([:：|｜\\s]|$)|加群|入群|群聊|群号|群组|群链接|加入(我们|群|TG|电报|频道|Telegram|QQ)|防(失联|走丢)|(^|[^A-Za-z0-9])(\\d+\\s*Days?|(Data|Used|Left|Remain|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+(\\.\\d+)?\\s*(GB|TB)\\s*/\\s*\\d+(\\.\\d+)?\\s*(GB|TB))([^A-Za-z0-9]|$))";
+        "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*(MB|GB|TB)|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*/\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$))";
 
-    const QURE_ICON_BASE =
-        "https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color";
+    const QURE_ICON_BASE = `${CDN_PREFIX}/Koolson/Qure@master/IconSet/Color`;
     const qureIcon = name => `${QURE_ICON_BASE}/${name}`;
 
     const FLAG_ICON_BASE =
-        "https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128";
+        `${CDN_PREFIX}/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128`;
     const flagIcon = code => `${FLAG_ICON_BASE}/${code}.png`;
 
-    // 地区表。regex 与可选大小写敏感 codeRegex 仅在 JS 侧经 toJsRegex 转换使用
+    // 地区表。regex、大小写敏感 codeRegex、大小写无关 codeExclude 及 excludeOtherRegions 仅在 JS 侧转换使用
     const regions = [
         {
             name: "AE",
-            regex: "(?i)(阿联酋|阿聯酋|迪拜|杜拜|阿布扎比|阿布達比|🇦🇪|(^|[^A-Za-z0-9])UAE([^A-Za-z]|$)|Emirates|Dubai|Abu[ -]?Dhabi)",
+            regex: "(?i)(阿联酋|阿聯酋|迪拜|杜拜|阿布扎比|阿布達比|🇦🇪|(^|[^A-Za-z])(UAE|AE)([^A-Za-z]|$)|Emirates|Dubai|Abu[ -]?Dhabi)",
             icon: flagIcon("ae")
         },
         {
@@ -144,13 +144,15 @@ function main(params, profileName) {
         {
             name: "CA",
             regex: "(?i)(加拿大|多伦多|多倫多|温哥华|溫哥華|蒙特利尔|蒙特利爾|🇨🇦|(^|[^A-Za-z0-9])CAN([^A-Za-z]|$)|Canada|Toronto|Vancouver|Montreal|Calgary)",
-            codeRegex: "^(?!.*(?:美国|美國|美西|美东|美東|🇺🇸|(^|[^A-Za-z0-9])(?:US|USA|us|usa)([^A-Za-z]|$)|United[ -]?States|California|CALIFORNIA|Los[ -]?Angeles|San[ -]?Jose|Silicon[ -]?Valley|Fremont|San[ -]?Francisco|LAX|SJC)).*(^|[^A-Za-z0-9])CA([^A-Za-z]|$)",
+            codeRegex: "(^|[^A-Za-z0-9])CA([^A-Za-z]|$)",
+            codeExclude: "(?i)(美国|美國|美西|美东|美東|加州|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|Silicon[ -]?Valley|Fremont|San[ -]?Francisco|Santa[ -]?Clara)",
             icon: flagIcon("ca")
         },
         {
             name: "DE",
             regex: "(?i)(德国|德國|法兰克福|法蘭克福|柏林|慕尼黑|🇩🇪|(^|[^A-Za-z0-9])DEU([^A-Za-z]|$)|Germany|Frankfurt|Berlin|Munich|Düsseldorf|Dusseldorf|Nuremberg)",
-            codeRegex: "^(?!.*RIO[ -]?DE[ -]?JANEIRO).*(^|[^A-Za-z0-9])DE([^A-Za-z]|$)",
+            codeRegex: "(^|[^A-Za-z0-9])DE([^A-Za-z]|$)",
+            codeExclude: "(?i)Rio[ -]?de[ -]?Janeiro",
             icon: flagIcon("de")
         },
         {
@@ -165,24 +167,26 @@ function main(params, profileName) {
         },
         {
             name: "HK",
-            regex: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z0-9])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)",
+            regex: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)",
             icon: flagIcon("hk")
         },
         {
             name: "ID",
             regex: "(?i)(印度尼西亚|印度尼西亞|印尼|雅加达|雅加達|🇮🇩|Indonesia|Jakarta|Surabaya|(^|[^A-Za-z0-9])IDN([^A-Za-z]|$))",
-            codeRegex: "^(?!.*(?:Node|NODE|node|Server|SERVER|server|Relay|RELAY|relay|Proxy|PROXY|proxy|User|USER|user|Client|CLIENT|client|Line|LINE|line|Group|GROUP|group|Device|DEVICE|device|Account|ACCOUNT|account|Host|HOST|host)[ _-]+ID([^A-Za-z]|$)).*(^|[^A-Za-z0-9])ID([^A-Za-z:=：]|$)",
+            codeRegex: "(^|[^A-Za-z0-9])ID([^A-Za-z:=：]|$)",
+            codeExclude: "(?i)(Node|Server|Relay|Proxy|User|Client|Line|Group|Device|Account|Host)[ _-]+ID([^A-Za-z]|$)",
             icon: flagIcon("id")
         },
         {
             name: "IN",
             regex: "(?i)(印度([^尼]|$)|新德里|孟买|孟買|班加罗尔|班加羅爾|🇮🇳|(^|[^A-Za-z0-9])India([^A-Za-z]|$)|Mumbai|(New[ -]?)?Delhi|Bangalore|Chennai|Hyderabad|(^|[^A-Za-z0-9])IND([^A-Za-z]|$))",
-            codeRegex: "^(?!.*(?:RELAY|DIRECT|MADE|SERVER|NODE|PROXY|FAST)[ _-]+IN([^A-Za-z]|$)).*(^|[^A-Za-z0-9])IN([^A-Za-z]|$)",
+            codeRegex: "(^|[^A-Za-z0-9])IN([^A-Za-z]|$)",
+            codeExclude: "(?i)(Relay|Direct|Made|Server|Node|Proxy|Fast)[ _-]+IN([^A-Za-z]|$)",
             icon: flagIcon("in")
         },
         {
             name: "JP",
-            regex: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z0-9])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)",
+            regex: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)",
             icon: flagIcon("jp")
         },
         {
@@ -208,7 +212,7 @@ function main(params, profileName) {
         },
         {
             name: "SG",
-            regex: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z0-9])SGP?([^A-Za-z]|$)|Singapore)",
+            regex: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)",
             icon: flagIcon("sg")
         },
         {
@@ -219,18 +223,22 @@ function main(params, profileName) {
         },
         {
             name: "TR",
-            regex: "(?i)(土耳其|伊斯坦布尔|伊斯坦布爾|安卡拉|🇹🇷|(^|[^A-Za-z0-9])TUR([^A-Za-z]|$)|Turkey|Türkiye|Turkiye|Istanbul|Ankara)",
-            codeRegex: "^(?!.*(?:香港|九龙|九龍|日本|东京|東京|大阪|新加坡|狮城|獅城|台湾|台灣|臺灣|台北|臺北|美国|美國|美西|美东|美東|英国|英國|德国|德國|法国|法國|荷兰|荷蘭|加拿大|澳洲|澳大利亚|澳大利亞|韩国|韓國|越南|泰国|泰國|马来西亚|馬來西亞|菲律宾|菲律賓|印尼|印度|巴西|阿根廷|阿联酋|阿聯酋|迪拜|杜拜|孟加拉|🇭🇰|🇯🇵|🇸🇬|🇹🇼|🇺🇸|🇬🇧|🇩🇪|🇫🇷|🇳🇱|🇨🇦|🇦🇺|🇰🇷|🇻🇳|🇹🇭|🇲🇾|🇵🇭|🇮🇩|🇮🇳|🇧🇷|🇦🇷|🇦🇪|🇧🇩|Hong[ -]?Kong|Singapore|Japan|Tokyo|Taiwan|Taipei|United[ -]?States|Los[ -]?Angeles|San[ -]?Jose|Germany|Frankfurt|United[ -]?Kingdom|London|(^|[^A-Za-z0-9])(?:HK|HKG|JP|JPN|SG|SGP|TW|TWN|US|USA|UK|GB|GBR|DE|DEU|FR|FRA|NL|NLD|CA|CAN|AU|AUS|KR|KOR|VN|VNM|TH|THA|MY|MYS|PH|PHL|ID|IDN|IN|IND|BR|BRA|AR|ARG|AE|UAE|BD|BGD|hk|jp|sg|tw|us|uk|gb|de|fr|nl|ca|au|kr|vn|th|my|ph|id|in|br|ar|ae|bd)([^A-Za-z]|$))).*(^|[^A-Za-z0-9])TR([^A-Za-z]|$)",
+            regex: "(?i)(土耳其|伊斯坦布尔|伊斯坦布爾|安卡拉|🇹🇷|(^|[^A-Za-z0-9])TUR([^A-Za-z]|$)|Turkey|T[üu]rk[iİı]ye|[Iİ]stanbul|Ankara)",
+            // 大小写敏感：仅匹配大写 TR，并排除易与英文词冲突的大写未入表 ISO-2 国码（PT 豁免 禁/止/持 前缀防误杀 禁止PT/支持PT）
+            codeRegex: "^(?!.*(?:(?:^|[^A-Za-z0-9])(?:NO|AT|IT|IS|BE)(?:[^A-Za-z]|$)|(?:^|[^A-Za-z0-9禁止持])PT(?:[^A-Za-z]|$))).*(^|[^A-Za-z0-9])TR([^A-Za-z]|$)",
+            // 结合 excludeOtherRegions: true 自动排除全部其余 22 个入表地区，此处仅维护常见未入表国家/城市/旗帜与无歧义 ISO 码
+            codeExclude: "(?i)(瑞士|苏黎世|蘇黎世|日内瓦|日內瓦|瑞典|斯德哥尔摩|斯德哥爾摩|俄罗斯|俄羅斯|俄国|俄國|莫斯科|圣彼得堡|聖彼得堡|意大利|義大利|米兰|米蘭|罗马|羅馬|挪威|奥斯陆|奧斯陸|芬兰|芬蘭|赫尔辛基|赫爾辛基|波兰|波蘭|华沙|華沙|捷克|布拉格|奥地利|奧地利|维也纳|維也納|西班牙|马德里|馬德里|巴塞罗那|巴塞隆納|葡萄牙|里斯本|墨西哥|智利|南非|以色列|特拉维夫|特拉維夫|乌克兰|烏克蘭|基辅|基輔|爱尔兰|愛爾蘭|都柏林|卢森堡|盧森堡|罗马尼亚|羅馬尼亞|比利时|比利時|丹麦|丹麥|冰岛|冰島|匈牙利|希腊|希臘|保加利亚|保加利亞|新西兰|新西蘭|纽西兰|紐西蘭|哥伦比亚|哥倫比亞|秘鲁|秘魯|哈萨克斯坦|哈薩克斯坦|巴基斯坦|尼日利亚|尼日利亞|埃及|沙特|澳门|澳門|柬埔寨|🇨🇭|🇸🇪|🇷🇺|🇮🇹|🇳🇴|🇫🇮|🇵🇱|🇨🇿|🇦🇹|🇪🇸|🇵🇹|🇲🇽|🇨🇱|🇿🇦|🇮🇱|🇺🇦|🇮🇪|🇱🇺|🇷🇴|🇧🇪|🇩🇰|🇮🇸|🇭🇺|🇬🇷|🇧🇬|🇳🇿|🇨🇴|🇵🇪|🇰🇿|🇵🇰|🇳🇬|🇪🇬|🇸🇦|🇲🇴|🇰🇭|Switzerland|Z[üu]rich|Geneva|Sweden|Stockholm|Russia|Moscow|Italy|Milan|Rome|Norway|Oslo|Finland|Helsinki|Poland|Warsaw|Czech(ia)?|Prague|Austria|Vienna|Spain|Madrid|Barcelona|Portugal|Lisbon|Mexico|Chile|Santiago|South[ -]?Africa|Johannesburg|Israel|Tel[ -]?Aviv|Ukraine|Kyiv|Kiev|Ireland|Dublin|Luxembourg|Romania|Bucharest|Belgium|Brussels|Denmark|Copenhagen|Iceland|Reykjavik|Hungary|Budapest|Greece|Athens|Bulgaria|Sofia|New[ -]?Zealand|Auckland|Colombia|Peru|Kazakhstan|Pakistan|Nigeria|Egypt|Saudi|Macau|Macao|Cambodia|(^|[^A-Za-z0-9])(CH|CHE|SE|SWE|RU|RUS|ITA|NOR|FI|FIN|PL|POL|CZ|CZE|AUT|ES|ESP|PRT|MX|MEX|CL|CHL|ZA|ZAF|IL|ISR|UA|UKR|IE|IRL|LU|LUX|RO|ROU|BEL|DK|DNK|ISL|HU|HUN|GR|GRC|BG|BGR|NZ|NZL|COL|PER|KZ|KAZ|PK|PAK|NG|NGA|EG|EGY|SA|SAU|MO|MAC|KH|KHM)([^A-Za-z]|$))",
+            excludeOtherRegions: true,
             icon: flagIcon("tr")
         },
         {
             name: "TW",
-            regex: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z0-9])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)",
+            regex: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)",
             icon: flagIcon("tw")
         },
         {
             name: "US",
-            regex: "(?i)(美国|美國|美西|美东|美東|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|西雅图|西雅圖|纽约|紐約|🇺🇸|(^|[^A-Za-z0-9])USA?([^A-Za-z]|$)|United[ -]?States|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami)",
+            regex: "(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)",
             icon: flagIcon("us")
         },
         {
@@ -363,7 +371,8 @@ function main(params, profileName) {
         proxy =>
             proxy.type !== "direct" &&
             proxy.type !== "reject" &&
-            proxy.type !== "dns"
+            proxy.type !== "dns" &&
+            proxy.type !== "rematch"
     );
     const excludeRe = toJsRegex(excludeFilter);
 
@@ -372,19 +381,59 @@ function main(params, profileName) {
     );
     const usableNames = usableProxies.map(proxy => proxy.name);
 
-    const minRegionNodes = Math.max(1, REGION_MIN_NODES);
-    const regionNodeNames = new Map();
-    const activeRegions = regions.filter(region => {
-        const regex = toJsRegex(region.regex);
-        const codeRe = region.codeRegex ? toJsRegex(region.codeRegex) : null;
+    const compiledRegions = regions.map(region => ({
+        region,
+        re: toJsRegex(region.regex),
+        codeRe: region.codeRegex ? toJsRegex(region.codeRegex) : null,
+        codeExcludeRe: region.codeExclude
+            ? toJsRegex(region.codeExclude)
+            : null
+    }));
+    const matchedByOtherRegion = new Set();
+    const rawRegionMatches = new Map();
+
+    // Pass 1：常规地区匹配，并记录已归属任一入表地区的节点（无论是否达建组下限）
+    compiledRegions.forEach(item => {
+        if (item.region.excludeOtherRegions) return;
         const matched = usableProxies
             .filter(
                 proxy =>
-                    regex.test(proxy.name) ||
-                    (codeRe && codeRe.test(proxy.name))
+                    item.re.test(proxy.name) ||
+                    (item.codeRe &&
+                        item.codeRe.test(proxy.name) &&
+                        !(
+                            item.codeExcludeRe &&
+                            item.codeExcludeRe.test(proxy.name)
+                        ))
             )
             .map(proxy => proxy.name);
+        rawRegionMatches.set(item.region.name, matched);
+        matched.forEach(name => matchedByOtherRegion.add(name));
+    });
 
+    // Pass 2：带 excludeOtherRegions 的地区（如 TR），codeRegex 自动排除已归属其他入表地区的节点
+    compiledRegions.forEach(item => {
+        if (!item.region.excludeOtherRegions) return;
+        const matched = usableProxies
+            .filter(
+                proxy =>
+                    item.re.test(proxy.name) ||
+                    (item.codeRe &&
+                        item.codeRe.test(proxy.name) &&
+                        !matchedByOtherRegion.has(proxy.name) &&
+                        !(
+                            item.codeExcludeRe &&
+                            item.codeExcludeRe.test(proxy.name)
+                        ))
+            )
+            .map(proxy => proxy.name);
+        rawRegionMatches.set(item.region.name, matched);
+    });
+
+    const minRegionNodes = Math.max(1, REGION_MIN_NODES);
+    const regionNodeNames = new Map();
+    const activeRegions = regions.filter(region => {
+        const matched = rawRegionMatches.get(region.name) || [];
         if (matched.length >= minRegionNodes) {
             regionNodeNames.set(region.name, matched);
             return true;
@@ -405,7 +454,7 @@ function main(params, profileName) {
     // 取自实际会建组的 activeRegions，避免引用到节点不足未建组的地区（内核找不到目标组）
     const REGION_NAMES = new Set(activeRegionNames);
 
-    // 包含自定义 type: direct 节点（DNS 可经直连出站指定网卡/参数），排除 reject / dns
+    // 包含自定义 type: direct 节点（DNS 可经直连出站指定网卡/参数），排除 reject / dns / rematch
     const PROXY_NAMES = new Set(
         params.proxies
             .filter(
@@ -413,6 +462,7 @@ function main(params, profileName) {
                     proxy &&
                     proxy.type !== "reject" &&
                     proxy.type !== "dns" &&
+                    proxy.type !== "rematch" &&
                     proxy.name
             )
             .map(proxy => proxy.name)
@@ -435,13 +485,13 @@ function main(params, profileName) {
 
     // Mihomo DNS URL 尾部 # 后常见的无等号布尔参数：内核将无 "=" 段按代理/网卡名解析，
     // 须归一化为 `${flag}=true`（respect-rules 转 #RULES 或剥离），避免覆盖前置 #proxy
+    // 注：name-cert-verify 为证书校验域名字符串参数，非布尔开关，不列入此表
     const DNS_BARE_FLAGS = new Set([
         "h3",
         "ecs-override",
         "skip-cert-verify",
         "disable-ipv4",
         "disable-ipv6",
-        "name-cert-verify",
         "respect-rules"
     ]);
     const isDnsBareFlag = part => {
@@ -484,11 +534,30 @@ function main(params, profileName) {
             .filter(Boolean);
     };
 
-    const isCatchAllDomain = pattern =>
-        pattern === "*" ||
-        pattern === "+" ||
-        pattern === "+." ||
-        pattern === ".";
+    // 校验域名模式是否能通过 Mihomo v1.19.30+ DomainTrie ValidAndSplitDomain（component/trie/domain.go）：
+    // 拒绝尾部点、空白、空标签（首个 "." 除外）、局部通配（time*.com / *a.com）、非首段 "+" 及裸通吃项
+    const isValidDomainPattern = (pattern, allowStar = false) => {
+        if (typeof pattern !== "string" || pattern.length === 0) return false;
+        if (/\s/.test(pattern) || pattern.endsWith(".")) return false;
+        if (pattern === "*") return allowStar;
+        if (pattern === "+" || pattern === "+." || pattern === ".") {
+            return false;
+        }
+        const labels = pattern.split(".");
+        if (labels.slice(1).some(label => label === "")) return false;
+        for (let i = 0; i < labels.length; i++) {
+            const label = labels[i];
+            if (label.includes("+")) {
+                if (label !== "+" || i !== 0 || labels.length === 1) {
+                    return false;
+                }
+            }
+            if (label.includes("*") && label !== "*") return false;
+        }
+        return labels.some(
+            label => label !== "" && label !== "+" && label !== "*"
+        );
+    };
 
     // 拆分逗号分隔的 nameserver-policy / proxy-server-nameserver-policy 键，
     // 区分 domain、rule-set 与 geo（geosite/geoip），兼容 "rule-set:a,b" / "geosite:cn,private" 续接写法
@@ -544,23 +613,17 @@ function main(params, profileName) {
             .map(seg => seg.value);
 
     // 将传统 blacklist 模式的 fake-ip-filter 域名模式转为 rule 模式条目数组；
-    // Mihomo DOMAIN-WILDCARD 仅支持 * / ?（+ 与前导 . 会按字面匹配），须展开为合法通配规则
+    // 先按 Mihomo ValidAndSplitDomain 校验域名模式，再展开为合法 DOMAIN / DOMAIN-SUFFIX / DOMAIN-WILDCARD 规则
     const toRealIpRules = pattern => {
         const s = String(pattern).trim();
-        if (!s || s.includes(",") || isCatchAllDomain(s)) return [];
-        if (/^(rule-set|geosite|geoip):/i.test(s)) return [];
+        if (!s || s.includes(",") || /^(rule-set|geosite|geoip):/i.test(s)) {
+            return [];
+        }
+        if (!isValidDomainPattern(s)) return [];
 
         if (s.startsWith("+.")) {
             const rest = s.slice(2);
-            if (
-                !rest ||
-                rest.startsWith(".") ||
-                rest.includes("+") ||
-                isCatchAllDomain(rest)
-            ) {
-                return [];
-            }
-            if (/[*?]/.test(rest)) {
+            if (rest.includes("*")) {
                 return [
                     "DOMAIN-WILDCARD," + rest + ",real-ip",
                     "DOMAIN-WILDCARD,*." + rest + ",real-ip"
@@ -569,70 +632,60 @@ function main(params, profileName) {
             return ["DOMAIN-SUFFIX," + rest + ",real-ip"];
         }
 
-        if (s.includes("+")) return [];
-
         if (s.startsWith(".")) {
-            const rest = s.slice(1);
-            if (!rest || rest.startsWith(".") || isCatchAllDomain(rest)) {
-                return [];
-            }
-            return ["DOMAIN-WILDCARD,*." + rest + ",real-ip"];
+            return ["DOMAIN-WILDCARD,*." + s.slice(1) + ",real-ip"];
         }
 
-        if (/[*?]/.test(s)) {
+        if (s.includes("*")) {
             return ["DOMAIN-WILDCARD," + s + ",real-ip"];
         }
 
         return ["DOMAIN," + s + ",real-ip"];
     };
 
-    // 清洗订阅已有的 rule 模式 fake-ip-filter 条目：过滤 MATCH / rule-set / geosite / geoip 与通吃通配
+    // 清洗订阅已有的 rule 模式 fake-ip-filter 条目：按白名单仅保留 Mihomo 允许的纯域名规则，
+    // 剔除 IP-CIDR / DST-PORT / AND / RULE-SET / GEOSITE / GEOIP / MATCH / 非法域名与空白
     const sanitizeFakeIpRule = rule => {
-        const s = String(rule).trim();
-        if (!s) return null;
+        const parts = String(rule)
+            .split(",")
+            .map(part => part.trim());
+        if (parts.length !== 3) return null;
 
-        const lastComma = s.lastIndexOf(",");
-        if (lastComma === -1) return null;
+        const ruleType = parts[0].toUpperCase();
+        const payload = parts[1];
+        const action = parts[2].toLowerCase();
 
-        const action = s.slice(lastComma + 1).trim().toLowerCase();
         if (action !== "fake-ip" && action !== "real-ip") return null;
+        if (payload === "" || /\s/.test(payload)) return null;
 
-        const head = s.slice(0, lastComma).trim();
-        if (!head || /^MATCH$/i.test(head)) return null;
-
-        const firstComma = head.indexOf(",");
-        if (firstComma === -1) return null;
-
-        const ruleType = head.slice(0, firstComma).trim().toUpperCase();
-        const payload = head.slice(firstComma + 1).trim();
-        if (!payload) return null;
-
-        if (
-            ruleType === "RULE-SET" ||
-            ruleType === "GEOSITE" ||
-            ruleType === "GEOIP" ||
-            /(^|[,(])\s*(rule-set|geosite|geoip)\s*,/i.test(head)
-        ) {
-            return null;
+        if (ruleType === "DOMAIN" || ruleType === "DOMAIN-SUFFIX") {
+            if (
+                payload.includes("*") ||
+                payload.includes("+") ||
+                payload.startsWith(".") ||
+                !isValidDomainPattern(payload)
+            ) {
+                return null;
+            }
+            return `${ruleType},${payload},${action}`;
         }
 
-        if (
-            (ruleType === "DOMAIN" ||
-                ruleType === "DOMAIN-SUFFIX" ||
-                ruleType === "DOMAIN-WILDCARD") &&
-            isCatchAllDomain(payload)
-        ) {
-            return null;
+        if (ruleType === "DOMAIN-KEYWORD") {
+            return `${ruleType},${payload},${action}`;
         }
 
-        if (
-            ruleType === "DOMAIN-WILDCARD" &&
-            (payload.includes("+") || payload.startsWith("."))
-        ) {
-            return null;
+        if (ruleType === "DOMAIN-WILDCARD") {
+            if (
+                payload.includes("+") ||
+                payload.startsWith(".") ||
+                !isValidDomainPattern(payload)
+            ) {
+                return null;
+            }
+            return `${ruleType},${payload},${action}`;
         }
 
-        return head + "," + action;
+        return null;
     };
 
     const mergePolicyEntry = (target, key, servers) => {
@@ -809,7 +862,7 @@ function main(params, profileName) {
                         .filter(Boolean)
                   : [];
 
-        // 逐键按逗号分段清洗：丢弃通吃段、rule-set:/geosite:/geoip: 段及空服务器列表；值同步清洗悬空引用
+        // 逐键按逗号分段清洗：丢弃通吃段、非法 DomainTrie 模式、rule-set:/geosite:/geoip: 段及空服务器列表；值同步清洗悬空引用
         for (const key of Object.keys(rawPolicy)) {
             const servers = stringList(rawPolicy[key]).map(cleanWithRules);
             if (servers.length === 0) continue;
@@ -818,7 +871,7 @@ function main(params, profileName) {
                 .filter(
                     seg =>
                         seg.kind === "domain" &&
-                        !isCatchAllDomain(seg.value)
+                        isValidDomainPattern(seg.value)
                 )
                 .map(seg => seg.value);
 
@@ -828,8 +881,8 @@ function main(params, profileName) {
         }
 
         // ── 清洗 proxy-server-nameserver-policy ──
-        // 键：按逗号分段解析；geosite:/geoip: 丢弃；rule-set: 仅在订阅原始 rule-providers 有定义时保留并搬运；
-        // 混合键拆分输出（域名段与 rule-set: 段独立），避免内核将逗号后的域名误解析为规则集名；空服务器列表直接丢弃
+        // 键：按逗号分段解析；geosite:/geoip: 与非法 DomainTrie 丢弃；rule-set: 仅在订阅原始 rule-providers 有定义时保留并搬运；
+        // 混合键拆分输出（域名段与 rule-set: 段独立），允许 "*"，拒绝 Mihomo v1.19.30+ 硬报错的 "+" / "+." / 局部通配；空服务器列表直接丢弃
         const rawPSNPolicy = asPlainObject(
             subDNS["proxy-server-nameserver-policy"]
         );
@@ -859,7 +912,9 @@ function main(params, profileName) {
                     continue;
                 }
 
-                domainSegs.push(seg.value);
+                if (isValidDomainPattern(seg.value, true)) {
+                    domainSegs.push(seg.value);
+                }
             }
 
             if (domainSegs.length > 0) {
@@ -990,19 +1045,29 @@ function main(params, profileName) {
                 ? subDNS["use-system-hosts"]
                 : true,
         // rule 模式按从上到下顺序决策：
-        // 1) 窄范围 real-ip 刚需（局域网、NCSI、NTP、游戏平台、STUN），置顶避免 time.apple.com / time.windows.com / msftconnecttest.com 等被下方大规则集遮蔽
-        // 2) Apple / Google / Microsoft / AI 强制 fake-ip（早于 cn-domain，避免其 @cn 国内 CDN 域名拿到真实 IP 绕过策略组分流）
-        // 3) 继承并清洗后的订阅条目 + ads-domain / private-domain / cn-domain / fakeip-filter 兜底 real-ip（使广告域走 nameserver-policy 拒答）+ MATCH,fake-ip
+        // 1) ads-domain 最先放行 real-ip，确保命中 nameserver-policy 的 rcode://name_error 直接拒答（防被下方 apple/google/microsoft fake-ip 遮蔽）
+        // 2) 窄范围 real-ip 刚需（局域网含 .home、Captive Portal/NCSI、运营商认证、LANCache/游戏平台、NTP、STUN 及订阅自定义项）置顶
+        // 3) Apple / Google / Microsoft / AI 强制 fake-ip（早于 cn-domain，避免其 @cn 国内 CDN 域名拿到真实 IP 绕过策略组分流）
+        // 4) private-domain / cn-domain 兜底 real-ip，其余一律 fake-ip
         "fake-ip-filter": [
             ...new Set([
+                "RULE-SET,ads-domain,real-ip",
                 "DOMAIN-SUFFIX,lan,real-ip",
                 "DOMAIN-SUFFIX,local,real-ip",
+                "DOMAIN-SUFFIX,home,real-ip",
                 "DOMAIN-SUFFIX,home.arpa,real-ip",
+                "DOMAIN,captive.apple.com,real-ip",
+                "DOMAIN-SUFFIX,msftconnecttest.com,real-ip",
+                "DOMAIN-SUFFIX,msftncsi.com,real-ip",
                 "DOMAIN,localhost.ptlogin2.qq.com,real-ip",
                 "DOMAIN,localhost.sec.qq.com,real-ip",
                 "DOMAIN,localhost.work.weixin.qq.com,real-ip",
-                "DOMAIN-SUFFIX,msftconnecttest.com,real-ip",
-                "DOMAIN-SUFFIX,msftncsi.com,real-ip",
+                "DOMAIN-SUFFIX,cmpassport.com,real-ip",
+                "DOMAIN,id6.me,real-ip",
+                "DOMAIN-SUFFIX,10099.com.cn,real-ip",
+                "DOMAIN-SUFFIX,3gppnetwork.org,real-ip",
+                "DOMAIN-SUFFIX,steamcontent.com,real-ip",
+                "DOMAIN-SUFFIX,battle.net,real-ip",
                 "DOMAIN-SUFFIX,ntp.org,real-ip",
                 "DOMAIN-SUFFIX,xboxlive.com,real-ip",
                 "DOMAIN-SUFFIX,playstation.net,real-ip",
@@ -1019,15 +1084,13 @@ function main(params, profileName) {
                 "DOMAIN,ntp.ntsc.ac.cn,real-ip",
                 "DOMAIN-WILDCARD,stun.*,real-ip",
                 "DOMAIN-WILDCARD,*.stun.*,real-ip",
+                ...subFilter,
                 "RULE-SET,apple-domain,fake-ip",
                 "RULE-SET,google-domain,fake-ip",
                 "RULE-SET,microsoft-domain,fake-ip",
                 "RULE-SET,ai-domain,fake-ip",
-                ...subFilter,
-                "RULE-SET,ads-domain,real-ip",
                 "RULE-SET,private-domain,real-ip",
                 "RULE-SET,cn-domain,real-ip",
-                "RULE-SET,fakeip-filter,real-ip",
                 "MATCH,fake-ip"
             ])
         ],
@@ -1053,10 +1116,25 @@ function main(params, profileName) {
         "direct-nameserver": [...CN_DNS_PLAIN],
         // true：DIRECT 命中域名先走 nameserver-policy，未被覆盖才落到 direct-nameserver
         "direct-nameserver-follow-policy": true,
-        // subPolicy 放前：不同名键保留，同名键被下面三条覆盖，不丢订阅意图也不让它盖掉脚本分流
+        // subPolicy 放前：不同名键保留，同名键被下方脚本策略覆盖；
+        // 顺序：广告拒答 → 本地/Portal/LANCache 走 system:// → 国内外 NTP 走明文 IP（防时钟偏移 TLS 死锁）→ 国内域名走 IP-DoH
         "nameserver-policy": Object.assign({}, subPolicy, {
-            "rule-set:private-domain": ["system://"],
             "rule-set:ads-domain": ["rcode://name_error"],
+            "rule-set:private-domain": ["system://"],
+            "+.home": ["system://"],
+            "captive.apple.com": ["system://"],
+            "+.msftconnecttest.com": ["system://"],
+            "+.msftncsi.com": ["system://"],
+            "lancache.steamcontent.com": ["system://"],
+            "+.ntp.org": [...CN_DNS_PLAIN],
+            "time.windows.com": [...CN_DNS_PLAIN],
+            "time.apple.com": [...CN_DNS_PLAIN],
+            "time.asia.apple.com": [...CN_DNS_PLAIN],
+            "time.android.com": [...CN_DNS_PLAIN],
+            "time.nist.gov": [...CN_DNS_PLAIN],
+            "ntp.aliyun.com": [...CN_DNS_PLAIN],
+            "ntp.tencent.com": [...CN_DNS_PLAIN],
+            "ntp.ntsc.ac.cn": [...CN_DNS_PLAIN],
             "rule-set:cn-domain": [...CN_DNS_DOH]
         })
     };
@@ -1071,8 +1149,7 @@ function main(params, profileName) {
     }
 
     // 远程规则集：MetaCubeX 官方拆分库，全 mrs
-    const RS_BASE =
-        "https://cdn.jsdmirror.com/gh/MetaCubeX/meta-rules-dat@meta/geo";
+    const RS_BASE = `${CDN_PREFIX}/MetaCubeX/meta-rules-dat@meta/geo`;
 
     const domainProvider = name => ({
         type: "http",
@@ -1139,18 +1216,8 @@ function main(params, profileName) {
         type: "http",
         behavior: "domain",
         format: "mrs",
-        url: "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs",
+        url: `${CDN_PREFIX}/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs`,
         path: "./ruleset/ads-domain.mrs",
-        interval: RS_INTERVAL
-    };
-
-    // 社区维护的 fake-ip 豁免清单（wwqgtxx/clash-rules，官方未收录），供 dns.fake-ip-filter 引用
-    params["rule-providers"]["fakeip-filter"] = {
-        type: "http",
-        behavior: "domain",
-        format: "mrs",
-        url: "https://cdn.jsdmirror.com/gh/wwqgtxx/clash-rules@release/fakeip-filter.mrs",
-        path: "./ruleset/fakeip-filter.mrs",
         interval: RS_INTERVAL
     };
 
@@ -1269,9 +1336,9 @@ function main(params, profileName) {
     }
 
     // 仅这四类协议顶层按 TLS 补全默认指纹，hysteria2 / tuic 内核未提供该字段；
-    // ss（shadow-tls/restls/jls）、snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
+    // ss（shadow-tls/restls/jls，Mihomo 读顶层 client-fingerprint）、snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
     const FP_OK = ["vless", "vmess", "trojan", "anytls"];
-    const NO_IP_VERSION_TYPES = new Set(["direct", "reject", "dns"]);
+    const NO_IP_VERSION_TYPES = new Set(["direct", "reject", "dns", "rematch"]);
     const SNELL_TLS_OBFS = new Set(["shadow-tls", "restls", "jls"]);
     const SS_TLS_PLUGINS = new Set(["shadow-tls", "restls", "jls"]);
 
@@ -1319,13 +1386,9 @@ function main(params, profileName) {
         if (
             proxy.type === "ss" &&
             SS_TLS_PLUGINS.has(String(proxy.plugin || "").toLowerCase()) &&
-            isPlainObject(proxy["plugin-opts"])
+            !proxy["client-fingerprint"]
         ) {
-            normalizeFingerprint(proxy["plugin-opts"]);
-            if (!proxy["plugin-opts"]["client-fingerprint"]) {
-                proxy["plugin-opts"]["client-fingerprint"] =
-                    proxy["client-fingerprint"] || "chrome";
-            }
+            proxy["client-fingerprint"] = "chrome";
         }
 
         if (proxy.type === "snell" && !proxy["client-fingerprint"]) {
@@ -1439,7 +1502,8 @@ function main(params, profileName) {
     }
 
     // dialer-proxy 在连接时按名字查找前置代理：优先按 proxyRenames 同步重定向，
-    // 排除非出站内建名与悬空引用，断开节点间成环及经策略组直接成员形成的自环
+    // 排除非出站内建名与悬空引用，断开节点间成环及经自动组/策略组默认首项形成的直接或间接自环，
+    // 同时保留非地区落地节点经 主代理 链式代理的合法用法；并同步校正 ntp.dialer-proxy
     const fixDialerProxies = (proxies, groupList) => {
         const known = new Set([
             ...proxies.map(proxy => proxy.name),
@@ -1462,10 +1526,52 @@ function main(params, profileName) {
             }
         });
 
+        if (isPlainObject(params.ntp)) {
+            Object.keys(params.ntp).forEach(key => {
+                if (key.toLowerCase() !== "dialer-proxy") return;
+                const raw = params.ntp[key];
+                if (typeof raw !== "string" || raw.trim() === "") {
+                    if (raw !== undefined && raw !== "") delete params.ntp[key];
+                    return;
+                }
+                const trimmed = raw.trim();
+                const resolved = proxyRenames.get(trimmed) || trimmed;
+                if (known.has(resolved)) params.ntp[key] = resolved;
+                else delete params.ntp[key];
+            });
+        }
+
         const byName = new Map(proxies.map(proxy => [proxy.name, proxy]));
-        const groupMembers = new Map(
-            groupList.map(group => [group.name, new Set(group.proxies || [])])
+        const groupByName = new Map(
+            groupList.map(group => [group.name, group])
         );
+        const groupReachesAny = (startGroupName, targets) => {
+            const start = groupByName.get(startGroupName);
+            if (!start) return false;
+            const direct = start.proxies || [];
+            if (direct.some(member => targets.has(member))) return true;
+            const queue = [];
+            const visited = new Set([startGroupName]);
+            if (start.type === "url-test" || start.type === "smart") {
+                queue.push(...direct);
+            } else if (direct.length > 0) {
+                queue.push(direct[0]);
+            }
+            while (queue.length > 0) {
+                const item = queue.shift();
+                if (targets.has(item)) return true;
+                const sub = groupByName.get(item);
+                if (!sub || visited.has(item)) continue;
+                visited.add(item);
+                const subMembers = sub.proxies || [];
+                if (sub.type === "url-test" || sub.type === "smart") {
+                    queue.push(...subMembers);
+                } else if (subMembers.length > 0) {
+                    queue.push(subMembers[0]);
+                }
+            }
+            return false;
+        };
 
         proxies.forEach(proxy => {
             const path = [];
@@ -1486,11 +1592,7 @@ function main(params, profileName) {
                 const next = byName.get(cur)["dialer-proxy"];
                 if (typeof next !== "string" || next === "") break;
                 if (!byName.has(next)) {
-                    const members = groupMembers.get(next);
-                    if (
-                        members &&
-                        path.some(nodeName => members.has(nodeName))
-                    ) {
+                    if (groupReachesAny(next, onPath)) {
                         delete byName.get(cur)["dialer-proxy"];
                     }
                     break;
@@ -1581,6 +1683,7 @@ function main(params, profileName) {
         "AND,((IN-TYPE,TUN),(DST-PORT,853)),REJECT",
 
         "RULE-SET,private-domain,DIRECT",
+        "DOMAIN-SUFFIX,home,DIRECT",
         "RULE-SET,private-ip,DIRECT,no-resolve",
         "RULE-SET,ads-domain,REJECT",
         // 群晖官方服务及其 DDNS 直连；须早于 geolocation-!cn 和 MATCH

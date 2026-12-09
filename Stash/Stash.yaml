@@ -9,7 +9,7 @@ proxy-providers:
     benchmark-url: http://www.gstatic.com/generate_204
     benchmark-timeout: 5
     # 注：stash.wiki 仅在 proxy-groups 级文档化 exclude-filter（iOS/tvOS/macOS 5.1+ Beta），proxy-providers 级未文档化，故保留负向前瞻 filter 以兼容 3.6+/4.3+
-    filter: '(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|本站|网址|客服|欢迎|Expire|Traffic|Reset|(剩余|已用|可用|查询|超出|总)流量|流量([:：]|\s*(剩余|已用|可用|重置|耗尽|不足|提醒|查询|统计|清零))|(到期|过期|剩余|重置|更新|刷新|有效)时间|时间[:：]|(官网|最新|发布|永久|备用|防失联|防走丢)地址|地址[:：]|有效期|有效至|(QQ|TG|Telegram|电报|交流|官方|通知|用户)群|群([:：|｜\s]|$)|加群|入群|群聊|群号|群组|群链接|加入(我们|群|TG|电报|频道|Telegram|QQ)|防(失联|走丢)|(^|[^A-Za-z0-9])(\d+\s*Days?|(Data|Used|Left|Remain|Quota)\s*[:：\s]*\d+(\.\d+)?\s*(GB|TB)|\d+(\.\d+)?\s*(GB|TB)\s*/\s*\d+(\.\d+)?\s*(GB|TB))([^A-Za-z0-9]|$))).*$'
+    filter: '(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\s*群|(^|[^一-龥])群([:：|｜\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\d+\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\s*[:：\s]*\d+(\.\d+)?\s*(MB|GB|TB)|\d+(\.\d+)?\s*(MB|GB|TB)\s*/\s*\d+(\.\d+)?\s*(MB|GB|TB))([^A-Za-z0-9]|$))).*$'
 
 dns:
   fake-ip-range: 198.18.0.1/16
@@ -17,14 +17,23 @@ dns:
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
-  # DoH3（#h3=true）与 DoH 并发竞速，UDP 443 受限时自动回退 DoH；亦可选配 DoQ（如 quic://dns.alidns.com:853）
+  # DoH3（#h3=true）与跨厂商 DoH 2 路并发竞速（符合官方移动端 1–2 个建议），UDP 443 受限时自动回退 DoH；亦可选配 DoQ（如 quic://dns.alidns.com:853）
   nameserver:
     - 'https://223.5.5.5/dns-query#h3=true'
-    - https://223.5.5.5/dns-query
     - https://1.12.12.12/dns-query
   # iOS / tvOS 3.6+ / macOS 4.3+ 支持 rcode:// 否定回答，配合 fake-ip-filter 实现 DNS 层拒答广告；iOS / tvOS / macOS 5.0+ 另可在下方 ads-domain 规则追加 ,pre-matching
   nameserver-policy:
     'rule-set:private-domain':
+      - system
+    '+.home':
+      - system
+    'captive.apple.com':
+      - system
+    '+.msftconnecttest.com':
+      - system
+    '+.msftncsi.com':
+      - system
+    'lancache.steamcontent.com':
       - system
     'rule-set:ads-domain': ['rcode://name_error']
   proxy-server-nameserver:
@@ -68,88 +77,103 @@ dns:
 proxy-groups:
   - name: 主代理
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Proxy.png
     proxies: [HK, JP, SG, TW, US, 静态, DIRECT]
 
   - name: 静态
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Static.png
     use: [All]
 
   - name: AI
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: Apple
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Apple.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: GitHub
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/GitHub.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: Google
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: Microsoft
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Microsoft.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: PayPal
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/PayPal.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: Spotify
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Spotify.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: Steam
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Steam.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: Telegram
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Telegram_X.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: TikTok
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/TikTok_1.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: TV
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Netflix.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: X
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/X.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
 
   - name: YouTube
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/YouTube.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
@@ -158,16 +182,16 @@ proxy-groups:
   # - name: HK
   #   type: smart
   #   hidden: true
-  #   icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/hk.png
+  #   icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
   #   use: [All]
-  #   filter: '(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z0-9])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)'
+  #   filter: '(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)'
   #   # policy-priority: 'Premium:0.7;x3|3x:1.5'
   - name: HK
     type: url-test
     hidden: true
-    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/hk.png
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
     use: [All]
-    filter: '(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z0-9])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)'
+    filter: '(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)'
     interval: 300
     tolerance: 50
     lazy: true
@@ -175,9 +199,9 @@ proxy-groups:
   - name: JP
     type: url-test
     hidden: true
-    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/jp.png
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/jp.png
     use: [All]
-    filter: '(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z0-9])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)'
+    filter: '(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)'
     interval: 300
     tolerance: 50
     lazy: true
@@ -185,9 +209,9 @@ proxy-groups:
   - name: SG
     type: url-test
     hidden: true
-    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/sg.png
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/sg.png
     use: [All]
-    filter: '(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z0-9])SGP?([^A-Za-z]|$)|Singapore)'
+    filter: '(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)'
     interval: 300
     tolerance: 50
     lazy: true
@@ -195,9 +219,9 @@ proxy-groups:
   - name: TW
     type: url-test
     hidden: true
-    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/tw.png
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/tw.png
     use: [All]
-    filter: '(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z0-9])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)'
+    filter: '(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)'
     interval: 300
     tolerance: 50
     lazy: true
@@ -205,15 +229,16 @@ proxy-groups:
   - name: US
     type: url-test
     hidden: true
-    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/us.png
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/us.png
     use: [All]
-    filter: '(?i)(美国|美國|美西|美东|美東|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|西雅图|西雅圖|纽约|紐約|🇺🇸|(^|[^A-Za-z0-9])USA?([^A-Za-z]|$)|United[ -]?States|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami)'
+    filter: '(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)'
     interval: 300
     tolerance: 50
     lazy: true
 
   - name: 兜底
     type: select
+    lazy: true
     icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Final.png
     proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
     use: [All]
@@ -242,7 +267,7 @@ rule-providers:
     format: mrs
     path: ./rules/ads-domain.mrs
     url: "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs"
-    interval: 604800
+    interval: 86400
   spotify-domain:
     behavior: domain
     format: mrs
@@ -377,6 +402,7 @@ rules:
   - IP-CIDR6,::1/128,REJECT,no-resolve
   - IP-CIDR6,::/128,REJECT,no-resolve
   - RULE-SET,private-domain,DIRECT
+  - DOMAIN-SUFFIX,home,DIRECT
   - RULE-SET,lan-cidr,DIRECT,no-resolve
   # Stash iOS / tvOS / macOS 5.0+ 可追加 ,pre-matching 提前至建连前拦截（3.6–4.x 已通过上方 nameserver-policy 的 rcode://name_error 在 DNS 层拒答）
   - RULE-SET,ads-domain,REJECT-DROP,no-track

@@ -31,11 +31,17 @@
 
 - **自动分组**：覆盖 23 个国家/地区，同地区节点 ≥2 个自动创建测速组（仅使用官方 Mihomo 原生 `url-test`，无需第三方 Smart 分支）。
 - **连接嗅探**：启用 HTTP/TLS/QUIC 嗅探与 `parse-pure-ip`，仅跳过官方最小 `skip-domain`（`Mijia Cloud`、`+.push.apple.com`），确保纯 IP 连接正确还原域名。
-- **DNS 优化**：Fake-IP (ARC) + `fake-ip-filter-mode: rule`（优先保证 Apple / Google / Microsoft / AI 域名走 Fake-IP，防止国内 CDN 绕过分流；广告域名放行 `real-ip` 以在 DNS 层直接拒答）；默认锁定内置海外代理 DoH 防泄漏（如需继承无 `fallback` 的订阅 `nameserver` 可开启 `INHERIT_SUB_DNS`），国内采用 IP-DoH（`223.5.5.5` / `1.12.12.12`）。
+- **DNS 优化**：Fake-IP (ARC) + `fake-ip-filter-mode: rule`（`ads-domain`、局域网含 `.home`、Captive Portal/NCSI、NTP、运营商认证与 LANCache 等窄范围 `real-ip` 置顶，确保广告域在 DNS 层直接拒答且系统对时/局域网不被遮蔽；Apple / Google / Microsoft / AI 随后强制 `fake-ip` 防止国内 CDN 绕过分流；已移除第三方 `wwqgtxx` 个人仓依赖改由内联覆盖）。`nameserver-policy` 为国内外 NTP 显式指定国内明文 IP 防时钟偏移 TLS 死锁，为 `.home` / Portal / LANCache 指定 `system://`；默认锁定内置海外代理 DoH 防泄漏（如需继承无 `fallback` 的订阅 `nameserver` 可开启 `INHERIT_SUB_DNS`），国内采用 IP-DoH（`223.5.5.5` / `1.12.12.12`）。
 - **广告拦截**：广告规则集采用 `AWAvenue-Ads-Rule`（`.mrs` 格式），兼顾国内外应用广告 SDK 与低误杀率，并在 DNS 层直接拒答。
-- **节点净化**：自动过滤流量/到期等提示节点，重名自动编号，为 VLESS / VMess / Trojan / AnyTLS、带 TLS 插件/混淆的 Shadowsocks（`shadow-tls` / `jls` / `restls`）与 Snell 以及 XHTTP `download-settings` 补全 Chrome uTLS 指纹（并规范化废弃指纹名）；同步清理 `sub-rules` 及 `listeners` / `tunnels` / `rule-providers` 悬空引用，并显式关闭冗余的 `geo-auto-update`。
+- **节点净化**：自动过滤流量/到期等提示节点与 `direct`/`reject`/`dns`/`rematch` 虚拟出站，重名自动编号，为 VLESS / VMess / Trojan / AnyTLS、带 TLS 插件的 Shadowsocks（`shadow-tls` / `jls` / `restls`，按内核要求写入顶层 `client-fingerprint`）、带 TLS 混淆的 Snell 以及 XHTTP `download-settings` 补全 Chrome uTLS 指纹（并规范化废弃指纹名）；同步清理 `sub-rules` 及 `listeners` / `tunnels` / `ntp` / `rule-providers` 悬空引用、断开自动组间接 `dialer-proxy` 自环，并显式关闭冗余的 `geo-auto-update`。
 - **IPv6 默认开启**：与其他端一致；订阅显式 `ipv6: false` 则同步关闭 `dns.ipv6` 并省略 `fake-ip-range6`，纯 IPv4 环境如遇异常可显式关闭。
-- **注意事项**：规则内置 `IN-TYPE,TUN` + `DST-PORT,853` 阻断以防 DoT 绕过分流；Android 如开启系统「私人 DNS」并设为严格指定主机名可能断网，请改为「自动」或关闭。
+- **注意事项**：
+  - 规则内置 `IN-TYPE,TUN` + `DST-PORT,853` 阻断以防 DoT 绕过分流；Android 如开启系统「私人 DNS」并设为严格指定主机名可能断网，请改为「自动」或关闭。
+  - **GeoDNS 权衡与自定义国内分流**：为防 DNS 泄漏，未命中 `cn-domain` 的域名默认经海外代理 DoH 解析，再由无 `no-resolve` 的 `cn-ip` 判直连；少数未收录在 `cn-domain` 且按解析器地理位置分配 CDN 的冷门国内站点可能分到海外节点。如需直连就近解析，可在 `params.dns["nameserver-policy"]` 中补充（置于 `"rule-set:cn-domain"` 前或并列）：
+    ```js
+    "+.example-cn-site.com": [...CN_DNS_DOH],
+    ```
+  - **镜像限流排障**：首次启动同时拉取 20+ 规则集与国旗图标时，`cdn.jsdmirror.com` 偶发短时并发 403 限流；等待数分钟重试或在脚本顶部修改 `CDN_PREFIX` 切换其他 GitHub 加速镜像即可。
 
 ---
 
@@ -47,6 +53,7 @@
 
 | 参数 | 默认值 | 说明 |
 | :---: | :---: | :--- |
+| `CDN_PREFIX` | `"https://cdn.jsdmirror.com/gh"` | 规则集与图标的 GitHub 加速镜像前缀（遇并发 403 限流可统一替换） |
 | `DEFAULT_IP_VERSION` | `"dual"` | 节点双栈策略：`dual` / `ipv6-prefer` / `ipv4-prefer` |
 | `REGION_MIN_NODES` | `2` | 创建地区测速组的最低节点数量 |
 | `RS_INTERVAL` | `604800` | 规则集更新周期（秒，默认 7 天） |

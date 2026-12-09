@@ -1,7 +1,7 @@
 # 使用说明：将 静态 组 urls 中的「订阅链接填写处」替换为真实订阅链接（其余业务组通过 YAML 锚点自动复用）。
 ipv6: true
 close_connections_on_policy_change: true
-proxy_latency_test_url: https://www.gstatic.com/generate_204
+proxy_latency_test_url: http://www.gstatic.com/generate_204
 direct_latency_test_url: http://wifi.vivo.com.cn/generate_204
 hijack_dns:
   - "*"
@@ -14,8 +14,10 @@ bypass_tunnel_proxy:
   - "172.16.0.0/12"
   - "100.64.0.0/10"
   - "169.254.0.0/16"
+  - "224.0.0.0/4"
   - "fe80::/10"
   - "fc00::/7"
+  - "ff00::/8"
   - "*.local"
   - "*.lan"
   - "*.home.arpa"
@@ -64,9 +66,8 @@ dns:
       - h3://223.5.5.5/dns-query
       - https://223.5.5.5/dns-query
       - https://1.12.12.12/dns-query
-    # 海外 DoH3/DoH：IP 形式免引导解析，经代理规则出站（UDP 443 受限时自动回退 https）
+    # 海外 DoH：纯 IP 形式免引导解析，经主代理出站（不启用 h3://，避免主流 TCP 代理默认 block_quic 触发无效 QUIC 探测）
     foreign:
-      - h3://1.1.1.1/dns-query
       - https://1.1.1.1/dns-query
       - https://8.8.8.8/dns-query
   # 节点解析强制直连国内 DoH（跳过 forward），防解析循环
@@ -78,7 +79,20 @@ dns:
     - proxy_rule_set:
         match: "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Surge-RULE-SET.list"
         value: reject
-        update_interval: 604800
+        update_interval: 86400
+    # Captive Portal 连通检测与 Steam LANCache 交给系统 DNS（避免认证前走代理海外 DNS 超时或破坏内网缓存）
+    - domain:
+        match: captive.apple.com
+        value: system
+    - domain_suffix:
+        match: msftconnecttest.com
+        value: system
+    - domain_suffix:
+        match: msftncsi.com
+        value: system
+    - domain:
+        match: lancache.steamcontent.com
+        value: system
     # 局域网/私网域名交给系统 DNS
     - domain_suffix:
         match: lan
@@ -116,7 +130,7 @@ policy_groups:
       name: 静态
       urls: &sub_urls
         - "订阅链接填写处"
-      filter: &exclude_filter "(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|本站|网址|客服|欢迎|Expire|Traffic|Reset|(剩余|已用|可用|查询|超出|总)流量|流量([:：]|\\s*(剩余|已用|可用|重置|耗尽|不足|提醒|查询|统计|清零))|(到期|过期|剩余|重置|更新|刷新|有效)时间|时间[:：]|(官网|最新|发布|永久|备用|防失联|防走丢)地址|地址[:：]|有效期|有效至|(QQ|TG|Telegram|电报|交流|官方|通知|用户)群|群([:：|｜\\s]|$)|加群|入群|群聊|群号|群组|群链接|加入(我们|群|TG|电报|频道|Telegram|QQ)|防(失联|走丢)|(^|[^A-Za-z0-9])(\\d+\\s*Days?|(Data|Used|Left|Remain|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*(GB|TB)|\\d+(\\.\\d+)?\\s*(GB|TB)\\s*/\\s*\\d+(\\.\\d+)?\\s*(GB|TB))([^A-Za-z0-9]|$))).*$"
+      filter: &exclude_filter "(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*(MB|GB|TB)|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*/\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$))).*$"
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Static.png
   - select:
@@ -210,41 +224,45 @@ policy_groups:
       filter: *exclude_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/YouTube.png
+  # 地区智能选优组：可按需添加 priorities 按正则调整节点健康分乘数（<1 提权、>1 降权、0 始终优先，默认 1）：
+  #   priorities:
+  #     "(?i)IPLC|IEPL|专线": 0.8
+  #     "(?i)x3|3x": 1.5
   - smart:
       name: HK
       policies: [静态]
       flatten: true
-      filter: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z0-9])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)"
+      filter: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)"
       hidden: true
-      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/hk.png
+      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
   - smart:
       name: JP
       policies: [静态]
       flatten: true
-      filter: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z0-9])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)"
+      filter: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)"
       hidden: true
-      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/jp.png
+      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/jp.png
   - smart:
       name: SG
       policies: [静态]
       flatten: true
-      filter: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z0-9])SGP?([^A-Za-z]|$)|Singapore)"
+      filter: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)"
       hidden: true
-      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/sg.png
+      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/sg.png
   - smart:
       name: TW
       policies: [静态]
       flatten: true
-      filter: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z0-9])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)"
+      filter: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)"
       hidden: true
-      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/tw.png
+      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/tw.png
   - smart:
       name: US
       policies: [静态]
       flatten: true
-      filter: "(?i)(美国|美國|美西|美东|美東|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|西雅图|西雅圖|纽约|紐約|🇺🇸|(^|[^A-Za-z0-9])USA?([^A-Za-z]|$)|United[ -]?States|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami)"
+      filter: "(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)"
       hidden: true
-      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@main/circle/128/us.png
+      icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/us.png
   - select:
       name: 兜底
       policies: [主代理, DIRECT, HK, JP, SG, TW, US]
@@ -320,10 +338,14 @@ rules:
       match: "fe80::/10"
       policy: DIRECT
       no_resolve: true
+  - ip_cidr6:
+      match: "ff00::/8"
+      policy: DIRECT
+      no_resolve: true
   - rule_set:
       match: "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Surge-RULE-SET.list"
       policy: REJECT
-      update_interval: 604800
+      update_interval: 86400
   # 海外 DoH 强制经主代理出站，避免兜底设为 DIRECT 时解析失效
   - ip_cidr:
       match: 1.1.1.1/32
@@ -410,7 +432,7 @@ rules:
       policy: X
       update_interval: 604800
   - rule_set:
-      match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/TikTok.yaml"
+      match: "https://cdn.jsdmirror.com/gh/Centralmatrix3/Matrix-io@master/Ruleset/Egern/TikTok.yaml"
       policy: TikTok
       update_interval: 604800
   - rule_set:
@@ -422,12 +444,12 @@ rules:
       policy: Spotify
       update_interval: 604800
   - rule_set:
-      match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/Github.yaml"
-      policy: GitHub
+      match: "https://cdn.jsdmirror.com/gh/KuGouGo/Rules@egern/domain/ai.yaml"
+      policy: AI
       update_interval: 604800
   - rule_set:
-      match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/AI.yaml"
-      policy: AI
+      match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/Github.yaml"
+      policy: GitHub
       update_interval: 604800
   - rule_set:
       match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/Steam.yaml"

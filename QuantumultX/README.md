@@ -1,6 +1,6 @@
 # Quantumult X
 
-适用于 Quantumult X 客户端（iOS / iPadOS / macOS (Apple Silicon) / tvOS）。
+适用于 Quantumult X 客户端（最低 `1.5.2+` 以支持 `udp_drop_list = QUIC`，推荐 `1.5.6 (925)+` 支持 ICMP 快速回退 TCP；`1.8.0+` 起要求 iOS 15+ / iPadOS / macOS (Apple Silicon) / tvOS）。
 
 ---
 
@@ -33,7 +33,12 @@
 
 ## ✨ 核心特性
 
-- **开箱即用与供应链锁定**：`[general]` 默认启用固定 commit SHA 的 KOP-XIAO `resource_parser_url`，配合 `[server_remote]` 的 `opt-parser=true` 自动兼容常见订阅格式，避免上游可变分支带来风险。
+- **开箱即用与供应链锁定**：`[general]` 默认启用固定 commit SHA 的 KOP-XIAO `resource_parser_url`，配合 `[server_remote]` 的 `opt-parser=true` 自动兼容常见订阅格式（含 1.9.0+ Hysteria 2 / Mieru 节点），避免上游可变分支带来风险；地区国旗图标同步锁定具体 commit SHA。
 - **延迟基准测试**：五大地区组使用 `url-latency-benchmark`，结合资源与节点双正则筛选（Quantumult X 不支持隐藏地区策略组，五大地区组将在客户端界面中显示）。
-- **精简规则与内置 GeoIP**：去广告采用 `AWAvenue-Ads-Rule`；国内 IP 分流改用 `[filter_local]` 原生 `geoip, cn, direct` 替代 7,000+ 行外部 `ChinaIP.list`（Quantumult X 1.5+ 亦可按需在 `[filter_remote]` 选用内置 `FILTER_LAN` / `FILTER_REGION`）；同时移除无 `no-resolve` 的回环 `ip-cidr`/`ip6-cidr` 规则，避免误杀本地开发域名。
-- **现代 DNS、QUIC 治理与双栈**：默认启用 IPv6 解析，开启 `prefer-doh3`（自动回退 HTTP/2）、`udp_drop_list = QUIC`、`icmp_auto_reply = true` 与 `circumvent-ipv4-answer = 0.0.0.0` / `circumvent-ipv6-answer = ::` 防空洞污染；配置完整的 `dns_exclusion_list`（含运营商一键登录与国内常用域名）与私有局域网域名的系统 DNS 转发。
+- **精简规则、防遮蔽与无回环直连**：
+  - 去广告采用 `AWAvenue-Ads-Rule`（开启 `opt-parser=true` 将其 `DOMAIN*` 规则安全转为 QX 原生 `HOST*`，更新间隔 `86400` 秒）；`AI` 与 `TikTok` 切换为纯净原生 `HOST*` 源 `KuGouGo/Rules` 与 `Centralmatrix3/Matrix-io`（`AI` 置于 `GitHub` 之前，均 `opt-parser=false`）。
+  - 移除外部 `Lan.list`（避免其隐含无 `no-resolve` 的 `0.0.0.0/8`/`127.0.0.0/8`/`::1/128` 破坏回环防污染设计），改为在 `[filter_local]` 内联剔除回环段的局域网域名与私网/组播 CIDR；国内 IP 分流改在 `[filter_remote]` 末尾使用内置 `FILTER_REGION`（**不加** `inserted-resource=true`），既替代 7,000+ 行外部 `ChinaIP.list`，又不抢先遮蔽远程大陆广告 IP 与业务规则。
+- **现代 DNS、QUIC 治理与双栈**：默认启用 IPv6 解析，开启 `prefer-doh3`（自动回退 HTTP/2）、`icmp_auto_reply = true` 与 `circumvent-ipv4-answer = 0.0.0.0` / `circumvent-ipv6-answer = ::` 防空洞污染；配置完整 `dns_exclusion_list`（覆盖局域网、`localhost`、NTP、连通性检测、本地回环登录、STUN / 游戏主机、Steam LANCache 与运营商一键登录）并在 `[dns]` 将局域网、`localhost` 与 Captive Portal / LANCache 域名定向至 `system` DNS。
+- **QUIC 副作用与 CDN 排障提示**：
+  - `udp_drop_list = QUIC` 作用于整个隧道（与分流策略无关，会**全局阻断含国内直连在内的 QUIC**，需 `1.5.2+`，`1.5.6 (925)+` 才回 ICMP 快速回退 TCP）；若希望保留国内直连 QUIC 或节点本身对 UDP / Hysteria 2 支持良好，可按需注释掉 `udp_drop_list = QUIC`。
+  - 首次导入并发更新多个远程规则与图标时，`cdn.jsdmirror.com` 偶发短时 403 限流；遇拉取失败可稍后分批刷新，或按需替换为 `https://raw.githubusercontent.com/...` 直链。
