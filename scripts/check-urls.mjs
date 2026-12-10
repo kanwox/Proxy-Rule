@@ -8,9 +8,10 @@ import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-const ROOT = path.resolve(import.meta.dirname, "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP_SURGE_API = process.argv.includes("--skip-surge-api");
 
 const FILES = [

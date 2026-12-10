@@ -74,7 +74,7 @@ function main(params, profileName) {
     const ipv6Enabled = params.ipv6 !== false;
     params.ipv6 = ipv6Enabled;
     Object.assign(params, basicOptions);
-    // mihomo 已弃用并移除该全局指纹字段（启动时记录错误日志），改为在节点级按协议补全 client-fingerprint
+    // 清除全局指纹字段，统一在节点级按协议补全 client-fingerprint
     delete params["global-client-fingerprint"];
     // 订阅 sub-rules 引用原组/规则集，重建后必然悬空并导致内核拒载；脚本不生成 SUB-RULE，整段丢弃
     delete params["sub-rules"];
@@ -97,7 +97,7 @@ function main(params, profileName) {
             }
         },
         "skip-domain": [
-            // 仅跳过官方建议的最小集合：米家设备非标准 SNI 与 Apple 推送长连，避免截断 Apple/AI 纯 IP 嗅探
+            // 跳过米家非标准 SNI 与 Apple 推送长连
             "Mijia Cloud",
             "+.push.apple.com"
         ]
@@ -1486,7 +1486,7 @@ function main(params, profileName) {
         });
     });
 
-    // 兜底必须保持为最后一个策略组；默认引用主代理，不改变原脚本的默认出口行为
+    // 兜底必须保持为最后一个策略组，默认出口为主代理
     groups.push({
         name: "兜底",
         type: "select",
@@ -1700,7 +1700,7 @@ function main(params, profileName) {
         "RULE-SET,twitter-domain,X",
         "RULE-SET,tiktok-domain,TikTok",
         "RULE-SET,telegram-domain,Telegram",
-        // Telegram IP 段规则加 no-resolve 避免域名流量中途触发同步 DNS 解析；客户端仍会对真实 IP 匹配兜底
+        // Telegram IP 段加 no-resolve，避免域名流量中途触发同步 DNS 解析
         "RULE-SET,telegram-ip,Telegram,no-resolve",
         "RULE-SET,spotify-domain,Spotify",
         "RULE-SET,ai-domain,AI",

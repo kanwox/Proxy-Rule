@@ -31,7 +31,7 @@
 
 - **自动分组**：覆盖 23 个国家/地区，同地区节点 ≥2 个自动创建测速组（仅使用官方 mihomo 原生 `url-test`，无需第三方 Smart 分支）。
 - **连接嗅探**：启用 HTTP/TLS/QUIC 嗅探与 `parse-pure-ip`，仅跳过官方最小 `skip-domain`（`Mijia Cloud`、`+.push.apple.com`），确保纯 IP 连接正确还原域名。
-- **DNS 优化**：Fake-IP (ARC) + `fake-ip-filter-mode: rule`（`ads-domain`、局域网含 `.home`、Captive Portal/NCSI、NTP、运营商认证与 LANCache 等窄范围 `real-ip` 置顶，确保广告域在 DNS 层直接拒答且系统对时/局域网不被遮蔽；Apple / Google / Microsoft / AI 随后强制 `fake-ip` 防止国内 CDN 绕过分流；已移除第三方 `wwqgtxx` 个人仓依赖改由内联覆盖）。`nameserver-policy` 为国内外 NTP 显式指定国内明文 IP 防时钟偏移 TLS 死锁，为 `.home` / Portal / LANCache 指定 `system://`；默认锁定内置海外代理 DoH 防泄漏（如需继承无 `fallback` 的订阅 `nameserver` 可开启 `INHERIT_SUB_DNS`），国内采用 IP-DoH（`223.5.5.5` / `1.12.12.12`）。
+- **DNS 优化**：Fake-IP (ARC) + `fake-ip-filter-mode: rule`。`ads-domain`、局域网（含 `.home`）、Captive Portal/NCSI、NTP、运营商认证与 LANCache 等内联 `real-ip` 条目置顶，确保广告域在 DNS 层直接拒答且局域网/对时不异常；Apple / Google / Microsoft / AI 随后强制 `fake-ip` 防止国内 CDN 绕过分流。`nameserver-policy` 为 NTP 指定国内明文 IP、为 `.home` / Portal / LANCache 指定 `system://`；默认锁定内置海外代理 DoH 防泄漏（需继承无 `fallback` 订阅 `nameserver` 时可开启 `INHERIT_SUB_DNS`），国内使用 IP-DoH（`223.5.5.5` / `1.12.12.12`）。
 - **广告拦截**：广告规则集采用 `AWAvenue-Ads-Rule`（`.mrs` 格式），兼顾国内外应用广告 SDK 与低误杀率，并在 DNS 层直接拒答。
 - **节点净化**：自动过滤流量/到期等提示节点与 `direct`/`reject`/`dns`/`rematch` 虚拟出站，重名自动编号，为 VLESS / VMess / Trojan / AnyTLS、带 TLS 插件的 Shadowsocks（`shadow-tls` / `jls` / `restls`，按内核要求写入顶层 `client-fingerprint`）、带 TLS 混淆的 Snell 以及 XHTTP `download-settings` 补全 Chrome uTLS 指纹（并规范化废弃指纹名）；同步清理 `sub-rules` 及 `listeners` / `tunnels` / `ntp` / `rule-providers` 悬空引用、断开自动组间接 `dialer-proxy` 自环，并显式关闭冗余的 `geo-auto-update`。
 - **IPv6 默认开启**：与其他端一致；订阅显式 `ipv6: false` 则同步关闭 `dns.ipv6` 并省略 `fake-ip-range6`，纯 IPv4 环境如遇异常可显式关闭。
