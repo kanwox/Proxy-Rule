@@ -1,6 +1,6 @@
-# Clash / Mihomo
+# Clash
 
-适用于支持 JavaScript 扩展脚本 / 覆写的 Mihomo 内核客户端（内核最低需 ≥ 1.19.27，推荐 ≥ 1.19.34；仅支持节点平铺订阅），如 Clash Verge Rev、Clash Party、FlClash 等。推荐新版本包含 Snell v6 支持、TLS 安全修复（CVE-2026-97031）、重载保留 Fake-IP 池状态及 DoH 拨号并发上限等改进。
+适用于支持 JavaScript 扩展脚本 / 覆写的 mihomo 内核客户端（内核最低需 ≥ 1.19.27，推荐 ≥ 1.19.34；仅支持节点平铺订阅），如 Clash Verge Rev、Clash Party、FlClash 等。推荐新版本包含 Snell v6 支持、TLS 安全修复（CVE-2026-97031）、重载保留 Fake-IP 池状态及 DoH 拨号并发上限等改进。
 
 ---
 
@@ -29,7 +29,7 @@
 
 ## ✨ 核心特性
 
-- **自动分组**：覆盖 23 个国家/地区，同地区节点 ≥2 个自动创建测速组（仅使用官方 Mihomo 原生 `url-test`，无需第三方 Smart 分支）。
+- **自动分组**：覆盖 23 个国家/地区，同地区节点 ≥2 个自动创建测速组（仅使用官方 mihomo 原生 `url-test`，无需第三方 Smart 分支）。
 - **连接嗅探**：启用 HTTP/TLS/QUIC 嗅探与 `parse-pure-ip`，仅跳过官方最小 `skip-domain`（`Mijia Cloud`、`+.push.apple.com`），确保纯 IP 连接正确还原域名。
 - **DNS 优化**：Fake-IP (ARC) + `fake-ip-filter-mode: rule`（`ads-domain`、局域网含 `.home`、Captive Portal/NCSI、NTP、运营商认证与 LANCache 等窄范围 `real-ip` 置顶，确保广告域在 DNS 层直接拒答且系统对时/局域网不被遮蔽；Apple / Google / Microsoft / AI 随后强制 `fake-ip` 防止国内 CDN 绕过分流；已移除第三方 `wwqgtxx` 个人仓依赖改由内联覆盖）。`nameserver-policy` 为国内外 NTP 显式指定国内明文 IP 防时钟偏移 TLS 死锁，为 `.home` / Portal / LANCache 指定 `system://`；默认锁定内置海外代理 DoH 防泄漏（如需继承无 `fallback` 的订阅 `nameserver` 可开启 `INHERIT_SUB_DNS`），国内采用 IP-DoH（`223.5.5.5` / `1.12.12.12`）。
 - **广告拦截**：广告规则集采用 `AWAvenue-Ads-Rule`（`.mrs` 格式），兼顾国内外应用广告 SDK 与低误杀率，并在 DNS 层直接拒答。

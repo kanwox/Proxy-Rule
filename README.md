@@ -29,7 +29,7 @@
 
 | 客户端 | 直达链接 | 镜像链接 |
 | :---: | :---: | :---: |
-| **Clash / Mihomo** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Clash/Clash_rule.js) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Clash/Clash_rule.js` |
+| **Clash** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Clash/Clash_rule.js) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Clash/Clash_rule.js` |
 | **Concord** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Concord/Concord_rule.js) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Concord/Concord_rule.js` |
 | **Egern** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Egern/Egern.yaml) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Egern/Egern.yaml` |
 | **Loon** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Loon/Loon.conf) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Loon/Loon.conf` |
@@ -66,7 +66,7 @@
 ```
 
 - **真实 IP 白名单与系统 DNS 定向**：全 9 端统一覆盖局域网（含 `.home`）、网络对时 (NTP)、STUN 探测、系统连通性测试（Captive Portal / NCSI）、Steam LANCache、运营商一键登录及游戏联机等域名，避免 Fake-IP 带来连通性异常；同时通过 `[Host]` / `nameserver-policy` / `dns.forward` / `[dns]` 将局域网与 Portal / LANCache 域名定向至系统 DNS。注意 `real-ip` 仅跳过 Fake-IP 返回真实 IP，不等同于直连策略——最终路由仍由规则决定（例如 `msftconnecttest.com` 按规则走 `Microsoft` 组）。
-- **分层广告防护**：全 9 端广告规则已统一采用 [`AWAvenue-Ads-Rule`](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)（支持更新周期的客户端统一缩短为 `86400` 秒每日更新）。Mihomo、Concord、Stash（自 iOS/tvOS 3.6+ / macOS 4.3+ 起通过 `rcode://name_error` 拒答）、Egern、Loon 与 Quantumult X（启用 `opt-parser=true` 兼容转换）支持 DNS 层拒绝；各端均保留规则层拦截，Surge 开启 `pre-matching` 预匹配，Surfboard 采用纯域名 `DOMAIN-SET`，Stash 默认 `REJECT-DROP,no-track`（可选 `pre-matching` 需 iOS/tvOS/macOS 5.0+）。
+- **分层广告防护**：全 9 端广告规则已统一采用 [`AWAvenue-Ads-Rule`](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)（支持更新周期的客户端统一缩短为 `86400` 秒每日更新）。Clash、Concord、Stash（自 iOS/tvOS 3.6+ / macOS 4.3+ 起通过 `rcode://name_error` 拒答）、Egern、Loon 与 Quantumult X（启用 `opt-parser=true` 兼容转换）支持 DNS 层拒绝；各端均保留规则层拦截，Surge 开启 `pre-matching` 预匹配，Surfboard 采用纯域名 `DOMAIN-SET`，Stash 默认 `REJECT-DROP,no-track`（可选 `pre-matching` 需 iOS/tvOS/macOS 5.0+）。
 - **远程规则托管与纯净上游**：全 9 端业务分流顺序统一为 `AI -> GitHub`；6 端非 MRS 配置的 `AI`（[`KuGouGo/Rules`](https://github.com/KuGouGo/Rules)，对齐 `v2fly` `category-ai-!cn`）与 `TikTok`（[`Centralmatrix3/Matrix-io`](https://github.com/Centralmatrix3/Matrix-io)，避免国内字节系域名误杀）已切换为纯净上游；Surfboard 将广告、海外代理与大陆域名三大高频规则集升级为纯域名 `DOMAIN-SET`（`AWAvenue` + `Loyalsoldier/surge-rules`）；6 端静态配置内联精简的 Synology（20 域名）与 Apple TV+（8 域名）规则，与 Clash / Concord / Stash 的 MetaCubeX（v2fly）geosite 保持完全一致。
 - **IPv6 默认开启**：各端默认启用 IPv6（Clash / Concord 尊重订阅显式 `ipv6: false`；Quantumult X 通过省略 `no-ipv6` 默认启用；Stash 自动按网络解析 AAAA，Tunnel IPv6 在客户端界面开关控制），纯 IPv4 环境如遇异常可按需关闭。
 - **能力差异与本地校验**：9 客户端版本门槛、DNS 去广告、DoH3/DoQ、QUIC 治理、GeoIP/LAN、规则集限制与防回环/`no-resolve` 语义详见 [客户端能力矩阵](./docs/client-capability-matrix.md)；修改配置后可运行 `node scripts/verify.mjs` 执行零依赖本地回归校验，或运行 `node scripts/check-urls.mjs` 巡检远程规则集与镜像一致性。

@@ -1482,7 +1482,7 @@ function main(params, profileName) {
         /^(system|rcode|dhcp):\/\//i.test(s) ||
         s.toLowerCase() === "system";
 
-    // Clash/Mihomo/Concord 常见裸布尔 DNS 参数（不含 "="）：内核将无 "=" 段按代理/网卡名解析，
+    // mihomo / Concord 常见裸布尔 DNS 参数（不含 "="）：内核将无 "=" 段按代理/网卡名解析，
     // 须归一化为 `${flag}=true`（respect-rules 转 #RULES 或剥离，Concord 未用的 no-ecs 直接剥离）
     // 注：name-cert-verify 为证书校验域名字符串参数，非布尔开关，不列入此表
     const BARE_DNS_FLAGS = new Set([

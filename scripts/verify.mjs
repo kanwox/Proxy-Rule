@@ -778,7 +778,7 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、.home/Portal 闭环、ads
     assert.ok(!/^ipv6:\s*false\b/m.test(stash), "Stash 不应显式关闭 ipv6");
     assert.match(stash, /^\s{4}benchmark-url:\s*http:\/\/www\.gstatic\.com\/generate_204$/m);
     assert.match(stash, /^\s{4}benchmark-timeout:\s*5$/m);
-    assert.ok(!/^sniffer:/m.test(stash), "Stash 不应包含 Mihomo 专用的 sniffer: 块");
+    assert.ok(!/^sniffer:/m.test(stash), "Stash 不应包含 mihomo 专用的 sniffer: 块");
 
     const dnsBlock = sliceSection(stash, "\ndns:\n", "\nproxy-groups:\n", "Stash dns:");
     assert.ok(!/^\s+enable:/m.test(dnsBlock), "Stash dns 不应包含 enable");
@@ -1528,11 +1528,22 @@ check("readmes: 根目录、能力矩阵与各端 README 版本及特性描述�
     assert.ok(rootReadme.includes("cdn.jsdmirror.com") && rootReadme.includes("403"), "根 README 应提供 cdn.jsdmirror.com 403 限流排障指引");
 
     const clashReadme = readUtf8("Clash/README.md");
-    assert.ok(clashReadme.includes("1.19.27") && clashReadme.includes("1.19.34"));
+    assert.ok(clashReadme.startsWith("# Clash\n"), "Clash README 标题应为 # Clash");
+    assert.ok(clashReadme.includes("mihomo") && clashReadme.includes("1.19.27") && clashReadme.includes("1.19.34"));
     assert.ok(clashReadme.includes("Clash Party") && clashReadme.includes("FlClash"));
     assert.ok(clashReadme.includes("AWAvenue-Ads-Rule") && clashReadme.includes("CDN_PREFIX"));
 
     const concordReadme = readUtf8("Concord/README.md");
+    for (const [label, content] of [
+        ["README.md", rootReadme],
+        ["docs/client-capability-matrix.md", matrixDoc],
+        ["Clash/README.md", clashReadme],
+        ["Concord/README.md", concordReadme],
+        ["Clash/Clash_rule.js", clashJs],
+        ["Concord/Concord_rule.js", concordJs]
+    ]) {
+        assert.ok(!/Clash\s*\/\s*Mihomo/i.test(content), `${label} 不应出现 Clash/mihomo 混合写法`);
+    }
     assert.ok(concordReadme.includes("concord-net/concord"), "Concord README 应指向 concord-net/concord");
     assert.ok(!concordReadme.includes("Vialibrex/concord"), "Concord README 不应残留旧仓库 Vialibrex/concord");
     assert.ok(concordJs.includes("concord-net/concord"), "Concord_rule.js 头部注释应指向 concord-net/concord");

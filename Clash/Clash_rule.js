@@ -74,7 +74,7 @@ function main(params, profileName) {
     const ipv6Enabled = params.ipv6 !== false;
     params.ipv6 = ipv6Enabled;
     Object.assign(params, basicOptions);
-    // Mihomo 已弃用并移除该全局指纹字段（启动时记录错误日志），改为在节点级按协议补全 client-fingerprint
+    // mihomo 已弃用并移除该全局指纹字段（启动时记录错误日志），改为在节点级按协议补全 client-fingerprint
     delete params["global-client-fingerprint"];
     // 订阅 sub-rules 引用原组/规则集，重建后必然悬空并导致内核拒载；脚本不生成 SUB-RULE，整段丢弃
     delete params["sub-rules"];
@@ -483,7 +483,7 @@ function main(params, profileName) {
         REGION_NAMES.has(ref) ||
         PROXY_NAMES.has(ref);
 
-    // Mihomo DNS URL 尾部 # 后常见的无等号布尔参数：内核将无 "=" 段按代理/网卡名解析，
+    // mihomo DNS URL 尾部 # 后常见的无等号布尔参数：内核将无 "=" 段按代理/网卡名解析，
     // 须归一化为 `${flag}=true`（respect-rules 转 #RULES 或剥离），避免覆盖前置 #proxy
     // 注：name-cert-verify 为证书校验域名字符串参数，非布尔开关，不列入此表
     const DNS_BARE_FLAGS = new Set([
@@ -534,7 +534,7 @@ function main(params, profileName) {
             .filter(Boolean);
     };
 
-    // 校验域名模式是否能通过 Mihomo v1.19.30+ DomainTrie ValidAndSplitDomain（component/trie/domain.go）：
+    // 校验域名模式是否能通过 mihomo v1.19.30+ DomainTrie ValidAndSplitDomain（component/trie/domain.go）：
     // 拒绝尾部点、空白、空标签（首个 "." 除外）、局部通配（time*.com / *a.com）、非首段 "+" 及裸通吃项
     const isValidDomainPattern = (pattern, allowStar = false) => {
         if (typeof pattern !== "string" || pattern.length === 0) return false;
@@ -613,7 +613,7 @@ function main(params, profileName) {
             .map(seg => seg.value);
 
     // 将传统 blacklist 模式的 fake-ip-filter 域名模式转为 rule 模式条目数组；
-    // 先按 Mihomo ValidAndSplitDomain 校验域名模式，再展开为合法 DOMAIN / DOMAIN-SUFFIX / DOMAIN-WILDCARD 规则
+    // 先按 mihomo ValidAndSplitDomain 校验域名模式，再展开为合法 DOMAIN / DOMAIN-SUFFIX / DOMAIN-WILDCARD 规则
     const toRealIpRules = pattern => {
         const s = String(pattern).trim();
         if (!s || s.includes(",") || /^(rule-set|geosite|geoip):/i.test(s)) {
@@ -643,7 +643,7 @@ function main(params, profileName) {
         return ["DOMAIN," + s + ",real-ip"];
     };
 
-    // 清洗订阅已有的 rule 模式 fake-ip-filter 条目：按白名单仅保留 Mihomo 允许的纯域名规则，
+    // 清洗订阅已有的 rule 模式 fake-ip-filter 条目：按白名单仅保留 mihomo 允许的纯域名规则，
     // 剔除 IP-CIDR / DST-PORT / AND / RULE-SET / GEOSITE / GEOIP / MATCH / 非法域名与空白
     const sanitizeFakeIpRule = rule => {
         const parts = String(rule)
@@ -882,7 +882,7 @@ function main(params, profileName) {
 
         // ── 清洗 proxy-server-nameserver-policy ──
         // 键：按逗号分段解析；geosite:/geoip: 与非法 DomainTrie 丢弃；rule-set: 仅在订阅原始 rule-providers 有定义时保留并搬运；
-        // 混合键拆分输出（域名段与 rule-set: 段独立），允许 "*"，拒绝 Mihomo v1.19.30+ 硬报错的 "+" / "+." / 局部通配；空服务器列表直接丢弃
+        // 混合键拆分输出（域名段与 rule-set: 段独立），允许 "*"，拒绝 mihomo v1.19.30+ 硬报错的 "+" / "+." / 局部通配；空服务器列表直接丢弃
         const rawPSNPolicy = asPlainObject(
             subDNS["proxy-server-nameserver-policy"]
         );
@@ -1336,7 +1336,7 @@ function main(params, profileName) {
     }
 
     // 仅这四类协议顶层按 TLS 补全默认指纹，hysteria2 / tuic 内核未提供该字段；
-    // ss（shadow-tls/restls/jls，Mihomo 读顶层 client-fingerprint）、snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
+    // ss（shadow-tls/restls/jls，mihomo 读顶层 client-fingerprint）、snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
     const FP_OK = ["vless", "vmess", "trojan", "anytls"];
     const NO_IP_VERSION_TYPES = new Set(["direct", "reject", "dns", "rematch"]);
     const SNELL_TLS_OBFS = new Set(["shadow-tls", "restls", "jls"]);
