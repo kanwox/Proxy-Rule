@@ -61,7 +61,7 @@ dns:
   block_ips:
     - "0.0.0.0"
   upstreams:
-    # 国内 DoH3/DoH：纯 IP 形式免引导解析，h3 与 https 并发竞速（亦可选配 DoQ，如 quic://dns.alidns.com:853）
+    # 国内 DoH3/DoH：纯 IP 免引导解析，h3 与 https 并发竞速（可选配 DoQ，如 quic://dns.alidns.com:853）
     china:
       - h3://223.5.5.5/dns-query
       - https://223.5.5.5/dns-query
@@ -75,7 +75,7 @@ dns:
     - https://223.5.5.5/dns-query
     - https://1.12.12.12/dns-query
   forward:
-    # 广告域名在 DNS 层直接拦截（AWAvenue-Ads-Rule 无 Egern 专属 YAML，采用 Egern 原生支持的 Surge RULE-SET .list）
+    # 广告域名在 DNS 层直接拦截
     - proxy_rule_set:
         match: "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Surge-RULE-SET.list"
         value: reject
@@ -355,7 +355,7 @@ rules:
       match: 8.8.8.8/32
       policy: 主代理
       no_resolve: true
-  # Synology（同步自 v2fly/domain-list-community synology）
+  # Synology 群晖服务直连
   - domain_suffix:
       match: gofile.me
       policy: DIRECT
@@ -471,7 +471,7 @@ rules:
       match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/PrimeVideo.yaml"
       policy: TV
       update_interval: 604800
-  # Apple TV+（同步自 v2fly/domain-list-community apple-tvplus）
+  # Apple TV+
   - domain:
       match: apple-tv-plus-press.apple.com
       policy: TV
@@ -520,7 +520,7 @@ rules:
       match: "https://cdn.jsdmirror.com/gh/Repcz/Tool@X/Egern/Rules/ChinaDomain.yaml"
       policy: DIRECT
       update_interval: 604800
-  # 非国内域名默认经代理走海外 DoH（不会向国内 DNS 泄露）；移除 no_resolve 让未收录的国内域名也能按 CN IP 直连
+  # 大陆 IP 直连（不加 no_resolve，使未收录的国内域名按解析出的 CN IP 直连）
   - geoip:
       match: CN
       policy: DIRECT

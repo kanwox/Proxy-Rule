@@ -4,8 +4,7 @@
 // 生成地区组、应用分流与 fake-ip DNS。
 // 订阅中内核不支持的字段按黑名单静默丢弃，未知键保留；
 // 客户端自管设置原样透传，仅删除内核不应用的死键（不改变任何生效设置）。
-// 净化依据：concord crates/config/src/keys.rs、proxy/parse.rs、profile.rs、listener/、dns.rs 与 crates/proxy 节点构建行为
-// （2026-12-09 按内核源码复核；docs/compatibility.md 滞后于代码时以代码为准）。
+// 净化依据：Concord 内核配置解析与节点构建规范。
 // 首次启动联网下载规则集，在日志确认全部下载成功。
 
 // ── 可调参数（集中维护） ──
@@ -132,7 +131,7 @@ const CONCORD_AMNEZIA_DROP = [
 ];
 
 // 不支持的节点类型（parse.rs T2_PROXY_TYPES）：保留会被 Concord 隔离，引用组拒绝连接
-// 2026-12-08 (a07e86d) 起 type: tailscale 移回 T2，改由顶层 mesh.tailscale 配置；openvpn 为原生支持（T1）
+// type: tailscale 需通过顶层 mesh.tailscale 配置，节点级配置不被内核接受
 const CONCORD_NODE_TYPE_DROP = new Set([
     "tailscale", "easytier", "zerotier", "sudoku", "trusttunnel"
 ]);
@@ -147,7 +146,7 @@ const CONCORD_TLS_OPT_DROP = ["restls-opts", "tlsmirror-opts"];
 const CONCORD_SS_PLUGIN_DROP = new Set(["restls", "kcptun"]);
 
 // ss 加密白名单（proxy/src/ss/crypto.rs parse_method + legacy 的 chacha20/xchacha20）：
-// 内核按白名单构建，名单外一律拒绝；黑名单盖不住未知加密名，故改用白名单
+// 内核仅接受白名单内的加密算法
 const CONCORD_SS_CIPHER_OK = new Set([
     "none",
     "aes-128-gcm", "aes-256-gcm",
@@ -161,7 +160,7 @@ const CONCORD_SS_CIPHER_OK = new Set([
     "rc4-md5", "chacha20-ietf", "chacha20", "xchacha20"
 ]);
 
-// Concord 不支持的 DNS 上游协议（剔除后清空的 policy 键会成 REFUSED 黑洞；Tailscale 改由 mesh.tailscale 托管，不支持 ts:// / tailscale:// DNS 上游）
+// Concord 不支持的 DNS 上游协议（剔除后若对应 policy 键为空则一并删除，避免形成 REFUSED 黑洞）
 const CONCORD_DNS_SCHEME_DROP = /^(et|easytier|ts|tailscale):\/\//i;
 
 // snell 合法 obfs-opts.mode 白名单（proxy/src/snell/mod.rs 仅认严格小写）
@@ -263,8 +262,6 @@ const concordNodeSupported = proxy => {
         ) {
             return false;
         }
-        // v2ray-plugin + TLS + ECH：crates/proxy/src/ss/mod.rs 已完整支持，不再误删
-        // （docs/compatibility.md 仍写拒绝，为滞后表述）
     }
 
     // REALITY 以 public-key 非空为启用；内核仅允许 tcp/grpc/h2/http/xhttp，
@@ -287,8 +284,6 @@ const concordNodeSupported = proxy => {
         ).toLowerCase();
         if (proto === "faketcp") return false;
     }
-    // mieru UDP + dialer-proxy：内核 2026-11-18 起经 associate_via 支持，不再丢弃
-    // （docs/compatibility.md 仍写拒绝，为滞后表述）
 
     // hysteria2 realm（enable: true）与端口跳跃 ports、dialer-proxy 均互斥；
     // realm 未启用时两条限制都不生效（proxy/src/hysteria2/mod.rs）
@@ -2298,7 +2293,7 @@ function main(params, profileName) {
         });
     });
 
-    // 兜底必须保持为最后一个策略组；默认引用主代理，不改变原脚本的默认出口行为
+    // 兜底必须保持为最后一个策略组，默认出口为主代理
     groups.push({
         name: "兜底",
         type: "select",
