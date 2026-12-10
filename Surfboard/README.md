@@ -51,7 +51,7 @@
 ## ✨ 核心特性
 
 - **地区测速**：内置 5 大地区测速组（HK / JP / SG / TW / US），通过正则自动匹配节点、使用 HTTP 204 测速并开启 `no-alert=true` 消除切换弹窗干扰。
-- **高性能 `DOMAIN-SET` 与纯净分流**：对齐 13 大独立业务组；将体量最大的三类规则全部升级为原生 `DOMAIN-SET`（`AWAvenue-Ads-Rule-Surge.list` `update-interval=86400`、`Loyalsoldier/surge-rules` `proxy.txt` 与 `direct.txt`），显著提升 Surfboard 匹配效率并彻底消除原外部 `RULE-SET` 中混杂的 Android `PROCESS-NAME` 泄漏与跨组劫持；`AI` 采用 `KuGouGo/Rules`（置于 `GitHub` 之前），`TikTok` 采用纯净 `Centralmatrix3/Matrix-io` 规则集；国内 IP 使用原生 `GEOIP,CN,DIRECT,no-resolve` 替代超长外部 IP 列表，并内联局域网/私网与组播/广播直连规则及 Synology / Apple TV+ 规则。
+- **高性能 `DOMAIN-SET` 与分流**：提供 13 大独立业务组；广告、海外代理与大陆域名三类高频规则采用原生纯域名 `DOMAIN-SET`（`AWAvenue-Ads-Rule-Surge.list` `update-interval=86400`、`Loyalsoldier/surge-rules` `proxy.txt` 与 `direct.txt`）；`AI` 采用 `KuGouGo/Rules`（位于 `GitHub` 之前），`TikTok` 采用 `Centralmatrix3/Matrix-io`；国内 IP 使用原生 `GEOIP,CN,DIRECT,no-resolve`，并内联局域网/私网、组播/广播及 Synology / Apple TV+ 规则。
 - **现代加密 DNS 与 Portal 兼容**：采用 IP 直连 DoH3（`h3://223.5.5.5/dns-query`）+ IP 直连 DoH（`https://223.5.5.5/dns-query`、`https://1.12.12.12/dns-query`）并行兜底，配合 `[Host]` 局域网与 Captive Portal / LANCache 系统 DNS 解析（`server:system`）以及运营商一键登录 / 常用服务 `always-real-ip` 白名单。
 - **QUIC 治理边界说明**：① 在 `YouTube.list` 前以 `AND,((PROTOCOL,QUIC),(DOMAIN-SUFFIX,googlevideo.com)),REJECT` 阻断 YouTube 视频流 QUIC；② 其余 13 个业务组位于兜底规则前，QUIC 行为遵循节点默认 `block-quic=auto`（节点开启 UDP 转发时放行）；③ `GEOIP,CN,DIRECT,no-resolve` 之后、`FINAL,兜底` 之前的 `PROTOCOL,QUIC,REJECT` 负责阻断未命中直连规则的代理兜底 QUIC（注：未被 `direct.txt` 收录的国内新域名或手动将 `兜底` 切换为 `DIRECT` 时，其 UDP/443 流量亦会命中该条并自动回落 TCP）。
 
