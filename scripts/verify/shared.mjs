@@ -257,7 +257,7 @@ const concordJs = readUtf8("Concord/Concord_rule.js");
 const FLAG_COMMIT_SHA = "645795fc97c0e90b57fd2796653b79428e2a5cec";
 const FLAG_ICON_BASE =
     `https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@${FLAG_COMMIT_SHA}/circle/128`;
-const QX_PARSER_SHA = "b4f19868d2968dac0abff22bd383c7f0ac7e6c2d";
+const QX_PARSER_SHA = "c89e7dc772d1dae4197a3991a33da16877a4045c";
 const CORE_FLAG_CODES = ["hk", "jp", "sg", "tw", "us"];
 
 function assertCirclePngFlags(content, client) {
