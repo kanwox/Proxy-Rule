@@ -1,4 +1,4 @@
-// clash.js V6.0
+// ClashRule.js
 // 需较新的 mihomo 内核（最低 ≥ 1.19.27，推荐 ≥ 1.19.34）；首次启动联网下载规则集，在日志确认全部下载成功。
 
 // ── 可调参数（集中维护） ──
@@ -45,7 +45,7 @@ function main(params, profileName) {
     // 不支持该形态，直接拒绝生成
     if (Object.keys(params["proxy-providers"] || {}).length > 0) {
         throw new Error(
-            "[clash.js] 检测到 proxy-providers 订阅。本脚本需在预处理阶段读取节点列表以动态生成 23 地区组并过滤信息节点，不支持 proxy-providers 形态；请改用节点平铺订阅，或将订阅转换为标准 Clash 节点列表后导入。"
+            "[ClashRule.js] 检测到 proxy-providers 订阅。本脚本需在预处理阶段读取节点列表以动态生成 23 地区组并过滤信息节点，不支持 proxy-providers 形态；请改用节点平铺订阅，或将订阅转换为标准 Clash 节点列表后导入。"
         );
     }
 
@@ -998,7 +998,7 @@ function main(params, profileName) {
         dnsInfo = deriveSubDNS(rawDNS);
     } catch (error) {
         warnLog(
-            "[clash.js] 读取订阅 DNS 时出错（" +
+            "[ClashRule.js] 读取订阅 DNS 时出错（" +
                 (error && error.message
                     ? error.message
                     : String(error)) +
@@ -1491,7 +1491,7 @@ function main(params, profileName) {
     // 全部节点被 excludeFilter 过滤时「静态」已填充 REJECT 占位，转换期留一条告警便于排查
     if (usableNames.length === 0) {
         warnLog(
-            "[clash.js] 订阅节点全部被 excludeFilter 过滤，「静态」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
+            "[ClashRule.js] 订阅节点全部被 excludeFilter 过滤，「静态」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
         );
     }
 

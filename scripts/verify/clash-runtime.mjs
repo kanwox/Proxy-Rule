@@ -12,7 +12,7 @@ import {
     assertRegionFixtures
 } from "./shared.mjs";
 
-// 5. clients/clash/clash.js vm 沙箱运行回归测试
+// 5. clients/Clash/ClashRule.js vm 沙箱运行回归测试
 export function loadClashMain(sourceOverride = clashJs) {
     const warnings = [];
     const sandbox = {
@@ -63,7 +63,7 @@ check("clash-runtime: 正常订阅、城市识别、本仓 .mrs（tv-domain / ad
     assert.ok(out.rules.includes("RULE-SET,tv-domain,TV"), "Clash rules 应包含聚合 RULE-SET,tv-domain,TV");
     assertNoLegacyThirdPartySources(clashJs, "Clash");
     assert.equal(out["rule-providers"]["fakeip-filter"], undefined, "不应再引用第三方 wwqgtxx fakeip-filter provider");
-    assert.ok(!clashJs.includes("wwqgtxx"), "clients/clash/clash.js 不应残留 wwqgtxx 依赖");
+    assert.ok(!clashJs.includes("wwqgtxx"), "clients/Clash/ClashRule.js 不应残留 wwqgtxx 依赖");
     assert.deepEqual(out.sniffer["skip-domain"], ["Mijia Cloud", "+.push.apple.com"]);
     assert.equal(out.sniffer.sniff.HTTP["override-destination"], undefined);
 
@@ -223,7 +223,7 @@ check("clash-runtime: 默认锁定海外 DoH、INHERIT_SUB_DNS 裸标志归一�
 
     // 开启 INHERIT_SUB_DNS = true 时测试订阅继承、裸标志归一化、改名映射优先与 carriedRuleProviders proxy 清洗
     const patchedInherit = clashJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
-    assert.notEqual(patchedInherit, clashJs, "clients/clash/clash.js 应包含 INHERIT_SUB_DNS 常量");
+    assert.notEqual(patchedInherit, clashJs, "clients/Clash/ClashRule.js 应包含 INHERIT_SUB_DNS 常量");
     const { main: mainInherit } = loadClashMain(patchedInherit);
 
     const out1 = mainInherit({
@@ -500,7 +500,7 @@ check("clash-runtime: 23 地区扩展城市、circle/128 与 Qure 图标及边�
     assert.deepEqual(byRegion.get("KR"), ["Seoul 01"]);
     assert.deepEqual(byRegion.get("MY"), ["Kuala Lumpur 01"]);
     assert.deepEqual(byRegion.get("BR"), ["São Paulo 01"]);
-    assert.ok(!clashJs.includes("circle-flags"), "clients/clash/clash.js 不应残留 circle-flags");
+    assert.ok(!clashJs.includes("circle-flags"), "clients/Clash/ClashRule.js 不应残留 circle-flags");
     for (const g of out["proxy-groups"]) {
         if (g.type === "url-test") {
             assert.equal(

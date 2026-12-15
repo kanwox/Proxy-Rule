@@ -12,8 +12,8 @@
 
 | 类型 | 链接 |
 | :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/surge/surge.conf` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/surge/surge.conf` |
+| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surge/Surge.conf` |
+| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surge/Surge.conf` |
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## 📖 使用方法
 
-1. 打开 [surge.conf](./surge.conf)。
+1. 打开 [Surge.conf](./Surge.conf)。
 2. 将 `[Proxy Group]` 中 `静态` 策略组的 `policy-path="订阅链接填写处"` 替换为真实订阅：
    ```ini
    静态 = select, policy-path="你的真实订阅链接", update-interval=86400, ...

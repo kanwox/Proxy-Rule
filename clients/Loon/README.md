@@ -12,8 +12,8 @@
 
 | 类型 | 链接 |
 | :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/loon/loon.conf` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/loon/loon.conf` |
+| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf` |
+| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Loon/Loon.conf` |
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## 📖 使用方法
 
-1. 打开 [loon.conf](./loon.conf)。
+1. 打开 [Loon.conf](./Loon.conf)。
 2. 将 `[Remote Proxy]` 下 `机场订阅` 中的 `订阅链接填写处` 替换为真实订阅：
    ```ini
    [Remote Proxy]

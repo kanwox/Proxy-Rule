@@ -1,8 +1,8 @@
-[← 返回主页](../README.md) · [客户端能力矩阵](./client-capability-matrix.md) · [规则集目录](../rules/README.md) · [V2 迁移指南](./migration-v2.md)
+[← 返回主页](../README.md) · [客户端能力矩阵](./client-capability-matrix.md) · [规则集目录](../rules/README.md)
 
 # 系统架构说明
 
-本文档说明 Proxy-Rule V2 的整体工程设计，包括双分支发布模型、单一上游规则编译管线、多端配置同构原则以及零依赖自动化校验体系。
+本文档说明 Proxy-Rule 的整体工程设计，包括双分支发布模型、单一上游规则编译管线、多端配置同构原则以及零依赖自动化校验体系。
 
 ## 1. 设计原则
 
@@ -16,15 +16,15 @@
 ```text
 Proxy-Rule (main 分支 — 源码、配置、文档与 CI)
 ├── clients/                     # 9 端客户端配置 / 脚本与独立文档
-│   ├── clash/                   # clash.js + README.md
-│   ├── concord/                 # concord.js + README.md
-│   ├── egern/                   # egern.yaml + README.md
-│   ├── loon/                    # loon.conf + README.md
-│   ├── quantumult-x/            # quantumult-x.conf + README.md
-│   ├── shadowrocket/            # shadowrocket.conf + README.md
-│   ├── stash/                   # stash.yaml + README.md
-│   ├── surfboard/               # surfboard.conf + README.md
-│   └── surge/                   # surge.conf + README.md
+│   ├── Clash/                   # ClashRule.js + README.md
+│   ├── Concord/                 # ConcordRule.js + README.md
+│   ├── Egern/                   # Egern.yaml + README.md
+│   ├── Loon/                    # Loon.conf + README.md
+│   ├── QuantumultX/             # QuantumultX.conf + README.md
+│   ├── Shadowrocket/            # Shadowrocket.conf + README.md
+│   ├── Stash/                   # Stash.yaml + README.md
+│   ├── Surfboard/               # Surfboard.conf + README.md
+│   └── Surge/                   # Surge.conf + README.md
 ├── rules/                       # 规则构建清单与自定义补丁
 │   ├── manifest.json            # 双上游与 26 个规则集的声明式清单
 │   ├── README.md                # 规则集独立订阅索引
@@ -34,8 +34,8 @@ Proxy-Rule (main 分支 — 源码、配置、文档与 CI)
 │   ├── verify/                  # 静态配置、文档、运行时与规则管线单测
 │   ├── verify.mjs               # 离线校验总入口
 │   └── check-urls.mjs           # 外链存活性与 Surge 官方在线校验
-├── docs/                        # 视觉资产、系统架构、能力矩阵与迁移指南
-└── .github/                     # 3 条工作流、Dependabot 与 Issue 表单模板
+├── docs/                        # 视觉资产、系统架构与客户端能力矩阵
+└── .github/                     # 3 条工作流与 Dependabot 配置
 
 Proxy-Rule (rules 孤儿分支 — 每日自动构建产物)
 ├── mrs/{domain,ip}/*.mrs        # mihomo / Concord / Stash 二进制规则集
@@ -104,6 +104,6 @@ flowchart TD
 
 | 工作流 | 触发方式 | 核心职责 |
 | :--- | :--- | :--- |
-| [`.github/workflows/verify.yml`](../.github/workflows/verify.yml) | `push`（`main`）、`pull_request`、手动触发 | 100% 离线运行 `node scripts/verify.mjs`：编码/LF、YAML/SVG 结构、9 端静态规则与策略图环检测、正则一致性、Clash/Concord 运行时回归与规则管线单测 |
+| [`.github/workflows/verify.yml`](../.github/workflows/verify.yml) | `push`（`main`）、`pull_request`、手动触发 | 100% 离线运行 `node scripts/verify.mjs`：编码/LF、YAML 与头图资产、9 端静态规则与策略图环检测、正则一致性、Clash/Concord 运行时回归与规则管线单测 |
 | [`.github/workflows/sync-rules.yml`](../.github/workflows/sync-rules.yml) | 每日 `UTC 02:00`、手动触发 | 下载官方 Linux amd64 `mihomo` 与 `sing-box`，执行 `scripts/rules/sync.mjs` 全量编译与熔断校验，有实质变更时单提交孤儿推送至 `rules` 分支 |
 | [`.github/workflows/check-urls.yml`](../.github/workflows/check-urls.yml) | 每周一 `UTC 03:00`、手动触发 | 运行 `node scripts/check-urls.mjs`：巡检上游规则源、本仓 `rules` 分支产物、图标、加密 DNS 连通性与 Surge 官方在线配置校验 API |

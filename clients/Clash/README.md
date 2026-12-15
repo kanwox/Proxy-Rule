@@ -12,8 +12,8 @@
 
 | 类型 | 链接 |
 | :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/clash/clash.js` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/clash/clash.js` |
+| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js` |
+| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.js` |
 
 </div>
 
@@ -24,7 +24,7 @@
 支持**远程链接导入**与**本地粘贴**两种方式（不同客户端入口名分别为「扩展脚本」或「覆写」）：
 
 1. **远程导入（推荐）**：在客户端的脚本 / 覆写管理中新建远程脚本，填入上方直达或镜像链接并绑定到对应订阅。
-2. **本地粘贴**：在订阅设置中新建或编辑扩展脚本 / 覆写，复制并贴入 [clash.js](./clash.js) 全部内容（便于直接修改顶部可调参数）。
+2. **本地粘贴**：在订阅设置中新建或编辑扩展脚本 / 覆写，复制并贴入 [ClashRule.js](./ClashRule.js) 全部内容（便于直接修改顶部可调参数）。
 3. 保存并刷新订阅，首次启动时在日志确认规则集下载成功即可。
 
 ---
@@ -64,7 +64,7 @@
 
 ## ⚙️ 参数微调
 
-如需调整行为，可在本地脚本中修改 [clash.js](./clash.js) 头部常量：
+如需调整行为，可在本地脚本中修改 [ClashRule.js](./ClashRule.js) 头部常量：
 
 <div align="center">
 

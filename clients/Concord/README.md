@@ -12,8 +12,8 @@
 
 | 类型 | 链接 |
 | :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/concord/concord.js` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/concord/concord.js` |
+| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/ConcordRule.js` |
+| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Concord/ConcordRule.js` |
 
 </div>
 
@@ -23,7 +23,7 @@
 
 1. 打开客户端，进入订阅设置。
 2. 选择订阅并编辑其扩展脚本 / 预处理脚本。
-3. 填入上方远程导入链接，或复制并贴入 [concord.js](./concord.js) 全部内容（便于直接修改顶部可调参数）。
+3. 填入上方远程导入链接，或复制并贴入 [ConcordRule.js](./ConcordRule.js) 全部内容（便于直接修改顶部可调参数）。
 4. 保存并刷新订阅，首次启动时在日志确认规则集下载成功即可。
 
 ---
@@ -66,7 +66,7 @@
 
 ## ⚙️ 参数微调
 
-如需调整行为，可修改 [concord.js](./concord.js) 头部常量：
+如需调整行为，可修改 [ConcordRule.js](./ConcordRule.js) 头部常量：
 
 <div align="center">
 

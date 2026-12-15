@@ -12,8 +12,8 @@
 
 | 类型 | 链接 |
 | :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/stash/stash.yaml` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/stash/stash.yaml` |
+| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yaml` |
+| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Stash/Stash.yaml` |
 
 </div>
 
@@ -21,7 +21,7 @@
 
 ## 📖 使用方法
 
-1. 打开 [stash.yaml](./stash.yaml)。
+1. 打开 [Stash.yaml](./Stash.yaml)。
 2. 将顶部 `proxy-providers.All.url` 中的 `订阅链接填写处` 替换为真实订阅：
    ```yaml
    proxy-providers:

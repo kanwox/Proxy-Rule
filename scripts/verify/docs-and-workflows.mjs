@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import {
     ROOT,
     check,
+    readRaw,
     readUtf8,
     toJsRegex,
     extractLineMatch,
@@ -18,8 +20,44 @@ import {
     concordJs
 } from "./shared.mjs";
 
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const LOWERCASE_CLIENT_PATH_RE =
+    /\bclients\/(?:clash|concord|egern|loon|quantumult-x|shadowrocket|stash|surfboard|surge)\//;
+const LEGACY_TOP_LEVEL_CLIENT_PATH_RE =
+    /(?<!clients\/)(?:(?<=^|[\s(`"'])|\.\/|@main\/|\/main\/)(?:Clash\/Clash_rule\.js|Concord\/Concord_rule\.js|Surge\/Surge\.conf|Surfboard\/Surfboard\.conf|Loon\/Loon\.conf|Shadowrocket\/Shadowrocket\.conf|QuantumultX\/QuantumultX\.conf|Stash\/Stash\.yaml|Egern\/Egern\.yaml)\b/;
+const DELETED_DOC_RE = /\b(?:migration-v2\.md|CHANGELOG\.md|ISSUE_TEMPLATE)\b|banner-(?:light|dark)\.svg\b/;
+const VERSION_TAG_RE = /\bV[12]\b/;
+
+function assertNoBrokenRelativeLinks(markdown, baseDir, label) {
+    const targets = [];
+    // Markdown 链接与图片：[text](target)
+    for (const m of markdown.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g)) {
+        targets.push(m[1]);
+    }
+    // HTML 属性：href="..." / src="..." / srcset="..."
+    for (const m of markdown.matchAll(/\b(?:href|src|srcset)=["']([^"']+)["']/gi)) {
+        for (const candidate of m[1].split(",")) {
+            const first = candidate.trim().split(/\s+/)[0];
+            if (first) targets.push(first);
+        }
+    }
+    for (const rawTarget of targets) {
+        if (
+            !rawTarget ||
+            rawTarget.startsWith("#") ||
+            /^(?:https?|mailto|data):/i.test(rawTarget)
+        ) {
+            continue;
+        }
+        const cleanPath = rawTarget.split("#")[0].split("?")[0];
+        if (!cleanPath) continue;
+        const resolved = path.resolve(baseDir, cleanPath);
+        assert.ok(fs.existsSync(resolved), `${label} 存在失效相对链接: ${rawTarget}`);
+    }
+}
+
 export function runDocsAndWorkflowChecks() {
-// 3. README、文档体系、SVG 横幅与 GitHub Actions 工作流一致性检查
+// 3. README、文档体系、PNG 横幅与 GitHub Actions 工作流一致性检查
 check("readmes: 根目录、文档体系、规则文档与 9 端 README 版本/路径/特性描述准确", () => {
     const matrixDoc = readUtf8("docs/client-capability-matrix.md").trim();
     assert.ok(matrixDoc.length > 0, "docs/client-capability-matrix.md 应存在且非空");
@@ -37,13 +75,6 @@ check("readmes: 根目录、文档体系、规则文档与 9 端 README 版本/�
     assert.ok(archDoc.length > 0, "docs/architecture.md 应存在且非空");
     assert.ok(archDoc.includes("rules/manifest.json") || archDoc.includes("manifest.json"), "架构文档应介绍 manifest.json");
 
-    const migrationDoc = readUtf8("docs/migration-v2.md").trim();
-    assert.ok(migrationDoc.length > 0, "docs/migration-v2.md 应存在且非空");
-    assert.ok(migrationDoc.includes("clients/clash/clash.js") && migrationDoc.includes("clients/surge/surge.conf"), "迁移指南应包含新路径对照");
-
-    const changelog = readUtf8("CHANGELOG.md").trim();
-    assert.ok(changelog.length > 0, "CHANGELOG.md 应存在且非空");
-
     const rulesReadme = readUtf8("rules/README.md").trim();
     assert.ok(rulesReadme.length > 0, "rules/README.md 应存在且非空");
     assert.ok(rulesReadme.includes("mrs") && rulesReadme.includes("domain-set") && rulesReadme.includes("quantumult-x") && rulesReadme.includes("egern") && rulesReadme.includes("sing-box"), "rules/README.md 应列出全部输出格式");
@@ -52,106 +83,120 @@ check("readmes: 根目录、文档体系、规则文档与 9 端 README 版本/�
     assert.ok(customReadme.length > 0, "rules/custom/README.md 应存在且非空");
 
     const rootReadme = readUtf8("README.md");
-    assert.ok(rootReadme.includes("docs/assets/banner-light.svg") && rootReadme.includes("docs/assets/banner-dark.svg"), "根 README 应引用明暗自适应 SVG 横幅");
-    assert.ok(rootReadme.includes("```mermaid"), "根 README 应包含 Mermaid 架构/分流流程图");
+    assert.ok(rootReadme.includes("docs/assets/banner-light.png") && rootReadme.includes("docs/assets/banner-dark.png"), "根 README 应引用明暗自适应 PNG 横幅");
     assert.ok(rootReadme.includes("docs/client-capability-matrix.md"), "根 README 应提供能力矩阵入口");
+    assert.ok(rootReadme.includes("docs/architecture.md"), "根 README 应提供架构文档入口");
     assert.ok(rootReadme.includes("rules/README.md"), "根 README 应提供规则集目录入口");
-    assert.ok(rootReadme.includes("node scripts/verify.mjs") && rootReadme.includes("node scripts/check-urls.mjs"), "根 README 应注明本地校验与外链巡检命令");
-    assert.ok(rootReadme.includes("clients/clash/clash.js") && rootReadme.includes("clients/surge/surge.conf"), "根 README 应使用新 clients/ 目录路径");
-    assert.ok(!rootReadme.includes("Clash/Clash_rule.js") && !rootReadme.includes("Surge/Surge.conf"), "根 README 不应残留旧顶层客户端路径");
+    assert.ok(!LOWERCASE_CLIENT_PATH_RE.test(rootReadme), "根 README 不应残留旧小写客户端路径");
+    assert.ok(!LEGACY_TOP_LEVEL_CLIENT_PATH_RE.test(rootReadme), "根 README 不应残留旧顶层客户端路径");
+    assertNoBrokenRelativeLinks(rootReadme, ROOT, "README.md");
 
     const clientReadmes = [
-        ["clients/clash/README.md", "clients/clash/clash.js"],
-        ["clients/concord/README.md", "clients/concord/concord.js"],
-        ["clients/stash/README.md", "clients/stash/stash.yaml"],
-        ["clients/egern/README.md", "clients/egern/egern.yaml"],
-        ["clients/surge/README.md", "clients/surge/surge.conf"],
-        ["clients/surfboard/README.md", "clients/surfboard/surfboard.conf"],
-        ["clients/loon/README.md", "clients/loon/loon.conf"],
-        ["clients/shadowrocket/README.md", "clients/shadowrocket/shadowrocket.conf"],
-        ["clients/quantumult-x/README.md", "clients/quantumult-x/quantumult-x.conf"]
+        ["clients/Clash/README.md", "clients/Clash/ClashRule.js"],
+        ["clients/Concord/README.md", "clients/Concord/ConcordRule.js"],
+        ["clients/Stash/README.md", "clients/Stash/Stash.yaml"],
+        ["clients/Egern/README.md", "clients/Egern/Egern.yaml"],
+        ["clients/Surge/README.md", "clients/Surge/Surge.conf"],
+        ["clients/Surfboard/README.md", "clients/Surfboard/Surfboard.conf"],
+        ["clients/Loon/README.md", "clients/Loon/Loon.conf"],
+        ["clients/Shadowrocket/README.md", "clients/Shadowrocket/Shadowrocket.conf"],
+        ["clients/QuantumultX/README.md", "clients/QuantumultX/QuantumultX.conf"]
     ];
 
     const readmeContents = new Map();
     for (const [readmePath, clientFile] of clientReadmes) {
+        assert.ok(rootReadme.includes(readmePath), `根 README 应包含 ${readmePath}`);
+        assert.ok(rootReadme.includes(clientFile), `根 README 应包含 ${clientFile}`);
         const content = readUtf8(readmePath);
         readmeContents.set(readmePath, content);
         assert.ok(content.includes("../../README.md"), `${readmePath} 应包含返回主页的面包屑链接`);
         assert.ok(content.includes("../../rules/README.md"), `${readmePath} 应包含规则集目录面包屑链接`);
         assert.ok(content.includes("../../docs/client-capability-matrix.md"), `${readmePath} 应包含客户端能力矩阵面包屑链接`);
         assert.ok(content.includes(clientFile), `${readmePath} 应引用新路径 ${clientFile}`);
+        assert.ok(!LOWERCASE_CLIENT_PATH_RE.test(content), `${readmePath} 不应残留旧小写客户端路径`);
+        assertNoBrokenRelativeLinks(content, path.dirname(path.join(ROOT, readmePath)), readmePath);
     }
 
-    const clashReadme = readmeContents.get("clients/clash/README.md");
+    for (const [label, content] of [
+        ["README.md", rootReadme],
+        ["docs/client-capability-matrix.md", matrixDoc],
+        ["docs/architecture.md", archDoc],
+        ["rules/README.md", rulesReadme],
+        ["rules/custom/README.md", customReadme],
+        ...readmeContents.entries()
+    ]) {
+        assert.ok(!DELETED_DOC_RE.test(content), `${label} 不应引用已删除文档或旧 SVG 横幅`);
+        assert.ok(!VERSION_TAG_RE.test(content), `${label} 不应包含旧版本代号字样`);
+    }
+
+    const clashReadme = readmeContents.get("clients/Clash/README.md");
     assert.ok(clashReadme.startsWith("# Clash\n") || clashReadme.includes("\n# Clash\n"), "Clash README 标题应为 # Clash");
     assert.ok(clashReadme.includes("mihomo") && clashReadme.includes("1.19.27") && clashReadme.includes("1.19.34"));
     assert.ok(clashReadme.includes("Clash Party") && clashReadme.includes("FlClash"));
     assert.ok(clashReadme.includes("CDN_PREFIX") && clashReadme.includes("ADS_INTERVAL"), "Clash README 应说明 CDN_PREFIX 与 ADS_INTERVAL");
 
-    const concordReadme = readmeContents.get("clients/concord/README.md");
+    const concordReadme = readmeContents.get("clients/Concord/README.md");
     for (const [label, content] of [
         ["README.md", rootReadme],
         ["docs/client-capability-matrix.md", matrixDoc],
         ["docs/architecture.md", archDoc],
-        ["docs/migration-v2.md", migrationDoc],
         ["rules/README.md", rulesReadme],
-        ["CHANGELOG.md", changelog],
-        ["clients/clash/README.md", clashReadme],
-        ["clients/concord/README.md", concordReadme],
-        ["clients/clash/clash.js", clashJs],
-        ["clients/concord/concord.js", concordJs]
+        ["clients/Clash/README.md", clashReadme],
+        ["clients/Concord/README.md", concordReadme],
+        ["clients/Clash/ClashRule.js", clashJs],
+        ["clients/Concord/ConcordRule.js", concordJs]
     ]) {
         assert.ok(!/Clash\s*\/\s*Mihomo/i.test(content), `${label} 不应出现 Clash/mihomo 混合写法`);
     }
     assert.ok(concordReadme.includes("concord-net/concord"), "Concord README 应指向 concord-net/concord");
     assert.ok(!concordReadme.includes("Vialibrex/concord"), "Concord README 不应残留旧仓库 Vialibrex/concord");
-    assert.ok(concordJs.includes("concord-net/concord"), "clients/concord/concord.js 头部注释应指向 concord-net/concord");
-    assert.ok(concordReadme.includes("concord.js") && concordReadme.includes("SMART_POLICY_PRIORITY") && concordReadme.includes("ADS_INTERVAL"));
+    assert.ok(concordJs.includes("concord-net/concord"), "clients/Concord/ConcordRule.js 头部注释应指向 concord-net/concord");
+    assert.ok(concordReadme.includes("ConcordRule.js") && concordReadme.includes("SMART_POLICY_PRIORITY") && concordReadme.includes("ADS_INTERVAL"));
     assert.ok(concordReadme.includes("smart"));
 
-    const surgeReadme = readmeContents.get("clients/surge/README.md");
+    const surgeReadme = readmeContents.get("clients/Surge/README.md");
     assert.ok(surgeReadme.includes("iOS 5.14.6+ / Mac 5.10.3+"), "Surge README 最低版本应保留 iOS 5.14.6+ / Mac 5.10.3+");
     assert.ok(surgeReadme.includes("6.5.0+") && surgeReadme.includes("#!REQUIREMENT"));
     assert.ok(surgeReadme.includes("DOMAIN-SET"), "Surge README 应说明 DOMAIN-SET");
 
-    const surfboardReadme = readmeContents.get("clients/surfboard/README.md");
+    const surfboardReadme = readmeContents.get("clients/Surfboard/README.md");
     assert.ok(surfboardReadme.includes("2.36.0+") && surfboardReadme.includes("DOMAIN-SET") && surfboardReadme.includes("#!include"));
 
-    const egernReadme = readmeContents.get("clients/egern/README.md");
+    const egernReadme = readmeContents.get("clients/Egern/README.md");
     assert.ok(egernReadme.includes("iOS / iPadOS / macOS / tvOS") && egernReadme.includes("block_quic"));
 
-    const stashReadme = readmeContents.get("clients/stash/README.md");
+    const stashReadme = readmeContents.get("clients/Stash/README.md");
     assert.ok(stashReadme.includes("iOS 3.6+") && stashReadme.includes("tvOS 3.6+"));
     assert.ok(stashReadme.includes("macOS 4.3+"));
     assert.ok(stashReadme.includes("5.0+"), "Stash README 应注明 pre-matching 的 5.0+ 版本要求");
     assert.ok(stashReadme.includes("5.1+") && stashReadme.includes("smart"));
 
-    const loonReadme = readmeContents.get("clients/loon/README.md");
+    const loonReadme = readmeContents.get("clients/Loon/README.md");
     assert.ok(loonReadme.includes("iOS 3.2.5 (789)+"), "Loon README 应保留最低版本门槛");
     assert.ok(!loonReadme.includes("Country-only-cn-private.mmdb"), "Loon README 不应残留旧 MMDB 引用");
 
-    const srReadme = readmeContents.get("clients/shadowrocket/README.md");
+    const srReadme = readmeContents.get("clients/Shadowrocket/README.md");
     assert.ok(srReadme.includes("2.2.66 (2649)+") && srReadme.includes("2.2.83+"));
     assert.ok(srReadme.includes("DOMAIN-SET"), "Shadowrocket README 应说明 DOMAIN-SET");
 
-    const qxReadme = readmeContents.get("clients/quantumult-x/README.md");
+    const qxReadme = readmeContents.get("clients/QuantumultX/README.md");
     assert.ok(qxReadme.includes("1.5.2+") && qxReadme.includes("1.5.6 (925)+"));
     assert.ok(qxReadme.includes("resource_parser_url") && qxReadme.includes("opt-parser=false"));
 });
 
-check("svg-banners: docs/assets/banner-{light,dark}.svg 合法闭合、无脚本且无外链资源", () => {
-    for (const rel of ["docs/assets/banner-light.svg", "docs/assets/banner-dark.svg"]) {
-        const svg = readUtf8(rel);
-        const trimmed = svg.trim();
-        assert.match(trimmed, /^(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>/i, `${rel} 缺少合法 <svg> 起始标签`);
-        assert.ok(trimmed.endsWith("</svg>"), `${rel} 缺少 </svg> 闭合标签`);
-        assert.ok(svg.includes('viewBox="0 0 1200 260"'), `${rel} 应使用 viewBox="0 0 1200 260"`);
-        assert.ok(svg.includes("Proxy Rule"), `${rel} 应包含主标题 Proxy Rule`);
-        assert.ok(!/<script\b/i.test(svg), `${rel} 严禁包含 <script>`);
-        assert.ok(!/\bjavascript:/i.test(svg), `${rel} 严禁包含 javascript: 协议`);
-        assert.ok(!/\bon[a-z]+\s*=/i.test(svg), `${rel} 严禁包含内联事件处理器`);
-        assert.ok(!/<image\b[^>]*href\s*=\s*["']https?:/i.test(svg), `${rel} 不应引用外部图片资源`);
-        assert.ok(!/@import\s+url\(/i.test(svg), `${rel} 不应引用外部字体样式`);
+check("png-banners: docs/assets/banner-{light,dark}.png 有效 PNG 魔数且分辨率为 2400x640，旧 SVG 已移除", () => {
+    for (const oldSvg of ["docs/assets/banner-light.svg", "docs/assets/banner-dark.svg"]) {
+        assert.ok(!fs.existsSync(path.join(ROOT, oldSvg)), `旧横幅文件应已移除: ${oldSvg}`);
+    }
+    for (const rel of ["docs/assets/banner-light.png", "docs/assets/banner-dark.png"]) {
+        const buf = readRaw(rel);
+        assert.ok(buf.byteLength >= 24, `${rel} 文件体过小`);
+        assert.ok(buf.subarray(0, 8).equals(PNG_MAGIC), `${rel} 缺少有效 PNG 魔数`);
+        assert.equal(buf.subarray(12, 16).toString("ascii"), "IHDR", `${rel} 缺少 PNG IHDR 块`);
+        const width = buf.readUInt32BE(16);
+        const height = buf.readUInt32BE(20);
+        assert.equal(width, 2400, `${rel} 宽度应为 2400（实际 ${width}）`);
+        assert.equal(height, 640, `${rel} 高度应为 640（实际 ${height}）`);
     }
 });
 

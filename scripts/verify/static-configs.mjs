@@ -5,6 +5,7 @@ import path from "node:path";
 import {
     ROOT,
     TEXT_FILES,
+    BINARY_FILES,
     MRS_DOMAIN_BASE,
     MRS_IP_BASE,
     SURGE_RULES_BASE,
@@ -46,8 +47,9 @@ export function runStaticConfigChecks() {
 // 1. 编码、换行符与末尾换行检查（严格 UTF-8 解码 + 无 BOM + LF + EOF LF）
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
-check("encoding-and-lf: 全部文件为严格 UTF-8 无 BOM、LF 换行且末尾含换行符", () => {
+check("encoding-and-lf: 全部文本文件为严格 UTF-8 无 BOM、LF 换行且末尾含换行符，二进制资产均已登记", () => {
     const textFileSet = new Set(TEXT_FILES);
+    const binaryFileSet = new Set(BINARY_FILES);
     if (fs.existsSync(path.join(ROOT, ".git"))) {
         try {
             const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
@@ -55,11 +57,18 @@ check("encoding-and-lf: 全部文件为严格 UTF-8 无 BOM、LF 换行且末尾
                 .map(s => s.trim())
                 .filter(Boolean);
             for (const f of tracked) {
-                assert.ok(textFileSet.has(f), `git 跟踪文件未纳入 TEXT_FILES 校验清单: ${f}`);
+                assert.ok(
+                    textFileSet.has(f) || binaryFileSet.has(f),
+                    `git 跟踪文件未纳入 TEXT_FILES / BINARY_FILES 校验清单: ${f}`
+                );
             }
         } catch {
-            // 非 git 归档目录或无 git 命令时回退到静态 TEXT_FILES 清单
+            // 非 git 归档目录或无 git 命令时回退到静态清单
         }
+    }
+    for (const rel of BINARY_FILES) {
+        assert.ok(!textFileSet.has(rel), `二进制文件不应加入 TEXT_FILES: ${rel}`);
+        assert.ok(fs.existsSync(path.join(ROOT, rel)), `缺少已登记的二进制资产: ${rel}`);
     }
     for (const rel of TEXT_FILES) {
         const buf = readRaw(rel);
@@ -648,18 +657,15 @@ check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与 egern/c
     assert.ok(!/match: "\*"\n\s+value: china/.test(dnsBlock), "不应把全部域名转发到国内上游");
 });
 
-// 2b. YAML 基础结构校验（stash.yaml / egern.yaml / dependabot.yml / workflows / ISSUE_TEMPLATE）
+// 2b. YAML 基础结构校验（Stash.yaml / Egern.yaml / dependabot.yml / workflows）
 check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合引号、无作用域重复键且锚点/别名有效", () => {
     const yamlTargets = [
-        ["clients/stash/stash.yaml", stash],
-        ["clients/egern/egern.yaml", egern],
+        ["clients/Stash/Stash.yaml", stash],
+        ["clients/Egern/Egern.yaml", egern],
         [".github/dependabot.yml", readUtf8(".github/dependabot.yml")],
         [".github/workflows/verify.yml", readUtf8(".github/workflows/verify.yml")],
         [".github/workflows/check-urls.yml", readUtf8(".github/workflows/check-urls.yml")],
-        [".github/workflows/sync-rules.yml", readUtf8(".github/workflows/sync-rules.yml")],
-        [".github/ISSUE_TEMPLATE/config.yml", readUtf8(".github/ISSUE_TEMPLATE/config.yml")],
-        [".github/ISSUE_TEMPLATE/rule-feedback.yml", readUtf8(".github/ISSUE_TEMPLATE/rule-feedback.yml")],
-        [".github/ISSUE_TEMPLATE/client-issue.yml", readUtf8(".github/ISSUE_TEMPLATE/client-issue.yml")]
+        [".github/workflows/sync-rules.yml", readUtf8(".github/workflows/sync-rules.yml")]
     ];
 
     function stripYamlCommentAndCheckQuotes(line, label) {
@@ -770,9 +776,9 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
             }
         }
 
-        if (name === "clients/egern/egern.yaml") {
-            assert.equal(aliasCounts.get("sub_urls"), 14, "clients/egern/egern.yaml 应有 14 处 *sub_urls 引用");
-            assert.equal(aliasCounts.get("exclude_filter"), 14, "clients/egern/egern.yaml 应有 14 处 *exclude_filter 引用");
+        if (name === "clients/Egern/Egern.yaml") {
+            assert.equal(aliasCounts.get("sub_urls"), 14, "clients/Egern/Egern.yaml 应有 14 处 *sub_urls 引用");
+            assert.equal(aliasCounts.get("exclude_filter"), 14, "clients/Egern/Egern.yaml 应有 14 处 *exclude_filter 引用");
         }
     }
 });

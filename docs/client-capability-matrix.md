@@ -1,4 +1,4 @@
-[← 返回主页](../README.md) · [系统架构](./architecture.md) · [规则集目录](../rules/README.md) · [V2 迁移指南](./migration-v2.md)
+[← 返回主页](../README.md) · [系统架构](./architecture.md) · [规则集目录](../rules/README.md)
 
 # 客户端能力矩阵
 

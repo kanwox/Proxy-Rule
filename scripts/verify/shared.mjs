@@ -8,39 +8,32 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const TEXT_FILES = [
     ".editorconfig",
     ".gitattributes",
-    ".github/ISSUE_TEMPLATE/client-issue.yml",
-    ".github/ISSUE_TEMPLATE/config.yml",
-    ".github/ISSUE_TEMPLATE/rule-feedback.yml",
     ".github/dependabot.yml",
     ".github/workflows/check-urls.yml",
     ".github/workflows/sync-rules.yml",
     ".github/workflows/verify.yml",
-    "CHANGELOG.md",
     "LICENSE",
     "README.md",
-    "clients/clash/README.md",
-    "clients/clash/clash.js",
-    "clients/concord/README.md",
-    "clients/concord/concord.js",
-    "clients/egern/README.md",
-    "clients/egern/egern.yaml",
-    "clients/loon/README.md",
-    "clients/loon/loon.conf",
-    "clients/quantumult-x/README.md",
-    "clients/quantumult-x/quantumult-x.conf",
-    "clients/shadowrocket/README.md",
-    "clients/shadowrocket/shadowrocket.conf",
-    "clients/stash/README.md",
-    "clients/stash/stash.yaml",
-    "clients/surfboard/README.md",
-    "clients/surfboard/surfboard.conf",
-    "clients/surge/README.md",
-    "clients/surge/surge.conf",
+    "clients/Clash/ClashRule.js",
+    "clients/Clash/README.md",
+    "clients/Concord/ConcordRule.js",
+    "clients/Concord/README.md",
+    "clients/Egern/Egern.yaml",
+    "clients/Egern/README.md",
+    "clients/Loon/Loon.conf",
+    "clients/Loon/README.md",
+    "clients/QuantumultX/QuantumultX.conf",
+    "clients/QuantumultX/README.md",
+    "clients/Shadowrocket/README.md",
+    "clients/Shadowrocket/Shadowrocket.conf",
+    "clients/Stash/README.md",
+    "clients/Stash/Stash.yaml",
+    "clients/Surfboard/README.md",
+    "clients/Surfboard/Surfboard.conf",
+    "clients/Surge/README.md",
+    "clients/Surge/Surge.conf",
     "docs/architecture.md",
-    "docs/assets/banner-dark.svg",
-    "docs/assets/banner-light.svg",
     "docs/client-capability-matrix.md",
-    "docs/migration-v2.md",
     "rules/README.md",
     "rules/custom/README.md",
     "rules/custom/exclude/ads.txt",
@@ -58,6 +51,11 @@ const TEXT_FILES = [
     "scripts/verify/rules-pipeline.mjs",
     "scripts/verify/shared.mjs",
     "scripts/verify/static-configs.mjs"
+];
+
+const BINARY_FILES = [
+    "docs/assets/banner-dark.png",
+    "docs/assets/banner-light.png"
 ];
 
 const SELF_RULES_BASE = "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules";
@@ -246,15 +244,15 @@ export function getSummary() {
     return { passed, failed };
 }
 
-const surge = readUtf8("clients/surge/surge.conf");
-const surfboard = readUtf8("clients/surfboard/surfboard.conf");
-const loon = readUtf8("clients/loon/loon.conf");
-const shadowrocket = readUtf8("clients/shadowrocket/shadowrocket.conf");
-const qx = readUtf8("clients/quantumult-x/quantumult-x.conf");
-const stash = readUtf8("clients/stash/stash.yaml");
-const egern = readUtf8("clients/egern/egern.yaml");
-const clashJs = readUtf8("clients/clash/clash.js");
-const concordJs = readUtf8("clients/concord/concord.js");
+const surge = readUtf8("clients/Surge/Surge.conf");
+const surfboard = readUtf8("clients/Surfboard/Surfboard.conf");
+const loon = readUtf8("clients/Loon/Loon.conf");
+const shadowrocket = readUtf8("clients/Shadowrocket/Shadowrocket.conf");
+const qx = readUtf8("clients/QuantumultX/QuantumultX.conf");
+const stash = readUtf8("clients/Stash/Stash.yaml");
+const egern = readUtf8("clients/Egern/Egern.yaml");
+const clashJs = readUtf8("clients/Clash/ClashRule.js");
+const concordJs = readUtf8("clients/Concord/ConcordRule.js");
 
 const FLAG_COMMIT_SHA = "645795fc97c0e90b57fd2796653b79428e2a5cec";
 const FLAG_ICON_BASE =
@@ -488,6 +486,7 @@ function assertRegionFixtures(runMainWithMinOne, label, expectedRegionType) {
 
 export {
     TEXT_FILES,
+    BINARY_FILES,
     SELF_RULES_BASE,
     MRS_DOMAIN_BASE,
     MRS_IP_BASE,

@@ -12,8 +12,8 @@
 
 | 类型 | 链接 |
 | :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/shadowrocket/shadowrocket.conf` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/shadowrocket/shadowrocket.conf` |
+| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Shadowrocket.conf` |
+| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Shadowrocket/Shadowrocket.conf` |
 
 </div>
 
@@ -22,7 +22,7 @@
 ## 📖 使用方法
 
 1. 在 Shadowrocket 首页添加节点订阅。
-2. 复制上方配置链接，在客户端「配置」中添加远程配置并下载使用（或导入本地 [shadowrocket.conf](./shadowrocket.conf)）。
+2. 复制上方配置链接，在客户端「配置」中添加远程配置并下载使用（或导入本地 [Shadowrocket.conf](./Shadowrocket.conf)）。
 3. 策略组会自动筛选全部订阅节点，无需在配置文件中手动填写订阅地址。
 
 > [!TIP]

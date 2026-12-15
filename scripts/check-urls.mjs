@@ -21,24 +21,24 @@ const FILES = [
     "docs/architecture.md",
     "rules/README.md",
     "rules/custom/README.md",
-    "clients/clash/README.md",
-    "clients/clash/clash.js",
-    "clients/concord/README.md",
-    "clients/concord/concord.js",
-    "clients/surge/README.md",
-    "clients/surge/surge.conf",
-    "clients/surfboard/README.md",
-    "clients/surfboard/surfboard.conf",
-    "clients/loon/README.md",
-    "clients/loon/loon.conf",
-    "clients/shadowrocket/README.md",
-    "clients/shadowrocket/shadowrocket.conf",
-    "clients/quantumult-x/README.md",
-    "clients/quantumult-x/quantumult-x.conf",
-    "clients/stash/README.md",
-    "clients/stash/stash.yaml",
-    "clients/egern/README.md",
-    "clients/egern/egern.yaml"
+    "clients/Clash/README.md",
+    "clients/Clash/ClashRule.js",
+    "clients/Concord/README.md",
+    "clients/Concord/ConcordRule.js",
+    "clients/Surge/README.md",
+    "clients/Surge/Surge.conf",
+    "clients/Surfboard/README.md",
+    "clients/Surfboard/Surfboard.conf",
+    "clients/Loon/README.md",
+    "clients/Loon/Loon.conf",
+    "clients/Shadowrocket/README.md",
+    "clients/Shadowrocket/Shadowrocket.conf",
+    "clients/QuantumultX/README.md",
+    "clients/QuantumultX/QuantumultX.conf",
+    "clients/Stash/README.md",
+    "clients/Stash/Stash.yaml",
+    "clients/Egern/README.md",
+    "clients/Egern/Egern.yaml"
 ];
 
 // 匹配 http(s)://、h3://、quic://；排除 INI 逗号分隔符与 Markdown 包裹符
@@ -178,9 +178,9 @@ if (fs.existsSync(manifestPath)) {
 
 // Surge / Surfboard / Shadowrocket DOMAIN-SET 与 RULE-SET
 for (const confFile of [
-    "clients/surge/surge.conf",
-    "clients/surfboard/surfboard.conf",
-    "clients/shadowrocket/shadowrocket.conf"
+    "clients/Surge/Surge.conf",
+    "clients/Surfboard/Surfboard.conf",
+    "clients/Shadowrocket/Shadowrocket.conf"
 ]) {
     for (const rawLine of readUtf8(confFile).split("\n")) {
         const line = rawLine.trim();
@@ -203,7 +203,7 @@ for (const confFile of [
 }
 
 // Loon [Remote Rule]
-for (const rawLine of readUtf8("clients/loon/loon.conf").split("\n")) {
+for (const rawLine of readUtf8("clients/Loon/Loon.conf").split("\n")) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
     const m = /^(https?:\/\/[^,\s]+\.(?:list|txt))\b/i.exec(line);
@@ -215,7 +215,7 @@ for (const rawLine of readUtf8("clients/loon/loon.conf").split("\n")) {
 
 // Quantumult X [filter_remote]
 {
-    const qx = readUtf8("clients/quantumult-x/quantumult-x.conf");
+    const qx = readUtf8("clients/QuantumultX/QuantumultX.conf");
     const start = qx.indexOf("\n[filter_remote]\n");
     const end = qx.indexOf("\n[filter_local]\n", start);
     if (start !== -1 && end !== -1) {
@@ -236,7 +236,7 @@ for (const rawLine of readUtf8("clients/loon/loon.conf").split("\n")) {
 }
 
 // Egern YAML 规则集与 .list 规则集
-for (const m of readUtf8("clients/egern/egern.yaml").matchAll(/match:\s*"(https?:\/\/[^"]+)"/g)) {
+for (const m of readUtf8("clients/Egern/Egern.yaml").matchAll(/match:\s*"(https?:\/\/[^"]+)"/g)) {
     const href = normalizeUrl(m[1])?.href;
     if (!href) continue;
     if (/\.ya?ml$/i.test(new URL(href).pathname)) {
@@ -246,7 +246,7 @@ for (const m of readUtf8("clients/egern/egern.yaml").matchAll(/match:\s*"(https?
     }
 }
 
-// 2. 执行 clash.js 与 concord.js 以覆盖模板动态拼接的规则集与 23 地区图标 URL
+// 2. 执行 ClashRule.js 与 ConcordRule.js 以覆盖模板动态拼接的规则集与 23 地区图标 URL
 const regionSeed = [
     "UAE", "AR", "AU", "BD", "BR", "CA", "DE", "FR", "GB", "HK", "ID", "IN",
     "JP", "KR", "MY", "NL", "PH", "SG", "TH", "TR", "TW", "US", "VN"
@@ -270,7 +270,7 @@ function collectStrings(value) {
     }
 }
 
-for (const scriptPath of ["clients/clash/clash.js", "clients/concord/concord.js"]) {
+for (const scriptPath of ["clients/Clash/ClashRule.js", "clients/Concord/ConcordRule.js"]) {
     const sandbox = { console: { warn: () => {}, log: () => {} } };
     vm.createContext(sandbox);
     vm.runInContext(readUtf8(scriptPath), sandbox);
@@ -639,7 +639,7 @@ async function checkSurgeOfficialApi() {
         return;
     }
     const apiUrl = "https://services.nssurge.com/v1/config/validate";
-    const conf = readUtf8("clients/surge/surge.conf");
+    const conf = readUtf8("clients/Surge/Surge.conf");
     let lastError = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
         try {
@@ -665,7 +665,7 @@ async function checkSurgeOfficialApi() {
                 }
                 if (parsed && parsed.valid === true) {
                     surgeApiResult = { skipped: false, ok: true, detail: "valid: true" };
-                    console.log(`PASS [surge-api] ${apiUrl} (clients/surge/surge.conf valid: true)`);
+                    console.log(`PASS [surge-api] ${apiUrl} (clients/Surge/Surge.conf valid: true)`);
                     return;
                 }
                 if (parsed) {
@@ -732,7 +732,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
         `| CDN Mirror (\`cdn.jsdmirror.com\`) | ${sortedCdnUrls.length} | ${sortedCdnUrls.length - mirrorFailures.length} | ${mirrorFailures.length} |`,
         `| Direct URLs (raw / manifest upstreams / DoH / 204 / links) | ${sortedDirectUrls.length} | ${sortedDirectUrls.length - directFailures.length} | ${directFailures.length} |`,
         `| Encrypted DNS Protocols (\`h3://\` / \`quic://\`) | ${totalProtocol} | ${totalProtocol - protocolFailures.length} | ${protocolFailures.length} |`,
-        `| Surge Official Validator (\`clients/surge/surge.conf\`) | ${surgeApiResult.skipped ? 0 : 1} | ${!surgeApiResult.skipped && surgeApiResult.ok ? 1 : 0} | ${surgeFailures} |`,
+        `| Surge Official Validator (\`clients/Surge/Surge.conf\`) | ${surgeApiResult.skipped ? 0 : 1} | ${!surgeApiResult.skipped && surgeApiResult.ok ? 1 : 0} | ${surgeFailures} |`,
         ""
     ];
 
@@ -773,7 +773,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
             lines.push(`| protocol (${esc(f.kind)}) | \`${esc(f.url)}\` | ${esc(f.error)} |`);
         }
         if (!surgeApiResult.ok) {
-            lines.push(`| surge-api | \`clients/surge/surge.conf\` | ${esc(surgeApiResult.detail)} |`);
+            lines.push(`| surge-api | \`clients/Surge/Surge.conf\` | ${esc(surgeApiResult.detail)} |`);
         }
         lines.push("");
     } else {

@@ -15,7 +15,7 @@ import {
 } from "./shared.mjs";
 
 export function runConcordRuntimeChecks() {
-// 6. clients/concord/concord.js（继承式）契约与运行时回归测试
+// 6. clients/Concord/ConcordRule.js（继承式）契约与运行时回归测试
 function loadConcord(source = concordJs) {
     const warnings = [];
     const sandbox = {
@@ -36,7 +36,7 @@ const C_OK = { name: "OK", type: "ss", server: "1.1.1.1", port: 443, cipher: "ae
 
 check("concord-contract: 不兼容告警源静默清除（含 ts://、ECH、chrome120 与不支持的顶层键）", () => {
     const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
-    assert.notEqual(patchedInherit, concordJs, "clients/concord/concord.js 应包含 INHERIT_SUB_DNS 常量");
+    assert.notEqual(patchedInherit, concordJs, "clients/Concord/ConcordRule.js 应包含 INHERIT_SUB_DNS 常量");
     const { main, warnings } = loadConcord(patchedInherit);
     const out = main({
         proxies: [
@@ -177,7 +177,7 @@ check("concord-contract: 默认锁定海外 DoH 并尊重订阅设置（固定 d
     assert.equal(out.tun.stack, "gvisor", "合法栈应继承");
     assert.equal(out.tun.mtu, 1500);
     assert.equal(out.tun["auto-route"], false);
-    assert.equal(out.dns.listen, "127.0.0.1:1053", "dns.listen 应固定为 127.0.0.1:1053（与 clash.js 一致）");
+    assert.equal(out.dns.listen, "127.0.0.1:1053", "dns.listen 应固定为 127.0.0.1:1053（与 ClashRule.js 一致）");
     assert.equal(out.dns["append-system"], false, "显式 append-system: false 应保留");
     assert.deepEqual(
         out.dns.nameserver,
@@ -263,7 +263,7 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
 
     // 顶置 real-ip 早于 apple-domain,fake-ip、无外部 real-ip 依赖与非法 DomainTrie 模式过滤
     assert.equal(out["rule-providers"]["fakeip-filter"], undefined, "Concord 不应再引用第三方 wwqgtxx fakeip-filter provider");
-    assert.ok(!concordJs.includes("wwqgtxx"), "clients/concord/concord.js 不应残留 wwqgtxx 依赖");
+    assert.ok(!concordJs.includes("wwqgtxx"), "clients/Concord/ConcordRule.js 不应残留 wwqgtxx 依赖");
     assertNoLegacyThirdPartySources(concordJs, "Concord");
     const fif = out.dns["fake-ip-filter"];
     assert.equal(out.dns["fake-ip-filter-mode"], "rule");
@@ -642,7 +642,7 @@ check("concord-contract: 23 地区、circle/128 与 Qure 图标及边界匹配",
             .map(g => [g.name, g.proxies])
     );
     assert.equal(byRegion.size, 23, "Concord 23 个地区应全部建组");
-    assert.ok(!concordJs.includes("circle-flags"), "clients/concord/concord.js 不应残留 circle-flags");
+    assert.ok(!concordJs.includes("circle-flags"), "clients/Concord/ConcordRule.js 不应残留 circle-flags");
     for (const g of out["proxy-groups"]) {
         if (g.type === "smart") {
             assert.equal(

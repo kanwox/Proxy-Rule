@@ -12,8 +12,8 @@
 
 | 类型 | 链接 |
 | :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/surfboard/surfboard.conf` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/surfboard/surfboard.conf` |
+| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surfboard/Surfboard.conf` |
+| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf` |
 
 </div>
 
@@ -23,7 +23,7 @@
 
 ### 方式一：直接修改导入（`mobile-2.36.0+`）
 
-1. 打开 [surfboard.conf](./surfboard.conf)。
+1. 打开 [Surfboard.conf](./Surfboard.conf)。
 2. 找到 `[Proxy Group]` 下的 `静态` 策略组，将 `policy-path="订阅链接填写处"` 替换为真实订阅：
    ```ini
    静态 = select, policy-path="你的真实订阅链接", update-interval=86400, ...
@@ -36,16 +36,16 @@
 
 ```ini
 [General]
-#!include https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/surfboard/surfboard.conf
+#!include https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf
 
 [Host]
-#!include https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/surfboard/surfboard.conf
+#!include https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf
 
 [Proxy Group]
 # 仅复制原 [Proxy Group] 并将「静态」的 policy-path 替换为你的真实订阅链接
 
 [Rule]
-#!include https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/surfboard/surfboard.conf
+#!include https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf
 ```
 
 ---
