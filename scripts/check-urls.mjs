@@ -86,6 +86,8 @@ function normalizeUrl(raw) {
         cleaned === "https://raw.githubusercontent.com" ||
         cleaned === "https://raw.githubusercontent.com/" ||
         (cleaned.startsWith(CDN_PREFIX) && cleaned.endsWith("/")) ||
+        (cleaned.startsWith("https://raw.githubusercontent.com/") && cleaned.endsWith("/")) ||
+        cleaned.endsWith("/Proxy-Rule/rules") ||
         cleaned.endsWith("/IconSet/Color") ||
         cleaned.endsWith("/circle/128") ||
         cleaned.endsWith("/geo") ||
