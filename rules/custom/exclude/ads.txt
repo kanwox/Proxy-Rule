@@ -1,0 +1,9 @@
+# Proxy-Rule 广告规则白名单剔除补丁（应用于 `ads` 规则集）
+#
+# 如上游 AWAvenue-Ads-Rule 出现误杀域名，可按行添加至本文件。
+# 构建管线在编译 6 种格式前会自动从 `ads` 规则集中剔除以下条目：
+#   - 写入 `.example.com` 或 `+.example.com`：同时剔除该后缀及其下属所有子域
+#   - 写入 `sub.example.com`：精确剔除该域名（含同名后缀条目）
+#
+# 示例（默认留空，按需取消注释或新增）：
+# .false-positive-example.com

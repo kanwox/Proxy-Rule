@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "targetBranch": "rules",
+  "cdnBase": "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules",
+  "customDir": "rules/custom",
+  "safetyGate": {
+    "maxDropRatio": 0.5
+  },
+  "upstreams": {
+    "metacubex": {
+      "name": "MetaCubeX/meta-rules-dat",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "meta",
+      "baseUrl": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo",
+      "format": "metacubex-list",
+      "license": "GPL-3.0"
+    },
+    "awavenue": {
+      "name": "TG-Twilight/AWAvenue-Ads-Rule",
+      "repo": "TG-Twilight/AWAvenue-Ads-Rule",
+      "ref": "main",
+      "url": "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list",
+      "format": "awavenue-surge-domain-set",
+      "license": "GPL-3.0"
+    }
+  },
+  "rulesets": [
+    {
+      "id": "private",
+      "name": "局域网与私网域名",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/private.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 50
+    },
+    {
+      "id": "ads",
+      "name": "秋风广告拦截",
+      "type": "domain",
+      "upstream": "awavenue",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 200
+    },
+    {
+      "id": "synology",
+      "name": "群晖官方服务与 DDNS",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/synology.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/youtube.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 50
+    },
+    {
+      "id": "twitter",
+      "name": "X / Twitter",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/twitter.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "tiktok",
+      "name": "TikTok",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/tiktok.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 15
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram 域名",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/telegram.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/spotify.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "ai",
+      "name": "AI 服务（非中国大陆）",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/category-ai-!cn.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 50
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/github.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 20
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/steam.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 20
+    },
+    {
+      "id": "paypal",
+      "name": "PayPal",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/paypal.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 50
+    },
+    {
+      "id": "netflix",
+      "name": "Netflix",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/netflix.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "disney",
+      "name": "Disney+",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/disney.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 50
+    },
+    {
+      "id": "primevideo",
+      "name": "Amazon Prime Video",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/primevideo.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "apple-tvplus",
+      "name": "Apple TV+",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/apple-tvplus.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 5
+    },
+    {
+      "id": "hbo",
+      "name": "HBO / Max",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/hbo.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 20
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/google.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 300
+    },
+    {
+      "id": "apple",
+      "name": "Apple",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/apple.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 300
+    },
+    {
+      "id": "microsoft",
+      "name": "Microsoft",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/microsoft.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 200
+    },
+    {
+      "id": "proxy",
+      "name": "海外代理域名（geolocation-!cn）",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/geolocation-!cn.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 5000
+    },
+    {
+      "id": "cn",
+      "name": "中国大陆域名",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/cn.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 20000
+    },
+    {
+      "id": "tv",
+      "name": "国际流媒体聚合（Netflix / Disney+ / Prime Video / Apple TV+ / HBO）",
+      "type": "domain",
+      "compose": ["netflix", "disney", "primevideo", "apple-tvplus", "hbo"],
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 100
+    },
+    {
+      "id": "private-ip",
+      "name": "局域网与保留地址 IP 段",
+      "type": "ip",
+      "upstream": "metacubex",
+      "sourcePath": "geoip/private.list",
+      "noResolve": true,
+      "formats": ["mrs", "surge", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "telegram-ip",
+      "name": "Telegram IP 段",
+      "type": "ip",
+      "upstream": "metacubex",
+      "sourcePath": "geoip/telegram.list",
+      "noResolve": true,
+      "formats": ["mrs", "surge", "quantumult-x", "egern", "sing-box"],
+      "minCount": 5
+    },
+    {
+      "id": "cn-ip",
+      "name": "中国大陆 IP 段",
+      "type": "ip",
+      "upstream": "metacubex",
+      "sourcePath": "geoip/cn.list",
+      "noResolve": false,
+      "noResolveVariant": true,
+      "formats": ["mrs", "surge", "quantumult-x", "egern", "sing-box"],
+      "minCount": 1000
+    }
+  ]
+}

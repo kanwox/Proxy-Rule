@@ -1,0 +1,78 @@
+name: 客户端配置异常（导入 / DNS / 策略组 / 兼容性）
+description: 反馈 9 端客户端配置或脚本的导入报错、DNS 解析异常、策略组匹配与版本兼容问题
+title: "[Client]: "
+labels: ["client-issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先核对 [客户端能力矩阵](https://github.com/kanwox/Proxy-Rule/blob/main/docs/client-capability-matrix.md) 中的最低版本要求；若从 V1 升级，请确认已按 [V2 迁移指南](https://github.com/kanwox/Proxy-Rule/blob/main/docs/migration-v2.md) 更新为 `clients/<client>/` 新路径。
+
+  - type: dropdown
+    id: client
+    attributes:
+      label: 客户端
+      options:
+        - Clash（mihomo 内核）
+        - Concord
+        - Egern
+        - Loon
+        - Quantumult X
+        - Shadowrocket
+        - Stash
+        - Surfboard
+        - Surge
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 客户端 / 内核版本与系统平台
+      description: 请填写完整版本号及操作系统版本（如 mihomo 1.19.34 / Surge iOS 6.1.0 / Android 15）。
+      placeholder: 例如：mihomo 1.19.34 (Clash Party) / macOS 15.3
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 问题类型
+      options:
+        - 配置导入或语法报错
+        - DNS 解析、Fake-IP 或 Real-IP 异常
+        - 节点过滤或地区策略组匹配异常
+        - QUIC 阻断或 IPv6 连通性异常
+        - 远程规则集拉取失败或限流
+        - 其他兼容性问题
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题现象与复现步骤
+      description: 请简明描述预期行为、实际表现及触发条件。
+      placeholder: |
+        1. 导入配置文件 ...
+        2. 启用代理后访问 ...
+        3. 出现报错 / 异常现象 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 关键日志或脱敏配置片段
+      description: 请勿包含真实订阅链接、节点密码或个人密钥！
+      placeholder: 在此粘贴脱敏后的报错信息或控制台日志
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前自查
+      options:
+        - label: 已确认客户端与内核版本满足能力矩阵中的最低版本要求
+          required: true
+        - label: 已确认使用的是 V2 路径（`clients/<client>/`），且未包含真实订阅链接或敏感凭据
+          required: true

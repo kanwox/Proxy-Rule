@@ -6,140 +6,132 @@ import { fileURLToPath } from "node:url";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 const TEXT_FILES = [
+    ".editorconfig",
+    ".gitattributes",
+    ".github/ISSUE_TEMPLATE/client-issue.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    ".github/ISSUE_TEMPLATE/rule-feedback.yml",
+    ".github/dependabot.yml",
+    ".github/workflows/check-urls.yml",
+    ".github/workflows/sync-rules.yml",
+    ".github/workflows/verify.yml",
+    "CHANGELOG.md",
+    "LICENSE",
     "README.md",
+    "clients/clash/README.md",
+    "clients/clash/clash.js",
+    "clients/concord/README.md",
+    "clients/concord/concord.js",
+    "clients/egern/README.md",
+    "clients/egern/egern.yaml",
+    "clients/loon/README.md",
+    "clients/loon/loon.conf",
+    "clients/quantumult-x/README.md",
+    "clients/quantumult-x/quantumult-x.conf",
+    "clients/shadowrocket/README.md",
+    "clients/shadowrocket/shadowrocket.conf",
+    "clients/stash/README.md",
+    "clients/stash/stash.yaml",
+    "clients/surfboard/README.md",
+    "clients/surfboard/surfboard.conf",
+    "clients/surge/README.md",
+    "clients/surge/surge.conf",
+    "docs/architecture.md",
+    "docs/assets/banner-dark.svg",
+    "docs/assets/banner-light.svg",
     "docs/client-capability-matrix.md",
-    "Clash/README.md",
-    "Clash/Clash_rule.js",
-    "Concord/README.md",
-    "Concord/Concord_rule.js",
-    "Surge/README.md",
-    "Surge/Surge.conf",
-    "Surfboard/README.md",
-    "Surfboard/Surfboard.conf",
-    "Loon/README.md",
-    "Loon/Loon.conf",
-    "Shadowrocket/README.md",
-    "Shadowrocket/Shadowrocket.conf",
-    "QuantumultX/README.md",
-    "QuantumultX/QuantumultX.conf",
-    "Stash/README.md",
-    "Stash/Stash.yaml",
-    "Egern/README.md",
-    "Egern/Egern.yaml",
+    "docs/migration-v2.md",
+    "rules/README.md",
+    "rules/custom/README.md",
+    "rules/custom/exclude/ads.txt",
+    "rules/custom/extra/custom.txt",
+    "rules/manifest.json",
+    "scripts/check-urls.mjs",
+    "scripts/rules/compilers.mjs",
+    "scripts/rules/parsers.mjs",
+    "scripts/rules/sync.mjs",
+    "scripts/rules/validate.mjs",
     "scripts/verify.mjs",
-    "scripts/verify/shared.mjs",
-    "scripts/verify/static-configs.mjs",
-    "scripts/verify/docs-and-workflows.mjs",
     "scripts/verify/clash-runtime.mjs",
     "scripts/verify/concord-runtime.mjs",
-    "scripts/check-urls.mjs",
-    ".github/dependabot.yml",
-    ".github/workflows/verify.yml",
-    ".github/workflows/check-urls.yml",
-    ".gitattributes",
-    "LICENSE"
+    "scripts/verify/docs-and-workflows.mjs",
+    "scripts/verify/rules-pipeline.mjs",
+    "scripts/verify/shared.mjs",
+    "scripts/verify/static-configs.mjs"
 ];
 
-const SYNOLOGY_DOMAINS = [
-    "gofile.me",
-    "quickconnect.to",
-    "quickconnect.cn",
-    "synology.com",
-    "synology.cn",
-    "synology.me",
-    "synologydownload.com",
-    "synologyupdate.com",
-    "diskstation.me",
-    "dscloud.biz",
-    "dscloud.me",
-    "dscloud.mobi",
-    "dsmynas.com",
-    "dsmynas.net",
-    "dsmynas.org",
-    "familyds.com",
-    "familyds.net",
-    "familyds.org",
-    "i234.me",
-    "myds.me"
+const SELF_RULES_BASE = "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules";
+const MRS_DOMAIN_BASE = `${SELF_RULES_BASE}/mrs/domain`;
+const MRS_IP_BASE = `${SELF_RULES_BASE}/mrs/ip`;
+const SURGE_RULES_BASE = `${SELF_RULES_BASE}/surge`;
+const DOMAIN_SET_BASE = `${SELF_RULES_BASE}/domain-set`;
+const QX_RULES_BASE = `${SELF_RULES_BASE}/quantumult-x`;
+const EGERN_RULES_BASE = `${SELF_RULES_BASE}/egern`;
+const ADS_MRS_URL = `${MRS_DOMAIN_BASE}/ads.mrs`;
+
+const LEGACY_THIRD_PARTY_RULE_SOURCES = [
+    "Repcz/Tool",
+    "KuGouGo/Rules",
+    "Centralmatrix3/Matrix-io",
+    "Loyalsoldier/surge-rules",
+    "Loyalsoldier/geoip",
+    "TG-Twilight/AWAvenue-Ads-Rule",
+    "MetaCubeX/meta-rules-dat",
+    "Country-only-cn-private.mmdb"
 ];
 
-const APPLE_TV_EXACT_DOMAINS = [
-    "apple-tv-plus-press.apple.com",
-    "hls-amt.itunes.apple.com",
-    "hls.itunes.apple.com",
-    "np-edge.itunes.apple.com",
-    "play-edge.itunes.apple.com",
-    "tv.applemusic.com",
-    "uts-api.itunes.apple.com"
+const CLIENT_ORDERED_RULE_SETS = [
+    { id: "ads", type: "domain", policy: "REJECT", qxPolicy: "reject" },
+    { id: "synology", type: "domain", policy: "DIRECT", qxPolicy: "direct" },
+    { id: "youtube", type: "domain", policy: "YouTube", qxPolicy: "YouTube" },
+    { id: "twitter", type: "domain", policy: "X", qxPolicy: "X" },
+    { id: "tiktok", type: "domain", policy: "TikTok", qxPolicy: "TikTok" },
+    { id: "telegram", type: "domain", policy: "Telegram", qxPolicy: "Telegram" },
+    { id: "telegram-ip", type: "ip", policy: "Telegram", qxPolicy: "Telegram" },
+    { id: "spotify", type: "domain", policy: "Spotify", qxPolicy: "Spotify" },
+    { id: "ai", type: "domain", policy: "AI", qxPolicy: "AI" },
+    { id: "github", type: "domain", policy: "GitHub", qxPolicy: "GitHub" },
+    { id: "steam", type: "domain", policy: "Steam", qxPolicy: "Steam" },
+    { id: "paypal", type: "domain", policy: "PayPal", qxPolicy: "PayPal" },
+    { id: "tv", type: "domain", policy: "TV", qxPolicy: "TV" },
+    { id: "google", type: "domain", policy: "Google", qxPolicy: "Google" },
+    { id: "apple", type: "domain", policy: "Apple", qxPolicy: "Apple" },
+    { id: "microsoft", type: "domain", policy: "Microsoft", qxPolicy: "Microsoft" },
+    { id: "proxy", type: "domain", policy: "主代理", qxPolicy: "主代理" },
+    { id: "cn", type: "domain", policy: "DIRECT", qxPolicy: "direct" },
+    { id: "cn-ip", type: "ip", policy: "DIRECT", qxPolicy: "direct" }
 ];
 
-const APPLE_TV_SUFFIX_DOMAIN = "tv.apple.com";
-
-const AWA_ADS_MRS_URL =
-    "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Clash.mrs";
-const AWA_ADS_SURGE_LIST_URL =
-    "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Surge-RULE-SET.list";
-const AWA_ADS_SURGE_DOMAIN_SET_URL =
-    "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-Surge.list";
-const AWA_ADS_QX_LIST_URL =
-    "https://cdn.jsdmirror.com/gh/TG-Twilight/AWAvenue-Ads-Rule@main/Filters/AWAvenue-Ads-Rule-QuantumultX.list";
-const LOYALSOLDIER_PROXY_URL =
-    "https://cdn.jsdmirror.com/gh/Loyalsoldier/surge-rules@release/proxy.txt";
-const LOYALSOLDIER_DIRECT_URL =
-    "https://cdn.jsdmirror.com/gh/Loyalsoldier/surge-rules@release/direct.txt";
-const AI_SURGE_LIST_URL =
-    "https://cdn.jsdmirror.com/gh/KuGouGo/Rules@surge/domain/ai.list";
-const AI_QX_LIST_URL =
-    "https://cdn.jsdmirror.com/gh/KuGouGo/Rules@quanx/domain/ai.list";
-const AI_EGERN_YAML_URL =
-    "https://cdn.jsdmirror.com/gh/KuGouGo/Rules@egern/domain/ai.yaml";
-const TIKTOK_MATRIX_BASE =
-    "https://cdn.jsdmirror.com/gh/Centralmatrix3/Matrix-io@master/Ruleset";
-
-const REPCZ_CORE_RULE_SETS = [
-    "YouTube",
-    "Twitter",
-    "Telegram",
-    "Spotify",
-    "Github",
-    "Steam",
-    "PayPal",
-    "Netflix",
-    "Disney",
-    "PrimeVideo",
-    "HBO",
-    "Google",
-    "Apple",
-    "Microsoft",
-    "Proxy",
-    "ChinaDomain"
-];
-
-const METACUBEX_CORE_RULE_SETS = [
+const MRS_CORE_RULE_SETS = [
     "private-domain",
     "synology-domain",
     "ads-domain",
-    "spotify-domain",
     "youtube-domain",
     "twitter-domain",
     "tiktok-domain",
     "telegram-domain",
     "telegram-ip",
+    "spotify-domain",
+    "ai-domain",
     "github-domain",
     "steam-domain",
     "paypal-domain",
-    "ai-domain",
-    "netflix-domain",
-    "disney-domain",
-    "primevideo-domain",
-    "appletv-domain",
-    "hbo-domain",
+    "tv-domain",
     "google-domain",
     "apple-domain",
     "microsoft-domain",
     "proxy-domain",
     "cn-domain",
-    "cn-ip"
+    "cn-ip",
+    "private-ip"
+];
+
+const LEGACY_SPLIT_TV_PROVIDERS = [
+    "netflix-domain",
+    "disney-domain",
+    "primevideo-domain",
+    "appletv-domain",
+    "hbo-domain"
 ];
 
 let passed = 0;
@@ -148,6 +140,17 @@ let failed = 0;
 function check(name, fn) {
     try {
         fn();
+        passed += 1;
+        console.log(`PASS  ${name}`);
+    } catch (err) {
+        failed += 1;
+        console.error(`FAIL  ${name}\n      ${err instanceof Error ? err.stack || err.message : String(err)}`);
+    }
+}
+
+async function checkAsync(name, fn) {
+    try {
+        await fn();
         passed += 1;
         console.log(`PASS  ${name}`);
     } catch (err) {
@@ -239,20 +242,19 @@ function assertNoPolicyGroupCycle(edgesMap, client) {
     }
 }
 
-
 export function getSummary() {
     return { passed, failed };
 }
 
-const surge = readUtf8("Surge/Surge.conf");
-const surfboard = readUtf8("Surfboard/Surfboard.conf");
-const loon = readUtf8("Loon/Loon.conf");
-const shadowrocket = readUtf8("Shadowrocket/Shadowrocket.conf");
-const qx = readUtf8("QuantumultX/QuantumultX.conf");
-const stash = readUtf8("Stash/Stash.yaml");
-const egern = readUtf8("Egern/Egern.yaml");
-const clashJs = readUtf8("Clash/Clash_rule.js");
-const concordJs = readUtf8("Concord/Concord_rule.js");
+const surge = readUtf8("clients/surge/surge.conf");
+const surfboard = readUtf8("clients/surfboard/surfboard.conf");
+const loon = readUtf8("clients/loon/loon.conf");
+const shadowrocket = readUtf8("clients/shadowrocket/shadowrocket.conf");
+const qx = readUtf8("clients/quantumult-x/quantumult-x.conf");
+const stash = readUtf8("clients/stash/stash.yaml");
+const egern = readUtf8("clients/egern/egern.yaml");
+const clashJs = readUtf8("clients/clash/clash.js");
+const concordJs = readUtf8("clients/concord/concord.js");
 
 const FLAG_COMMIT_SHA = "645795fc97c0e90b57fd2796653b79428e2a5cec";
 const FLAG_ICON_BASE =
@@ -278,79 +280,59 @@ function assertCirclePngFlags(content, client) {
     assert.ok(!content.includes("circle-flags"), `${client} 仍残留 circle-flags`);
 }
 
-function assertInlineSynologyAndAppleTV(ruleSection, client, style = "surge") {
-    assert.ok(!ruleSection.includes("Synology.list") && !ruleSection.includes("Synology.yaml"), `${client} 不应引用外部 Synology 规则集`);
-    assert.ok(!ruleSection.includes("AppleMedia.list") && !ruleSection.includes("AppleMedia.yaml"), `${client} 不应引用外部 AppleMedia 规则集`);
-
-    if (style === "surge") {
-        for (const d of SYNOLOGY_DOMAINS) {
-            assert.ok(ruleSection.includes(`DOMAIN-SUFFIX,${d},DIRECT`), `${client} 缺少内联 Synology 域名: ${d}`);
-        }
-        for (const d of APPLE_TV_EXACT_DOMAINS) {
-            assert.ok(ruleSection.includes(`DOMAIN,${d},TV`), `${client} 缺少内联 Apple TV+ 域名: ${d}`);
-        }
-        assert.ok(ruleSection.includes(`DOMAIN-SUFFIX,${APPLE_TV_SUFFIX_DOMAIN},TV`), `${client} 缺少内联 Apple TV+ 后缀: ${APPLE_TV_SUFFIX_DOMAIN}`);
-    } else if (style === "qx") {
-        for (const d of SYNOLOGY_DOMAINS) {
-            assert.ok(ruleSection.includes(`host-suffix, ${d}, direct`), `${client} 缺少内联 Synology 域名: ${d}`);
-        }
-        for (const d of APPLE_TV_EXACT_DOMAINS) {
-            assert.ok(ruleSection.includes(`host, ${d}, TV`), `${client} 缺少内联 Apple TV+ 域名: ${d}`);
-        }
-        assert.ok(ruleSection.includes(`host-suffix, ${APPLE_TV_SUFFIX_DOMAIN}, TV`), `${client} 缺少内联 Apple TV+ 后缀: ${APPLE_TV_SUFFIX_DOMAIN}`);
-    } else if (style === "egern") {
-        for (const d of SYNOLOGY_DOMAINS) {
-            assert.match(
-                ruleSection,
-                new RegExp(`- domain_suffix:\\n\\s+match: ${d.replace(/\./g, "\\.")}\\n\\s+policy: DIRECT`),
-                `${client} 缺少内联 Synology 域名: ${d}`
-            );
-        }
-        for (const d of APPLE_TV_EXACT_DOMAINS) {
-            assert.match(
-                ruleSection,
-                new RegExp(`- domain:\\n\\s+match: ${d.replace(/\./g, "\\.")}\\n\\s+policy: TV`),
-                `${client} 缺少内联 Apple TV+ 域名: ${d}`
-            );
-        }
-        assert.match(
-            ruleSection,
-            new RegExp(`- domain_suffix:\\n\\s+match: ${APPLE_TV_SUFFIX_DOMAIN.replace(/\./g, "\\.")}\\n\\s+policy: TV`),
-            `${client} 缺少内联 Apple TV+ 后缀: ${APPLE_TV_SUFFIX_DOMAIN}`
-        );
-    }
-}
-
-function assertAIBeforeGithubSection(section, aiUrl, client) {
-    const aiIdx = section.indexOf(aiUrl);
-    const ghIdx = section.indexOf("Github.");
-    assert.notEqual(aiIdx, -1, `${client} 缺少纯净 AI 规则集: ${aiUrl}`);
-    assert.notEqual(ghIdx, -1, `${client} 缺少 Github 规则集`);
-    assert.ok(aiIdx < ghIdx, `${client} AI 规则集应位于 Github 规则集之前（全 9 端统一 AI -> GitHub）`);
-    assert.ok(!/Repcz\/Tool@X\/[^,\s"]+\/AI\./.test(section), `${client} 不应残留旧 Repcz AI 规则集`);
-    assert.ok(!/Repcz\/Tool@X\/[^,\s"]+\/TikTok\./.test(section), `${client} 不应残留旧 Repcz TikTok 规则集`);
-}
-
-function assertRequiredRepczRuleSets(section, ext, client, skip = []) {
-    const skipSet = new Set(skip);
-    for (const name of REPCZ_CORE_RULE_SETS) {
-        if (skipSet.has(name)) continue;
+function assertNoLegacyThirdPartySources(content, client) {
+    for (const needle of LEGACY_THIRD_PARTY_RULE_SOURCES) {
         assert.ok(
-            section.includes(`/${name}.${ext}`),
-            `${client} 缺少核心业务规则集: ${name}.${ext}`
+            !content.includes(needle),
+            `${client} 不应残留第三方规则源或旧 MMDB 引用: ${needle}`
         );
     }
 }
 
-function assertMetaCubeXRuleSets(providersSet, rulesList, client, extraRequired = []) {
+function assertNoInlineSynologyOrAppleTV(ruleSection, client) {
+    for (const legacyDomain of [
+        "quickconnect.to",
+        "synology.com",
+        "diskstation.me",
+        "tv.apple.com",
+        "apple-tv-plus-press.apple.com",
+        "tv.applemusic.com"
+    ]) {
+        assert.ok(
+            !ruleSection.includes(legacyDomain),
+            `${client} 应已移除手写内联 Synology / Apple TV+ 规则（由 synology / tv 规则集接管）: ${legacyDomain}`
+        );
+    }
+}
+
+function assertOrderedRuleNeedles(section, entries, client) {
+    let prevIdx = -1;
+    let prevLabel = "";
+    for (const { label, needle } of entries) {
+        const idx = section.indexOf(needle);
+        assert.notEqual(idx, -1, `${client} 缺少规则条目 ${label}: ${needle}`);
+        assert.ok(
+            idx > prevIdx,
+            `${client} 规则顺序错误: ${label} 应位于 ${prevLabel} 之后`
+        );
+        prevIdx = idx;
+        prevLabel = label;
+    }
+}
+
+function assertMrsRuleSets(providersSet, rulesList, client, extraRequired = []) {
     const referenced = new Set();
     for (const rule of rulesList) {
         const m = /\bRULE-SET,([^,]+),/.exec(rule);
         if (m) referenced.add(m[1].trim());
     }
-    for (const name of [...METACUBEX_CORE_RULE_SETS, ...extraRequired]) {
+    for (const name of [...MRS_CORE_RULE_SETS, ...extraRequired]) {
         assert.ok(providersSet.has(name), `${client} 缺少核心 rule-provider: ${name}`);
         assert.ok(referenced.has(name), `${client} rules 未引用核心规则集: ${name}`);
+    }
+    for (const oldName of [...LEGACY_SPLIT_TV_PROVIDERS, "lan-cidr"]) {
+        assert.ok(!providersSet.has(oldName), `${client} 不应保留旧拆分/旧命名 rule-provider: ${oldName}`);
+        assert.ok(!referenced.has(oldName), `${client} rules 不应再引用旧规则集: ${oldName}`);
     }
 }
 
@@ -361,7 +343,6 @@ function assertAIBeforeGithub(rulesList, client) {
     assert.notEqual(ghIdx, -1, `${client} 缺少 github-domain 规则`);
     assert.ok(aiIdx < ghIdx, `${client} ai-domain 应保持位于 github-domain 之前`);
 }
-
 
 // 通用：校验脚本输出（Clash / Concord）全部规则、规则集、策略组、DNS 策略引用完整性
 function assertScriptCrossReferences(out, label, extraBuiltins = []) {
@@ -385,9 +366,20 @@ function assertScriptCrossReferences(out, label, extraBuiltins = []) {
         }
     }
     assertNoPolicyGroupCycle(groupEdges, label);
-    assertMetaCubeXRuleSets(providers, out.rules, label, ["private-ip"]);
+    assertMrsRuleSets(providers, out.rules, label);
     assertAIBeforeGithub(out.rules, label);
+    assert.ok(out.rules.includes("RULE-SET,tv-domain,TV"), `${label} 缺少 tv-domain 聚合规则`);
     assert.ok(out.rules.includes("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT"), `${label} 缺少 NTP 直连规则`);
+
+    for (const name of MRS_CORE_RULE_SETS) {
+        const provider = out["rule-providers"][name];
+        const expectedDir = provider.behavior === "ipcidr" ? MRS_IP_BASE : MRS_DOMAIN_BASE;
+        assert.ok(
+            provider.url.startsWith(`${expectedDir}/`) && provider.url.endsWith(".mrs"),
+            `${label} provider ${name} 应指向本仓 ${expectedDir}/*.mrs（实际 ${provider.url}）`
+        );
+    }
+    assert.equal(out["rule-providers"]["ads-domain"].interval, 86400, `${label} ads-domain 更新间隔应为 86400`);
 
     const matches = out.rules.filter(r => r.startsWith("MATCH,"));
     assert.equal(matches.length, 1, `${label} MATCH 必须唯一`);
@@ -494,29 +486,26 @@ function assertRegionFixtures(runMainWithMinOne, label, expectedRegionType) {
     );
 }
 
-
 export {
     TEXT_FILES,
-    SYNOLOGY_DOMAINS,
-    APPLE_TV_EXACT_DOMAINS,
-    APPLE_TV_SUFFIX_DOMAIN,
-    AWA_ADS_MRS_URL,
-    AWA_ADS_SURGE_LIST_URL,
-    AWA_ADS_SURGE_DOMAIN_SET_URL,
-    AWA_ADS_QX_LIST_URL,
-    LOYALSOLDIER_PROXY_URL,
-    LOYALSOLDIER_DIRECT_URL,
-    AI_SURGE_LIST_URL,
-    AI_QX_LIST_URL,
-    AI_EGERN_YAML_URL,
-    TIKTOK_MATRIX_BASE,
-    REPCZ_CORE_RULE_SETS,
-    METACUBEX_CORE_RULE_SETS,
+    SELF_RULES_BASE,
+    MRS_DOMAIN_BASE,
+    MRS_IP_BASE,
+    SURGE_RULES_BASE,
+    DOMAIN_SET_BASE,
+    QX_RULES_BASE,
+    EGERN_RULES_BASE,
+    ADS_MRS_URL,
+    LEGACY_THIRD_PARTY_RULE_SOURCES,
+    CLIENT_ORDERED_RULE_SETS,
+    MRS_CORE_RULE_SETS,
+    LEGACY_SPLIT_TV_PROVIDERS,
     FLAG_COMMIT_SHA,
     FLAG_ICON_BASE,
     QX_PARSER_SHA,
     CORE_FLAG_CODES,
     check,
+    checkAsync,
     readRaw,
     readUtf8,
     toJsRegex,
@@ -534,10 +523,10 @@ export {
     clashJs,
     concordJs,
     assertCirclePngFlags,
-    assertInlineSynologyAndAppleTV,
-    assertAIBeforeGithubSection,
-    assertRequiredRepczRuleSets,
-    assertMetaCubeXRuleSets,
+    assertNoLegacyThirdPartySources,
+    assertNoInlineSynologyOrAppleTV,
+    assertOrderedRuleNeedles,
+    assertMrsRuleSets,
     assertAIBeforeGithub,
     assertScriptCrossReferences,
     assertRegionFixtures

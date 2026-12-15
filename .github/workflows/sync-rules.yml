@@ -1,0 +1,148 @@
+# 每日 UTC 02:00 与手动触发：从单一上游拉取、编译 6 种格式、执行熔断校验，并以单提交孤儿分支发布至 rules 分支
+name: Sync Rules
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      force_push:
+        description: '忽略内容哈希对比，强制推送 rules 分支'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Download mihomo and sing-box binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/bin
+
+          # 1. 下载官方 MetaCubeX/mihomo Linux amd64 最新稳定版
+          MIHOMO_URL="$(
+            curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" \
+            | node -e '
+                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                const assets = Array.isArray(data.assets) ? data.assets : [];
+                const pick =
+                  assets.find(a => /^mihomo-linux-amd64-compatible-v[\d.]+\.gz$/.test(a.name)) ||
+                  assets.find(a => /^mihomo-linux-amd64-v[\d.]+\.gz$/.test(a.name));
+                if (!pick) process.exit(1);
+                process.stdout.write(pick.browser_download_url);
+              '
+          )"
+          curl -fsSL -o .tmp/bin/mihomo.gz "${MIHOMO_URL}"
+          gzip -dc .tmp/bin/mihomo.gz > .tmp/bin/mihomo
+          chmod +x .tmp/bin/mihomo
+          .tmp/bin/mihomo -v
+
+          # 2. 下载官方 SagerNet/sing-box Linux amd64 最新稳定版
+          SINGBOX_URL="$(
+            curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/SagerNet/sing-box/releases/latest" \
+            | node -e '
+                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                const assets = Array.isArray(data.assets) ? data.assets : [];
+                const pick = assets.find(a => /^sing-box-[\d.]+-linux-amd64\.tar\.gz$/.test(a.name));
+                if (!pick) process.exit(1);
+                process.stdout.write(pick.browser_download_url);
+              '
+          )"
+          curl -fsSL -o .tmp/bin/sing-box.tar.gz "${SINGBOX_URL}"
+          tar -xzf .tmp/bin/sing-box.tar.gz -C .tmp/bin --strip-components=1 --wildcards "*/sing-box"
+          chmod +x .tmp/bin/sing-box
+          .tmp/bin/sing-box version
+
+      - name: Fetch existing rules branch metadata
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w 0)"
+          if git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" rules >/dev/null 2>&1; then
+            git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" clone --depth 1 --branch rules --single-branch "https://github.com/${GITHUB_REPOSITORY}.git" .tmp/prev-rules
+            echo "exists=true" >> "${GITHUB_OUTPUT}"
+            if [ -f .tmp/prev-rules/metadata.json ]; then
+              echo "has_metadata=true" >> "${GITHUB_OUTPUT}"
+            else
+              echo "has_metadata=false" >> "${GITHUB_OUTPUT}"
+            fi
+          else
+            echo "exists=false" >> "${GITHUB_OUTPUT}"
+            echo "has_metadata=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Build and validate rulesets
+        env:
+          PREV_HAS_METADATA: ${{ steps.prev.outputs.has_metadata }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ "${PREV_HAS_METADATA}" = "true" ]; then
+            EXTRA_ARGS+=(--prev-metadata .tmp/prev-rules/metadata.json)
+          fi
+          node scripts/rules/sync.mjs \
+            --out .tmp/rules-out \
+            --mihomo .tmp/bin/mihomo \
+            --sing-box .tmp/bin/sing-box \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Check rules diff and push orphan rules branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_PUSH: ${{ inputs.force_push || false }}
+          PREV_EXISTS: ${{ steps.prev.outputs.exists }}
+          PREV_HAS_METADATA: ${{ steps.prev.outputs.has_metadata }}
+        run: |
+          set -euo pipefail
+          NEW_HASH="$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(".tmp/rules-out/metadata.json", "utf8")).contentHash)')"
+          OLD_HASH=""
+          if [ "${PREV_HAS_METADATA}" = "true" ]; then
+            OLD_HASH="$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(".tmp/prev-rules/metadata.json", "utf8")).contentHash || "")')"
+          fi
+
+          if [ "${PREV_EXISTS}" = "true" ] && [ "${FORCE_PUSH}" != "true" ] && [ -n "${OLD_HASH}" ] && [ "${NEW_HASH}" = "${OLD_HASH}" ]; then
+            echo "规则内容无变更（contentHash=${NEW_HASH}），跳过推送 rules 分支。"
+            exit 0
+          fi
+
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w 0)"
+          SHORT_HASH="${NEW_HASH:0:12}"
+
+          cd .tmp/rules-out
+          git init -b rules
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(rules): sync rulesets (${SHORT_HASH})"
+          git -c "http.https://github.com/.extraheader=${AUTH_HEADER}" push --force "https://github.com/${GITHUB_REPOSITORY}.git" rules:rules
+          echo "已单提交推送至 rules 分支（contentHash=${SHORT_HASH}）。"
