@@ -40,6 +40,6 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Sh
 <summary>进阶配置与可调参数</summary>
 
 - **防止 WebRTC 真实 IP 泄漏**：取消 `[General]` 中 `# stun-response-ip = 1.1.1.1` 与 `# stun-response-ipv6 = ::1` 的注释可伪造 STUN 响应（需 `2.2.63+`，可能影响 P2P 直连）。
-- **切换 GitHub 直链**：若所在网络访问 `cdn.jsdmirror.com` 不稳定，可将配置文件中规则链接前缀统一替换为 `https://raw.githubusercontent.com/`。
+- **切换 GitHub 直链**：若所在网络访问 `cdn.jsdmirror.com` 不稳定，可将配置文件中规则链接前缀 `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/` 统一替换为 `https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/`。
 
 </details>

@@ -42,6 +42,6 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
 - **单独指定订阅解析 DNS**：Loon `3.5.2 (996)+` 可在 `[Remote Proxy]` 订阅行追加 `server-dns="..."`，为节点域名指定独立解析服务器。
 - **减少 WebRTC IP 泄漏**：取消 `[General]` 中 `# disable-stun = true` 的注释可拦截 STUN 探测（注意可能影响 FaceTime、P2P 联机或视频会议打洞）。
 - **替换为系统图标**：若不想加载外部图标，可将策略组中的 `img-url` 替换为 Loon 内置 SF Symbols（例如 `img-url=network.system`）。
-- **拉取限流排障**：首次同时更新多条规则时若遇镜像站偶发 `403`，稍后分批刷新，或将链接前缀替换为 `https://raw.githubusercontent.com/`。
+- **拉取限流排障**：首次同时更新多条规则时若遇镜像站偶发 `403`，稍后分批刷新，或将规则链接前缀 `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/` 替换为 `https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/`。
 
 </details>

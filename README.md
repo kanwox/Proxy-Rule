@@ -52,7 +52,7 @@
 
 ### [Clash](./clients/Clash/README.md)
 
-适用于 Clash Verge Rev、Clash Party、FlClash 等 mihomo 内核客户端。脚本按节点名称自动生成各地区测速组，配合原生 `.mrs` 二进制规则集与加密 DNS，绑定订阅即可完成全套分流。
+适用于 Clash Verge Rev、Clash Party 等 mihomo 内核客户端。脚本按节点名称自动生成各地区测速组，配合原生 `.mrs` 二进制规则集与加密 DNS，绑定订阅即可完成全套分流。
 
 ```text
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js
@@ -60,7 +60,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule
 
 ### [Concord](./clients/Concord/README.md)
 
-适用于 [concord-net/concord](https://github.com/concord-net/concord) 客户端。自动识别订阅节点并按地区动态建组，默认以 `smart` 策略智能选点，带来平滑稳定的日常分流体验。
+适用于 FlClash 等 [Concord](https://github.com/concord-net/concord) 内核客户端。自动识别订阅节点并按地区动态建组，默认以 `smart` 策略智能选点，带来平滑稳定的日常分流体验。
 
 ```text
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/ConcordRule.js
@@ -71,7 +71,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/Concord
 ## 完整配置
 
 > [!NOTE]
-> 以下配置导入前，请先点击对应客户端名称查看使用说明，并将配置中的占位符替换为你的节点订阅链接。
+> 以下配置中，Shadowrocket 可直接远程导入使用；其余 6 款需先点击对应客户端名称查看说明，并将占位符替换为你的节点订阅链接。
 
 ### [Surge](./clients/Surge/README.md)
 

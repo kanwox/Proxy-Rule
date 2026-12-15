@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Clash** | mihomo 1.19.27+ | `.mrs` | DNS + 规则 | 默认放行（可开） |
 | **Concord** | Concord 内核 | `.mrs` | DNS + 规则 | 默认放行（可开） |
-| **Stash** | iOS 3.6+ / 4.3+ | `.mrs` | DNS + 规则 | 仅拦截代理 |
+| **Stash** | iOS 3.6+ / macOS 4.3+ | `.mrs` | DNS + 规则 | 仅拦截代理 |
 | **Egern** | 全 Apple 平台 | Egern YAML | DNS + 规则 | TCP 拦 / UDP 放 |
 | **Surge** | iOS 5.14.6+ | `DOMAIN-SET` | 预匹配拒答 | S5 拦截 / S6 自适应 |
 | **Surfboard** | Android 2.36.0+ | `DOMAIN-SET` | 规则层拦截 | 规则层阻断 |
@@ -22,14 +22,14 @@
 
 ### Clash
 
-- **最低版本**：mihomo ≥ 1.19.27（推荐 ≥ 1.19.34），适用 Clash Verge Rev、Clash Party、FlClash 等内核客户端。
+- **最低版本**：mihomo ≥ 1.19.27（推荐 ≥ 1.19.34），适用 Clash Verge Rev、Clash Party 等内核客户端。
 - **规则格式**：使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（18 个域名集含 `synology` 与聚合 `tv-domain`，外加 3 个 IP 集），关闭 `geo-auto-update`。
 - **去广告与 DNS**：在 DNS 层通过 `rcode://name_error` 拒答广告域，默认每 24 小时更新（`ADS_INTERVAL = 86400`）；默认使用国内 IP-DoH + 海外代理 DoH，支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**。
 - **QUIC 与注意点**：默认放行 QUIC（可开启 `BLOCK_QUIC` 仅阻断境外 UDP/443）；仅支持节点平铺订阅（不支持 `proxy-providers`），按订阅动态建组（最高 23 地区）；Android 端建议关闭系统“严格私人 DNS”。
 
 ### Concord
 
-- **最低版本**：Concord 内核客户端（上游 `concord-net/concord`）。
+- **最低版本**：Concord 内核客户端（上游 `concord-net/concord`，如 FlClash 等）。
 - **规则格式**：同 Clash，使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（含聚合 `tv-domain` 与 `private-ip`），关闭 `geo-auto-update`。
 - **去广告与 DNS**：同 Clash，DNS 层拦截广告（`ADS_INTERVAL = 86400`），支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**；自动过滤内核不支持的特殊 DNS 协议前缀。
 - **QUIC 与注意点**：默认放行 QUIC（可按需开启 `BLOCK_QUIC`）；动态地区组默认使用原生 `smart`（支持 `SMART_POLICY_PRIORITY`，也可切换为 `url-test`）；脚本会自动清理不兼容字段与异常 hosts 环路。
@@ -65,7 +65,7 @@
 ### Loon
 
 - **最低版本**：iOS 3.2.5 (789)+ / macOS / tvOS。
-- **规则格式**：19 条远程规则统一使用本仓 `surge/*.list`，彻底移除 `geoip-url` 与外部 MMDB 数据库依赖，大陆直连由 `surge/cn.list` 与 `surge/cn-ip.list` 接管。
+- **规则格式**：19 条远程规则统一使用本仓 `surge/*.list`，不依赖 `geoip-url` 或外部 MMDB 数据库，大陆直连由 `surge/cn.list` 与 `surge/cn-ip.list` 接管。
 - **去广告与 DNS**：开启 `domain-reject-mode = DNS` 与 `dns-reject-mode = NXDOMAIN`，命中广告域名时在 DNS 层直接返回空记录；加密 DNS 启用 `doh3-server` 与 2 路 `doh-server`，`system` 仅作失败回落。
 - **QUIC 与注意点**：在 `[Remote Proxy]` 订阅行启用 `block-quic=true`（仅拦截代理出站 QUIC）；本地 `[Rule]` 优先于 `[Remote Rule]`，不支持隐藏地区组。
 

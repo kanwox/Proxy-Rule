@@ -2,7 +2,7 @@
 
 # Clash
 
-适用于支持 JavaScript 覆写脚本的 mihomo 内核客户端（如 Clash Verge Rev、Clash Party、FlClash 等），需节点平铺订阅；内核最低 `1.19.27`，推荐 `1.19.34` 及以上。
+适用于支持 JavaScript 覆写脚本的 mihomo 内核客户端（如 Clash Verge Rev、Clash Party 等），需节点平铺订阅；内核最低 `1.19.27`，推荐 `1.19.34` 及以上。
 
 ## 导入链接
 

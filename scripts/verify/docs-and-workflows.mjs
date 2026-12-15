@@ -132,7 +132,8 @@ check("readmes: 根目录、文档体系、规则文档与 9 端 README 版本/�
     const clashReadme = readmeContents.get("clients/Clash/README.md");
     assert.ok(clashReadme.startsWith("# Clash\n") || clashReadme.includes("\n# Clash\n"), "Clash README 标题应为 # Clash");
     assert.ok(clashReadme.includes("mihomo") && clashReadme.includes("1.19.27") && clashReadme.includes("1.19.34"));
-    assert.ok(clashReadme.includes("Clash Party") && clashReadme.includes("FlClash"));
+    assert.ok(clashReadme.includes("Clash Verge Rev") && clashReadme.includes("Clash Party"));
+    assert.ok(!clashReadme.includes("FlClash"), "Clash README 不应将 FlClash 列为 mihomo 推荐客户端");
     assert.ok(clashReadme.includes("CDN_PREFIX") && clashReadme.includes("ADS_INTERVAL"), "Clash README 应说明 CDN_PREFIX 与 ADS_INTERVAL");
 
     const concordReadme = readmeContents.get("clients/Concord/README.md");
@@ -149,6 +150,7 @@ check("readmes: 根目录、文档体系、规则文档与 9 端 README 版本/�
         assert.ok(!/Clash\s*\/\s*Mihomo/i.test(content), `${label} 不应出现 Clash/mihomo 混合写法`);
     }
     assert.ok(concordReadme.includes("concord-net/concord"), "Concord README 应指向 concord-net/concord");
+    assert.ok(concordReadme.includes("FlClash"), "Concord README 应将 FlClash 列为 Concord 代表客户端");
     assert.ok(!concordReadme.includes("Vialibrex/concord"), "Concord README 不应残留旧仓库 Vialibrex/concord");
     assert.ok(concordJs.includes("concord-net/concord"), "clients/Concord/ConcordRule.js 头部注释应指向 concord-net/concord");
     assert.ok(concordReadme.includes("ConcordRule.js") && concordReadme.includes("SMART_POLICY_PRIORITY") && concordReadme.includes("ADS_INTERVAL"));
