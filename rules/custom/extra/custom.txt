@@ -1,0 +1,14 @@
+# Proxy-Rule 自定义追加补丁模板
+#
+# 本文件为示例说明，不会被自动混入任意规则集。
+# 若需为某个规则集追加域名或 CIDR，请在当前目录新建 `rules/custom/extra/<id>.txt`：
+#   - 例如：`rules/custom/extra/ai.txt` 为 `ai` 规则集追加域名
+#   - 例如：`rules/custom/extra/proxy.txt` 为 `proxy` 规则集追加域名
+#   - 例如：`rules/custom/extra/telegram-ip.txt` 为 `telegram-ip` 规则集追加 IP CIDR
+#
+# 支持语法（每行一条，`#` 开头为注释）：
+#   +.example.com          # 域名后缀（匹配根域与所有子域）
+#   .example.com           # 域名后缀（同上）
+#   api.example.com        # 精确域名
+#   198.51.100.0/24        # IPv4 CIDR（仅 IP 规则集生效）
+#   2001:db8::/32          # IPv6 CIDR（仅 IP 规则集生效）

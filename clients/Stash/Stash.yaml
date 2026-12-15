@@ -1,0 +1,405 @@
+# 使用说明：将 proxy-providers.All.url 中的「订阅链接填写处」替换为真实订阅链接。
+mode: rule
+
+proxy-providers:
+  All:
+    url: "订阅链接填写处"
+    interval: 86400
+    path: ./all.yaml
+    benchmark-url: http://www.gstatic.com/generate_204
+    benchmark-timeout: 5
+    # 过滤信息类提示节点
+    filter: '(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\s*群|(^|[^一-龥])群([:：|｜\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\d+\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\s*[:：\s]*\d+(\.\d+)?\s*(MB|GB|TB)|\d+(\.\d+)?\s*(MB|GB|TB)\s*/\s*\d+(\.\d+)?\s*(MB|GB|TB))([^A-Za-z0-9]|$))).*$'
+
+dns:
+  fake-ip-range: 198.18.0.1/16
+  # 解析下列加密 DNS 服务器域名用，除 system 外必须是 IP
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  # DoH3 与跨厂商 DoH 双路并发，UDP 443 受限时自动回退 DoH（可选配 DoQ，如 quic://dns.alidns.com:853）
+  nameserver:
+    - 'https://223.5.5.5/dns-query#h3=true'
+    - https://1.12.12.12/dns-query
+  # 广告域名在 DNS 层直接拒答，局域网与连通性检测域名交由系统 DNS 解析
+  nameserver-policy:
+    'rule-set:private-domain':
+      - system
+    '+.home':
+      - system
+    'captive.apple.com':
+      - system
+    '+.msftconnecttest.com':
+      - system
+    '+.msftncsi.com':
+      - system
+    'lancache.steamcontent.com':
+      - system
+    'rule-set:ads-domain': ['rcode://name_error']
+  proxy-server-nameserver:
+    - https://223.5.5.5/dns-query
+    - https://1.12.12.12/dns-query
+  fake-ip-filter:
+    - 'rule-set:cn-domain'
+    - 'rule-set:private-domain'
+    - 'rule-set:ads-domain'
+    - '+.home'
+    - '+.ntp.org'
+    - '+.stun.*'
+    - '+.stun.*.*'
+    - '+.stun.*.*.*'
+    - '+.stun.*.*.*.*'
+    - '+.stun.*.*.*.*.*'
+    - 'time.apple.com'
+    - 'time.asia.apple.com'
+    - 'time.windows.com'
+    - 'time.android.com'
+    - 'time.nist.gov'
+    - 'ntp.aliyun.com'
+    - 'ntp.tencent.com'
+    - 'ntp.ntsc.ac.cn'
+    - '+.msftconnecttest.com'
+    - '+.msftncsi.com'
+    - 'captive.apple.com'
+    - 'localhost.ptlogin2.qq.com'
+    - 'localhost.sec.qq.com'
+    - 'localhost.work.weixin.qq.com'
+    - '+.cmpassport.com'
+    - 'id6.me'
+    - '+.10099.com.cn'
+    - 'lancache.steamcontent.com'
+    - '+.xboxlive.com'
+    - '+.playstation.net'
+    - '+.xbox.com'
+    - 'xbox.ipv6.microsoft.com'
+    - '+.srv.nintendo.net'
+
+proxy-groups:
+  - name: 主代理
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Proxy.png
+    proxies: [HK, JP, SG, TW, US, 静态, DIRECT]
+
+  - name: 静态
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Static.png
+    use: [All]
+
+  - name: AI
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: Apple
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Apple.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: GitHub
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/GitHub.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: Google
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: Microsoft
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Microsoft.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: PayPal
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/PayPal.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: Spotify
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Spotify.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: Steam
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Steam.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: Telegram
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Telegram_X.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: TikTok
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/TikTok_1.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: TV
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Netflix.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: X
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/X.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  - name: YouTube
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/YouTube.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+  # 地区测速组（Stash 5.1+ 可按需改为 type: smart，smart 组不使用 interval/tolerance/lazy）：
+  # - name: HK
+  #   type: smart
+  #   hidden: true
+  #   icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
+  #   use: [All]
+  #   filter: '(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)'
+  #   # policy-priority: 'Premium:0.7;x3|3x:1.5'
+  - name: HK
+    type: url-test
+    hidden: true
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
+    use: [All]
+    filter: '(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)'
+    interval: 300
+    tolerance: 50
+    lazy: true
+
+  - name: JP
+    type: url-test
+    hidden: true
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/jp.png
+    use: [All]
+    filter: '(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)'
+    interval: 300
+    tolerance: 50
+    lazy: true
+
+  - name: SG
+    type: url-test
+    hidden: true
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/sg.png
+    use: [All]
+    filter: '(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)'
+    interval: 300
+    tolerance: 50
+    lazy: true
+
+  - name: TW
+    type: url-test
+    hidden: true
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/tw.png
+    use: [All]
+    filter: '(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)'
+    interval: 300
+    tolerance: 50
+    lazy: true
+
+  - name: US
+    type: url-test
+    hidden: true
+    icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/us.png
+    use: [All]
+    filter: '(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)'
+    interval: 300
+    tolerance: 50
+    lazy: true
+
+  - name: 兜底
+    type: select
+    lazy: true
+    icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Final.png
+    proxies: [主代理, DIRECT, HK, JP, SG, TW, US]
+    use: [All]
+
+rule-providers:
+  private-ip:
+    behavior: ipcidr
+    format: mrs
+    path: ./rules/private-ip.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/ip/private-ip.mrs"
+    interval: 604800
+  private-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/private-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/private.mrs"
+    interval: 604800
+  synology-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/synology-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/synology.mrs"
+    interval: 604800
+  ads-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/ads-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/ads.mrs"
+    interval: 86400
+  youtube-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/youtube-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/youtube.mrs"
+    interval: 604800
+  twitter-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/twitter-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/twitter.mrs"
+    interval: 604800
+  tiktok-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/tiktok-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/tiktok.mrs"
+    interval: 604800
+  telegram-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/telegram-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/telegram.mrs"
+    interval: 604800
+  telegram-ip:
+    behavior: ipcidr
+    format: mrs
+    path: ./rules/telegram-ip.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/ip/telegram-ip.mrs"
+    interval: 604800
+  spotify-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/spotify-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/spotify.mrs"
+    interval: 604800
+  ai-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/ai-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/ai.mrs"
+    interval: 604800
+  github-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/github-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/github.mrs"
+    interval: 604800
+  steam-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/steam-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/steam.mrs"
+    interval: 604800
+  paypal-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/paypal-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/paypal.mrs"
+    interval: 604800
+  tv-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/tv-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/tv.mrs"
+    interval: 604800
+  google-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/google-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/google.mrs"
+    interval: 604800
+  apple-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/apple-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/apple.mrs"
+    interval: 604800
+  microsoft-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/microsoft-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/microsoft.mrs"
+    interval: 604800
+  proxy-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/proxy-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/proxy.mrs"
+    interval: 604800
+  cn-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/cn-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/cn.mrs"
+    interval: 604800
+  cn-ip:
+    behavior: ipcidr
+    format: mrs
+    path: ./rules/cn-ip.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/ip/cn-ip.mrs"
+    interval: 604800
+
+rules:
+  # 防止代理回环
+  - IP-CIDR,127.0.0.0/8,REJECT,no-resolve
+  - IP-CIDR,0.0.0.0/32,REJECT,no-resolve
+  - IP-CIDR6,::1/128,REJECT,no-resolve
+  - IP-CIDR6,::/128,REJECT,no-resolve
+  - RULE-SET,private-domain,DIRECT
+  - DOMAIN-SUFFIX,home,DIRECT
+  - RULE-SET,private-ip,DIRECT,no-resolve
+  # 广告规则兜底拦截（Stash 5.0+ 可追加 ,pre-matching 提前至建连前拦截）
+  - RULE-SET,ads-domain,REJECT-DROP,no-track
+  - RULE-SET,synology-domain,DIRECT
+  - AND,((DST-PORT,123),(NETWORK,udp)),DIRECT
+  - RULE-SET,youtube-domain,YouTube
+  - RULE-SET,twitter-domain,X
+  - RULE-SET,tiktok-domain,TikTok
+  - RULE-SET,telegram-domain,Telegram
+  # Telegram IP 段加 no-resolve，避免域名流量中途触发同步 DNS 解析
+  - RULE-SET,telegram-ip,Telegram,no-resolve
+  - RULE-SET,spotify-domain,Spotify
+  - RULE-SET,ai-domain,AI
+  - RULE-SET,github-domain,GitHub
+  - RULE-SET,steam-domain,Steam
+  - RULE-SET,paypal-domain,PayPal
+  - RULE-SET,tv-domain,TV
+  - RULE-SET,google-domain,Google
+  - RULE-SET,apple-domain,Apple
+  - RULE-SET,microsoft-domain,Microsoft
+  - RULE-SET,proxy-domain,主代理
+  - RULE-SET,cn-domain,DIRECT
+  - RULE-SET,cn-ip,DIRECT,no-resolve
+  - MATCH,兜底

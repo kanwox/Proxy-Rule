@@ -1,96 +1,184 @@
 <div align="center">
 
-<img src="https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/GitHub.png" width="72" alt="Logo" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/banner-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/banner-light.png" />
+  <img alt="Proxy Rule" src="./docs/assets/banner-light.png" width="840" />
+</picture>
 
-# Proxy Rule
+<p>多平台代理分流配置与自托管规则仓库。<br />规则每日自动同步编译为各端原生格式，9 款客户端共享同一套分流体验。</p>
 
-**高效运行 · 稳定使用 · 智能分流**
-
-一套面向现代代理客户端的高性能分流规则库
-
-[![Clash](https://img.shields.io/badge/Clash-5B8DEF?logo=github&logoColor=white)](./Clash/)
-[![Concord](https://img.shields.io/badge/Concord-CE422B?logo=github&logoColor=white)](./Concord/)
-[![Egern](https://img.shields.io/badge/Egern-0EA5E9?logo=apple&logoColor=white)](./Egern/)
-[![Loon](https://img.shields.io/badge/Loon-4B7BEC?logo=apple&logoColor=white)](./Loon/)
-[![Quantumult X](https://img.shields.io/badge/Quantumult%20X-7C3AED?logo=apple&logoColor=white)](./QuantumultX/)
-[![Shadowrocket](https://img.shields.io/badge/Shadowrocket-FF6B35?logo=apple&logoColor=white)](./Shadowrocket/)
-[![Stash](https://img.shields.io/badge/Stash-10B981?logo=apple&logoColor=white)](./Stash/)
-[![Surfboard](https://img.shields.io/badge/Surfboard-F59E0B?logo=android&logoColor=white)](./Surfboard/)
-[![Surge](https://img.shields.io/badge/Surge-111827?logo=apple&logoColor=white)](./Surge/)
-[![Ruleset](https://img.shields.io/badge/Ruleset-MRS%20%2F%20LIST-8B5CF6)](#-核心架构)
+<p>
+  <a href="#设计思路">设计思路</a> ·
+  <a href="#覆写脚本">覆写脚本</a> ·
+  <a href="#完整配置">完整配置</a> ·
+  <a href="#独立规则集">独立规则集</a> ·
+  <a href="#常见问题">常见问题</a>
+</p>
 
 </div>
 
 ---
 
-## 📥 导入链接
+## 设计思路
 
-<div align="center">
+全部规则由本仓每日从固定上游自动同步编译，客户端直接读取原生格式，不再依赖分散的第三方规则链接。跨设备、换软件时，策略分组与分流逻辑始终保持一致。
 
-| 客户端 | 直达链接 | 镜像链接 |
-| :---: | :---: | :---: |
-| **Clash** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Clash/Clash_rule.js) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Clash/Clash_rule.js` |
-| **Concord** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Concord/Concord_rule.js) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Concord/Concord_rule.js` |
-| **Egern** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Egern/Egern.yaml) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Egern/Egern.yaml` |
-| **Loon** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Loon/Loon.conf) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Loon/Loon.conf` |
-| **Quantumult X** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/QuantumultX/QuantumultX.conf) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/QuantumultX/QuantumultX.conf` |
-| **Shadowrocket** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Shadowrocket/Shadowrocket.conf) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Shadowrocket/Shadowrocket.conf` |
-| **Stash** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Stash/Stash.yaml) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Stash/Stash.yaml` |
-| **Surfboard** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Surfboard/Surfboard.conf) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Surfboard/Surfboard.conf` |
-| **Surge** | [查看原件](https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/Surge/Surge.conf) | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/Surge/Surge.conf` |
+### 分流顺序
 
-</div>
+`防回环与局域网直连` → `广告拦截` → `13 个独立业务组` → `中国大陆直连` → `主代理兜底`
 
-> 💡 提示：首次使用需联网拉取远程规则集；导入前请参阅对应客户端说明配置订阅。
+### 策略分组
+
+- **基础入口**：`主代理`、`静态`（已自动过滤流量、到期等非节点条目）、`DIRECT`。
+- **地区优选**：内置 `HK` · `JP` · `SG` · `TW` · `US` 自动测速；`Clash` 与 `Concord` 按订阅动态建组，至多 23 个地区。
+- **业务分组**：
+  - **AI**：ChatGPT、Claude、Gemini、Copilot、Cursor、Perplexity、Grok 等
+  - **TV**：Netflix、Disney+、HBO Max、Prime Video、Apple TV+
+  - **常用服务**：Google、YouTube、Apple、Microsoft、GitHub、Telegram、X、TikTok、Spotify、Steam、PayPal
+
+### 核心特性
+
+- **单源自托管**：锁定 `MetaCubeX` 与 `AWAvenue` 两处上游并叠加本地补丁，每日编译体检后发布至 `rules` 分支；任一规则集条目骤降超 50% 自动中止。
+- **原生格式直出**：按客户端直接编译原生规则格式，无需额外数据库或外置规则解析器。
+- **双层去广告**：支持 DNS 拒答的客户端在解析层直接拦截，规则层全程兜底；广告规则每日更新，其余按周更新。
+- **默认安全兼容**：启用加密 DNS 与真实 IP 白名单，默认开启 IPv6，兼容局域网、公共 Wi-Fi 登录与系统对时。
 
 ---
 
-## 🧩 核心架构
+## 覆写脚本
 
-各端配置保持统一的分流策略与交互设计，静态配置标配 **HK / JP / SG / TW / US** 常用地区测速组，Clash / Concord 脚本支持按订阅节点动态建组（最高 23 个地区组）：
+直接填入客户端的远程覆写或扩展脚本并绑定订阅即可生效，点击客户端名称可查看详细说明与进阶参数。
+
+### [Clash](./clients/Clash/README.md)
+
+适用于 Clash Verge Rev、Clash Party 等 mihomo 内核客户端。脚本按节点名称自动生成各地区测速组，配合原生 `.mrs` 二进制规则集与加密 DNS，绑定订阅即可完成全套分流。
 
 ```text
-主代理
-├─ 地区测速组 (静态配置标配 HK / JP / SG / TW / US，Clash / Concord 按订阅动态建组，最高 23 个地区组；默认隐藏，Loon 与 Quantumult X 不支持隐藏)
-├─ 静态 (有效节点平铺，便捷手动选点)
-└─ DIRECT / 直连 (直连)
-
-13 大独立业务组 (可任意指定主代理 / 地区组 / 直连 / 具体节点)
-├─ 常用平台：Google · Apple · Microsoft · GitHub · Telegram · X · YouTube · TikTok · Spotify · Steam · PayPal
-├─ 人工智能：AI (ChatGPT · Claude · Gemini · Copilot · Cursor · Perplexity · Grok 等，全 9 端统一)
-└─ 流媒体聚合：TV (Netflix · Disney+ · HBO / Max · Prime Video · Apple TV+)
-
-分流流水线
-防止代理回环 ➜ 局域网/私网 ➜ 广告拦截 ➜ NAS/NTP对时直连 ➜ 核心应用分流（全端统一 AI ➜ GitHub） ➜ 海外常用服务 ➜ 大陆域名/IP直连 ➜ 兜底组 (主代理)
-（注：Loon [Rule] 与 Quantumult X [filter_local] 本地规则均先于远程规则匹配：Loon [Rule] 含回环防护、内联局域网、NTP 对时、Synology 与 Apple TV+；Quantumult X [filter_local] 含内联局域网后缀、对时域名列表、Synology、Apple TV+ 与剔除回环段的私网 CIDR，[filter_remote] 去广告启用 opt-parser=true 且末尾使用内置 FILTER_REGION 直连大陆 IP，回环由 excluded_routes 与 circumvent-*-answer 隔离）
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js
 ```
 
-- **真实 IP 白名单与系统 DNS 定向**：全 9 端统一覆盖局域网（含 `.home`）、网络对时 (NTP)、STUN 探测、系统连通性测试（Captive Portal / NCSI）、Steam LANCache、运营商一键登录及游戏联机等域名，避免 Fake-IP 带来连通性异常；同时通过 `[Host]` / `nameserver-policy` / `dns.forward` / `[dns]` 将局域网与 Portal / LANCache 域名定向至系统 DNS。注意 `real-ip` 仅跳过 Fake-IP 返回真实 IP，不等同于直连策略——最终路由仍由规则决定（例如 `msftconnecttest.com` 按规则走 `Microsoft` 组）。
-- **分层广告防护**：全 9 端广告规则采用 [`AWAvenue-Ads-Rule`](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)（支持更新周期的客户端设为 `86400` 秒每日更新）。Clash、Concord、Stash（通过 `rcode://name_error` 拒答）、Egern、Loon 与 Quantumult X（`opt-parser=true`）支持 DNS 层拒绝；各端同时保留规则层拦截，Surge 开启 `pre-matching` 预匹配，Surfboard 采用纯域名 `DOMAIN-SET`，Stash 默认 `REJECT-DROP,no-track`（5.0+ 可选 `pre-matching`）。
-- **远程规则托管**：全 9 端业务分流顺序为 `AI -> GitHub`。6 端非 MRS 配置的 `AI` 使用 [`KuGouGo/Rules`](https://github.com/KuGouGo/Rules)（对应 `v2fly` `category-ai-!cn`），`TikTok` 使用 [`Centralmatrix3/Matrix-io`](https://github.com/Centralmatrix3/Matrix-io)（不涵盖国内字节系域名）；Surfboard 的广告、海外代理与大陆域名采用纯域名 `DOMAIN-SET`（`AWAvenue` + `Loyalsoldier/surge-rules`）；6 端静态配置内联 Synology（20 域名）与 Apple TV+（8 域名）规则，与 Clash / Concord / Stash 的 MetaCubeX geosite 保持一致。
-- **IPv6 默认开启**：各端默认启用 IPv6（Clash / Concord 尊重订阅显式 `ipv6: false`；Quantumult X 通过省略 `no-ipv6` 默认启用；Stash 自动按网络解析 AAAA，Tunnel IPv6 在客户端界面开关控制），纯 IPv4 环境如遇异常可按需关闭。
-- **能力差异与本地校验**：9 客户端版本门槛、DNS 去广告、DoH3/DoQ、QUIC 治理、GeoIP/LAN、规则集限制与防回环/`no-resolve` 语义详见 [客户端能力矩阵](./docs/client-capability-matrix.md)；修改配置后可运行 `node scripts/verify.mjs` 执行零依赖本地回归校验，或运行 `node scripts/check-urls.mjs` 巡检远程规则集与镜像一致性。
+### [Concord](./clients/Concord/README.md)
+
+适用于 FlClash 等 [Concord](https://github.com/concord-net/concord) 内核客户端。自动识别订阅节点并按地区动态建组，默认以 `smart` 策略智能选点，带来平滑稳定的日常分流体验。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/ConcordRule.js
+```
 
 ---
 
-## ❓ 常见问题
+## 完整配置
+
+> [!NOTE]
+> 以下配置中，Shadowrocket 可直接远程导入使用；其余 6 款需先点击对应客户端名称查看说明，并将占位符替换为你的节点订阅链接。
+
+### [Surge](./clients/Surge/README.md)
+
+面向 Surge 的完整分流配置。内置五个常用地区的 `smart` 自动优选与策略组分类展示，域名规则采用原生 `DOMAIN-SET`，在 Surge 5 与 Surge 6 上均可稳定运行。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surge/Surge.conf
+```
+
+### [Stash](./clients/Stash/README.md)
+
+面向 Stash 的完整配置。全量使用 `.mrs` 二进制规则集，加载快、占用低，并支持在 DNS 阶段直接拦截广告。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yaml
+```
+
+### [Loon](./clients/Loon/README.md)
+
+面向 Loon 的完整配置。国内外域名与 IP 分流均由本仓规则集直接完成，导入即用，无需配置外部 GeoIP 库。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
+```
+
+### [Shadowrocket](./clients/Shadowrocket/README.md)
+
+面向 Shadowrocket 的完整配置。采用轻量高效的 `DOMAIN-SET` 域名规则与多路加密 DNS，兼顾日常浏览速度与移动网络切换时的连接稳定性。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Shadowrocket.conf
+```
+
+### [Quantumult X](./clients/QuantumultX/README.md)
+
+面向 Quantumult X 的完整配置。全部远程规则均为 Quantumult X 原生格式，直接原生加载生效，策略分组清晰，填入订阅后即可使用。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/QuantumultX.conf
+```
+
+### [Egern](./clients/Egern/README.md)
+
+面向 Egern 的原生 YAML 配置。直接对接本仓专属 YAML 规则集，国内外 DNS 独立分流，结构规整清晰，便于日常使用与按需微调。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yaml
+```
+
+### [Surfboard](./clients/Surfboard/README.md)
+
+面向 Android 端 Surfboard 的完整配置。采用纯域名 `DOMAIN-SET` 与独立大陆 IP 规则，分流准确、占用轻量，适合长期后台稳定运行。
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surfboard/Surfboard.conf
+```
+
+---
+
+## 独立规则集
+
+如果你自己维护代理配置（或使用 `sing-box` 等其他客户端），可以不必导入上面的完整配置，直接从本仓 `rules` 分支按需订阅单条规则集（涵盖广告拦截、AI、流媒体、常见海外服务及中国大陆分流，共 26 组、每日自动更新）。
+
+例如在 Clash 中单独引用本仓的 AI 分流规则，或在其他客户端按相同结构替换格式与规则名：
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/mrs/domain/ai.mrs
+```
+
+全部 26 组规则 ID、6 种原生格式路径及自定义补丁方式，见 [规则集目录](./rules/README.md) 与 [自定义补丁](./rules/custom/README.md)；如需了解仓库架构与各端细节差异，可参阅 [工作原理](./docs/architecture.md) 与 [客户端支持说明](./docs/client-capability-matrix.md)。
+
+---
+
+## 常见问题
 
 <details>
-<summary><b>Q: 为什么首次启动较慢或部分海外网站打不开？</b></summary>
-<br>
+<summary>首次启动较慢或规则拉取失败怎么办？</summary>
+<br />
 
-**A:** 首次加载需联网拉取远程规则集（`.mrs` / `.list` / `.yaml`）与图标，请在客户端日志中确认下载是否成功。若短时并发拉取遇到 `cdn.jsdmirror.com` 瞬时 `403` 限流，等待片刻分批重试即可，或按需在 Clash / Concord 脚本顶部修改 `CDN_PREFIX`（静态配置将镜像前缀替换为 `https://raw.githubusercontent.com/...` 直链）。
+首次启用需要联网下载规则集与策略组图标，请在客户端日志中确认全部拉取完成。若所在网络直连 GitHub 不稳定，可在各客户端说明页获取备用镜像链接，或调整 Clash / Concord 脚本顶部的 `CDN_PREFIX`。
+
 </details>
 
 <details>
-<summary><b>Q: 为什么个别地区策略组没有显示或不可用？</b></summary>
-<br>
+<summary>为什么某些地区策略组没有显示或显示为空？</summary>
+<br />
 
-**A:** 策略组根据节点名称正则自动归类，请确认订阅中是否包含对应地区的有效节点。各端默认过滤了包含“流量/到期/官网”等非节点信息条目。
+策略组按节点名称自动匹配地区，同时会自动排除“剩余流量 / 到期时间 / 官网”等提示条目。请确认订阅中确实包含该地区的有效节点；Clash 与 Concord 默认某地区存在 2 个及以上有效节点时才会自动建组。
+
+</details>
+
+<details>
+<summary>如何在本地检查配置或试跑规则构建？</summary>
+<br />
+
+仓库内全部脚本仅使用 Node.js 内置模块，无需安装任何 npm 依赖，在仓库根目录直接执行即可：
+
+```bash
+node scripts/verify.mjs
+node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary
+node scripts/check-urls.mjs
+```
+
 </details>
 
 ---
 
 <div align="center">
-<sub>本仓库配置与脚本以 MIT 许可证开源（见 LICENSE） · 引用的远程规则集与图标版权归各自上游项目所有 · 仅供网络路由测试与技术交流 · 不提供任何网络节点 · 请遵守当地法律法规</sub>
+  <sub>以 <a href="./LICENSE">MIT License</a> 开源 · 上游规则与图标版权归原作者所有 · 仅供网络路由测试与技术交流 · 不提供任何节点 · 请遵守当地法律法规</sub>
 </div>

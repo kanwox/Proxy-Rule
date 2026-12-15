@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 上游外链存活性、文件头魔数、目标端规则兼容性、CDN 镜像一致性与 Surge 官方校验巡检脚本（零外部依赖）。
- * 用法：node scripts/check-urls.mjs [--skip-surge-api]
+ * 用法：node scripts/check-urls.mjs [--skip-surge-api] [--skip-self-rules]
  */
 
 import crypto from "node:crypto";
@@ -13,42 +13,48 @@ import vm from "node:vm";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP_SURGE_API = process.argv.includes("--skip-surge-api");
+const SKIP_SELF_RULES = process.argv.includes("--skip-self-rules");
 
 const FILES = [
     "README.md",
     "docs/client-capability-matrix.md",
-    "Clash/README.md",
-    "Clash/Clash_rule.js",
-    "Concord/README.md",
-    "Concord/Concord_rule.js",
-    "Surge/README.md",
-    "Surge/Surge.conf",
-    "Surfboard/README.md",
-    "Surfboard/Surfboard.conf",
-    "Loon/README.md",
-    "Loon/Loon.conf",
-    "Shadowrocket/README.md",
-    "Shadowrocket/Shadowrocket.conf",
-    "QuantumultX/README.md",
-    "QuantumultX/QuantumultX.conf",
-    "Stash/README.md",
-    "Stash/Stash.yaml",
-    "Egern/README.md",
-    "Egern/Egern.yaml"
+    "docs/architecture.md",
+    "rules/README.md",
+    "rules/custom/README.md",
+    "clients/Clash/README.md",
+    "clients/Clash/ClashRule.js",
+    "clients/Concord/README.md",
+    "clients/Concord/ConcordRule.js",
+    "clients/Surge/README.md",
+    "clients/Surge/Surge.conf",
+    "clients/Surfboard/README.md",
+    "clients/Surfboard/Surfboard.conf",
+    "clients/Loon/README.md",
+    "clients/Loon/Loon.conf",
+    "clients/Shadowrocket/README.md",
+    "clients/Shadowrocket/Shadowrocket.conf",
+    "clients/QuantumultX/README.md",
+    "clients/QuantumultX/QuantumultX.conf",
+    "clients/Stash/README.md",
+    "clients/Stash/Stash.yaml",
+    "clients/Egern/README.md",
+    "clients/Egern/Egern.yaml"
 ];
 
 // 匹配 http(s)://、h3://、quic://；排除 INI 逗号分隔符与 Markdown 包裹符
 const URL_RE = /(?:https?|h3|quic):\/\/[A-Za-z0-9\-._~:/?#@!$&*+;=%]+/gi;
 const CDN_PREFIX = "https://cdn.jsdmirror.com/gh/";
 const GH_MIRROR_RE = /^https:\/\/cdn\.jsdmirror\.com\/gh\/([^/]+)\/([^/@]+)@([^/]+)\/(.+)$/;
-const ASSET_EXT_RE = /\.(?:list|ya?ml|mrs|mmdb|js|conf|png|jpe?g|webp|ico|svg|txt|json)$/i;
+const SELF_RULES_RE = /(?:cdn\.jsdmirror\.com\/gh\/kanwox\/Proxy-Rule@rules\/|raw\.githubusercontent\.com\/kanwox\/Proxy-Rule\/rules\/)/i;
+const ASSET_EXT_RE = /\.(?:list|ya?ml|mrs|srs|mmdb|js|conf|png|jpe?g|webp|ico|svg|txt|json)$/i;
 const HTML_BODY_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<title\b)/i;
 const WAF_BODY_RE = /(?:just a moment\.\.\.|attention required!\s*\|\s*cloudflare|access denied|cf-browser-verification|缺首页鸭)/i;
 const DOH_QUERY = "AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB"; // RFC 8484: www.example.com A
-const USER_AGENT = "Proxy-Rule-URL-Checker/3.0 (+https://github.com/kanwox/Proxy-Rule)";
+const USER_AGENT = "Proxy-Rule-URL-Checker/4.0 (+https://github.com/kanwox/Proxy-Rule)";
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
+const SRS_MAGIC = Buffer.from([0x53, 0x52, 0x53]);
 const MMDB_METADATA_MARKER = Buffer.concat([
     Buffer.from([0xab, 0xcd, 0xef]),
     Buffer.from("MaxMind.com", "ascii")
@@ -58,9 +64,10 @@ const cdnUrls = new Set();
 const directUrls = new Set();
 const h3Urls = new Set();
 const quicUrls = new Set();
+const skippedSelfRuleUrls = new Set();
 
 // 记录按客户端消费场景分类的规则集 URL，用于格式与规则关键字兼容性抽检
-const surfboardDomainSetUrls = new Set();
+const domainSetUrls = new Set();
 const qxNoParserRuleUrls = new Set();
 const qxAllRuleUrls = new Set();
 const egernYamlRuleUrls = new Set();
@@ -71,16 +78,28 @@ function readUtf8(relPath) {
 }
 
 function normalizeUrl(raw) {
-    if (!raw || raw.includes("${") || raw.includes("...")) return null;
-    const cleaned = raw.replace(/#.*$/, "").replace(/[.;:]+$/, "");
+    if (!raw || raw.includes("${") || raw.includes("...") || raw.includes("<") || raw.includes(">")) return null;
+    const cleaned = raw.replace(/#.*$/, "").replace(/[.;:,]+$/, "");
     if (!cleaned) return null;
     if (
         cleaned === "https://cdn.jsdmirror.com/gh" ||
         cleaned === "https://raw.githubusercontent.com" ||
         cleaned === "https://raw.githubusercontent.com/" ||
+        (cleaned.startsWith(CDN_PREFIX) && cleaned.endsWith("/")) ||
+        (cleaned.startsWith("https://raw.githubusercontent.com/") && cleaned.endsWith("/")) ||
+        cleaned.endsWith("/Proxy-Rule/rules") ||
         cleaned.endsWith("/IconSet/Color") ||
         cleaned.endsWith("/circle/128") ||
-        cleaned.endsWith("/geo")
+        cleaned.endsWith("/geo") ||
+        cleaned.endsWith("@rules") ||
+        cleaned.endsWith("@rules/mrs") ||
+        cleaned.endsWith("@rules/mrs/domain") ||
+        cleaned.endsWith("@rules/mrs/ip") ||
+        cleaned.endsWith("@rules/surge") ||
+        cleaned.endsWith("@rules/domain-set") ||
+        cleaned.endsWith("@rules/quantumult-x") ||
+        cleaned.endsWith("@rules/egern") ||
+        cleaned.endsWith("@rules/sing-box")
     ) {
         return null;
     }
@@ -107,6 +126,10 @@ function normalizeUrl(raw) {
 function recordUrl(raw) {
     const norm = normalizeUrl(raw);
     if (!norm) return null;
+    if (SKIP_SELF_RULES && SELF_RULES_RE.test(norm.href)) {
+        skippedSelfRuleUrls.add(norm.href);
+        return norm.href;
+    }
     if (norm.scheme === "h3:") {
         h3Urls.add(norm.href);
     } else if (norm.scheme === "quic:") {
@@ -129,29 +152,72 @@ for (const file of FILES) {
     }
 }
 
-// Surfboard DOMAIN-SET 与 RULE-SET
-for (const rawLine of readUtf8("Surfboard/Surfboard.conf").split("\n")) {
+// 1b. 扫描 rules/manifest.json 中的上游规则源 URL
+const manifestPath = path.join(ROOT, "rules/manifest.json");
+if (fs.existsSync(manifestPath)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const upstreams = manifest.upstreams || {};
+    for (const ruleSet of manifest.rulesets || manifest.ruleSets || []) {
+        if (!ruleSet.upstream) continue;
+        const upstreamDef = upstreams[ruleSet.upstream];
+        if (!upstreamDef) continue;
+        let url = null;
+        if (ruleSet.sourceUrl) {
+            url = ruleSet.sourceUrl;
+        } else if (upstreamDef.url && !ruleSet.sourcePath) {
+            url = upstreamDef.url;
+        } else if (upstreamDef.baseUrl && ruleSet.sourcePath) {
+            const base = upstreamDef.baseUrl.replace(/\/+$/, "");
+            const src = ruleSet.sourcePath.replace(/^\/+/, "");
+            url = `${base}/${src}`;
+        }
+        if (url) {
+            const href = recordUrl(url);
+            if (href) textRulesetUrls.add(href);
+        }
+    }
+}
+
+// Surge / Surfboard / Shadowrocket DOMAIN-SET 与 RULE-SET
+for (const confFile of [
+    "clients/Surge/Surge.conf",
+    "clients/Surfboard/Surfboard.conf",
+    "clients/Shadowrocket/Shadowrocket.conf"
+]) {
+    for (const rawLine of readUtf8(confFile).split("\n")) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        const ds = /^DOMAIN-SET,(https?:\/\/[^,\s]+),/i.exec(line);
+        if (ds) {
+            const href = normalizeUrl(ds[1])?.href;
+            if (href) {
+                domainSetUrls.add(href);
+                textRulesetUrls.add(href);
+            }
+            continue;
+        }
+        const rs = /^RULE-SET,(https?:\/\/[^,\s]+),/i.exec(line);
+        if (rs) {
+            const href = normalizeUrl(rs[1])?.href;
+            if (href) textRulesetUrls.add(href);
+        }
+    }
+}
+
+// Loon [Remote Rule]
+for (const rawLine of readUtf8("clients/Loon/Loon.conf").split("\n")) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
-    const ds = /^DOMAIN-SET,(https?:\/\/[^,\s]+),/i.exec(line);
-    if (ds) {
-        const href = normalizeUrl(ds[1])?.href;
-        if (href) {
-            surfboardDomainSetUrls.add(href);
-            textRulesetUrls.add(href);
-        }
-        continue;
-    }
-    const rs = /^RULE-SET,(https?:\/\/[^,\s]+),/i.exec(line);
-    if (rs) {
-        const href = normalizeUrl(rs[1])?.href;
+    const m = /^(https?:\/\/[^,\s]+\.(?:list|txt))\b/i.exec(line);
+    if (m) {
+        const href = normalizeUrl(m[1])?.href;
         if (href) textRulesetUrls.add(href);
     }
 }
 
 // Quantumult X [filter_remote]
 {
-    const qx = readUtf8("QuantumultX/QuantumultX.conf");
+    const qx = readUtf8("clients/QuantumultX/QuantumultX.conf");
     const start = qx.indexOf("\n[filter_remote]\n");
     const end = qx.indexOf("\n[filter_local]\n", start);
     if (start !== -1 && end !== -1) {
@@ -171,21 +237,8 @@ for (const rawLine of readUtf8("Surfboard/Surfboard.conf").split("\n")) {
     }
 }
 
-// Surge / Loon / Shadowrocket 文本规则集
-for (const confFile of ["Surge/Surge.conf", "Loon/Loon.conf", "Shadowrocket/Shadowrocket.conf"]) {
-    for (const rawLine of readUtf8(confFile).split("\n")) {
-        const line = rawLine.trim();
-        if (!line || line.startsWith("#")) continue;
-        const m = /(?:^RULE-SET,|^)(https?:\/\/[^,\s]+\.(?:list|txt))\b/i.exec(line);
-        if (m) {
-            const href = normalizeUrl(m[1])?.href;
-            if (href) textRulesetUrls.add(href);
-        }
-    }
-}
-
 // Egern YAML 规则集与 .list 规则集
-for (const m of readUtf8("Egern/Egern.yaml").matchAll(/match:\s*"(https?:\/\/[^"]+)"/g)) {
+for (const m of readUtf8("clients/Egern/Egern.yaml").matchAll(/match:\s*"(https?:\/\/[^"]+)"/g)) {
     const href = normalizeUrl(m[1])?.href;
     if (!href) continue;
     if (/\.ya?ml$/i.test(new URL(href).pathname)) {
@@ -195,7 +248,7 @@ for (const m of readUtf8("Egern/Egern.yaml").matchAll(/match:\s*"(https?:\/\/[^"
     }
 }
 
-// 2. 执行 Clash_rule.js 与 Concord_rule.js 以覆盖模板动态拼接的规则集与 23 地区图标 URL
+// 2. 执行 ClashRule.js 与 ConcordRule.js 以覆盖模板动态拼接的规则集与 23 地区图标 URL
 const regionSeed = [
     "UAE", "AR", "AU", "BD", "BR", "CA", "DE", "FR", "GB", "HK", "ID", "IN",
     "JP", "KR", "MY", "NL", "PH", "SG", "TH", "TR", "TW", "US", "VN"
@@ -219,7 +272,7 @@ function collectStrings(value) {
     }
 }
 
-for (const scriptPath of ["Clash/Clash_rule.js", "Concord/Concord_rule.js"]) {
+for (const scriptPath of ["clients/Clash/ClashRule.js", "clients/Concord/ConcordRule.js"]) {
     const sandbox = { console: { warn: () => {}, log: () => {} } };
     vm.createContext(sandbox);
     vm.runInContext(readUtf8(scriptPath), sandbox);
@@ -236,7 +289,9 @@ console.log(
     `Discovered ${sortedCdnUrls.length} unique CDN URLs, ` +
         `${sortedDirectUrls.length} direct URLs, ` +
         `${sortedH3Urls.length} h3:// URLs, ` +
-        `${sortedQuicUrls.length} quic:// URLs.`
+        `${sortedQuicUrls.length} quic:// URLs` +
+        (SKIP_SELF_RULES ? ` (skipped ${skippedSelfRuleUrls.size} self @rules URLs via --skip-self-rules)` : "") +
+        "."
 );
 
 function classifyUrl(url) {
@@ -284,8 +339,14 @@ function validateAssetPayload(canonicalUrl, buf) {
         return null;
     }
 
+    if (pathname.endsWith(".srs")) {
+        if (buf.length < 4 || !buf.subarray(0, 3).equals(SRS_MAGIC)) {
+            return "Invalid SRS payload (missing SRS magic header)";
+        }
+        return null;
+    }
+
     if (pathname.endsWith(".mmdb")) {
-        // MaxMind DB metadata 标记位于文件尾部（最大 128 KiB 搜索窗口，全文件回退）
         const searchStart = Math.max(0, buf.length - 131072);
         if (
             buf.lastIndexOf(MMDB_METADATA_MARKER, buf.length - 1) < searchStart &&
@@ -296,13 +357,13 @@ function validateAssetPayload(canonicalUrl, buf) {
         return null;
     }
 
-    const isSurfboardDs = surfboardDomainSetUrls.has(canonicalUrl);
+    const isDomainSet = domainSetUrls.has(canonicalUrl);
     const isQxNoParser = qxNoParserRuleUrls.has(canonicalUrl);
     const isQxAny = qxAllRuleUrls.has(canonicalUrl);
     const isEgernYaml = egernYamlRuleUrls.has(canonicalUrl);
     const isTextRule = textRulesetUrls.has(canonicalUrl);
 
-    if (!isSurfboardDs && !isQxNoParser && !isQxAny && !isEgernYaml && !isTextRule) {
+    if (!isDomainSet && !isQxNoParser && !isQxAny && !isEgernYaml && !isTextRule) {
         return null;
     }
 
@@ -327,13 +388,13 @@ function validateAssetPayload(canonicalUrl, buf) {
         return null;
     }
 
-    if (isSurfboardDs) {
+    if (isDomainSet) {
         for (const line of lines) {
             if (/^(?:DOMAIN(?:-SUFFIX|-KEYWORD)?|PROCESS-NAME|IP-CIDR6?|IP-ASN|USER-AGENT|URL-REGEX),/i.test(line)) {
-                return `Surfboard DOMAIN-SET contains non-domain-set rule: ${line.slice(0, 60)}`;
+                return `DOMAIN-SET contains non-domain-set rule: ${line.slice(0, 60)}`;
             }
             if (line.startsWith("+.")) {
-                return `Surfboard DOMAIN-SET contains unsupported '+.' syntax: ${line.slice(0, 60)}`;
+                return `DOMAIN-SET contains unsupported '+.' syntax: ${line.slice(0, 60)}`;
             }
         }
     }
@@ -342,6 +403,9 @@ function validateAssetPayload(canonicalUrl, buf) {
         for (const line of lines) {
             if (/^(?:ip6?-cidr|IP-CIDR6?)\s*,\s*(?:127\.0\.0\.0\/8|0\.0\.0\.0\/8|0\.0\.0\.0\/32|::1\/128|::\/128)\b/i.test(line)) {
                 return `QX ruleset introduces forbidden loopback CIDR: ${line.slice(0, 60)}`;
+            }
+            if (/,\s*no-resolve\b/i.test(line)) {
+                return `QX ruleset contains forbidden no-resolve option: ${line.slice(0, 60)}`;
             }
         }
     }
@@ -577,7 +641,7 @@ async function checkSurgeOfficialApi() {
         return;
     }
     const apiUrl = "https://services.nssurge.com/v1/config/validate";
-    const conf = readUtf8("Surge/Surge.conf");
+    const conf = readUtf8("clients/Surge/Surge.conf");
     let lastError = null;
     for (let attempt = 1; attempt <= 3; attempt++) {
         try {
@@ -603,7 +667,7 @@ async function checkSurgeOfficialApi() {
                 }
                 if (parsed && parsed.valid === true) {
                     surgeApiResult = { skipped: false, ok: true, detail: "valid: true" };
-                    console.log(`PASS [surge-api] ${apiUrl} (Surge/Surge.conf valid: true)`);
+                    console.log(`PASS [surge-api] ${apiUrl} (clients/Surge/Surge.conf valid: true)`);
                     return;
                 }
                 if (parsed) {
@@ -654,8 +718,9 @@ console.log(
         `(drift warnings: ${mirrorDriftWarnings.length}), ` +
         `direct ${sortedDirectUrls.length - directFailures.length}/${sortedDirectUrls.length}, ` +
         `h3/quic ${totalProtocol - protocolFailures.length}/${totalProtocol}, ` +
-        `surge-api ${surgeApiResult.skipped ? "skipped" : surgeApiResult.ok ? "pass" : "FAIL"} ` +
-        `(${totalFailures} failed)`
+        `surge-api ${surgeApiResult.skipped ? "skipped" : surgeApiResult.ok ? "pass" : "FAIL"}` +
+        (SKIP_SELF_RULES ? `, self-rules skipped: ${skippedSelfRuleUrls.size}` : "") +
+        ` (${totalFailures} failed)`
 );
 
 if (process.env.GITHUB_STEP_SUMMARY) {
@@ -667,11 +732,15 @@ if (process.env.GITHUB_STEP_SUMMARY) {
         "| --- | ---: | ---: | ---: |",
         `| Upstream (\`raw.githubusercontent.com\`) | ${sortedCdnUrls.length} | ${sortedCdnUrls.length - upstreamFailures.length} | ${upstreamFailures.length} |`,
         `| CDN Mirror (\`cdn.jsdmirror.com\`) | ${sortedCdnUrls.length} | ${sortedCdnUrls.length - mirrorFailures.length} | ${mirrorFailures.length} |`,
-        `| Direct URLs (raw / DoH / 204 / links) | ${sortedDirectUrls.length} | ${sortedDirectUrls.length - directFailures.length} | ${directFailures.length} |`,
+        `| Direct URLs (raw / manifest upstreams / DoH / 204 / links) | ${sortedDirectUrls.length} | ${sortedDirectUrls.length - directFailures.length} | ${directFailures.length} |`,
         `| Encrypted DNS Protocols (\`h3://\` / \`quic://\`) | ${totalProtocol} | ${totalProtocol - protocolFailures.length} | ${protocolFailures.length} |`,
-        `| Surge Official Validator (\`Surge/Surge.conf\`) | ${surgeApiResult.skipped ? 0 : 1} | ${!surgeApiResult.skipped && surgeApiResult.ok ? 1 : 0} | ${surgeFailures} |`,
+        `| Surge Official Validator (\`clients/Surge/Surge.conf\`) | ${surgeApiResult.skipped ? 0 : 1} | ${!surgeApiResult.skipped && surgeApiResult.ok ? 1 : 0} | ${surgeFailures} |`,
         ""
     ];
+
+    if (SKIP_SELF_RULES) {
+        lines.push(`> Skipped ${skippedSelfRuleUrls.size} self-hosted \`@rules\` URLs via \`--skip-self-rules\`.`, "");
+    }
 
     if (mirrorDriftWarnings.length > 0) {
         lines.push(
@@ -706,7 +775,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
             lines.push(`| protocol (${esc(f.kind)}) | \`${esc(f.url)}\` | ${esc(f.error)} |`);
         }
         if (!surgeApiResult.ok) {
-            lines.push(`| surge-api | \`Surge/Surge.conf\` | ${esc(surgeApiResult.detail)} |`);
+            lines.push(`| surge-api | \`clients/Surge/Surge.conf\` | ${esc(surgeApiResult.detail)} |`);
         }
         lines.push("");
     } else {

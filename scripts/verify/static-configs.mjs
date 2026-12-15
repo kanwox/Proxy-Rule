@@ -5,16 +5,15 @@ import path from "node:path";
 import {
     ROOT,
     TEXT_FILES,
-    AWA_ADS_MRS_URL,
-    AWA_ADS_SURGE_LIST_URL,
-    AWA_ADS_SURGE_DOMAIN_SET_URL,
-    AWA_ADS_QX_LIST_URL,
-    LOYALSOLDIER_PROXY_URL,
-    LOYALSOLDIER_DIRECT_URL,
-    AI_SURGE_LIST_URL,
-    AI_QX_LIST_URL,
-    AI_EGERN_YAML_URL,
-    TIKTOK_MATRIX_BASE,
+    BINARY_FILES,
+    MRS_DOMAIN_BASE,
+    MRS_IP_BASE,
+    SURGE_RULES_BASE,
+    DOMAIN_SET_BASE,
+    QX_RULES_BASE,
+    EGERN_RULES_BASE,
+    ADS_MRS_URL,
+    CLIENT_ORDERED_RULE_SETS,
     QX_PARSER_SHA,
     check,
     readRaw,
@@ -33,19 +32,24 @@ import {
     clashJs,
     concordJs,
     assertCirclePngFlags,
-    assertInlineSynologyAndAppleTV,
-    assertAIBeforeGithubSection,
-    assertRequiredRepczRuleSets,
-    assertMetaCubeXRuleSets,
+    assertNoLegacyThirdPartySources,
+    assertNoInlineSynologyOrAppleTV,
+    assertOrderedRuleNeedles,
+    assertMrsRuleSets,
     assertAIBeforeGithub
 } from "./shared.mjs";
+
+function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 export function runStaticConfigChecks() {
 // 1. 编码、换行符与末尾换行检查（严格 UTF-8 解码 + 无 BOM + LF + EOF LF）
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
-check("encoding-and-lf: 全部文件为严格 UTF-8 无 BOM、LF 换行且末尾含换行符", () => {
+check("encoding-and-lf: 全部文本文件为严格 UTF-8 无 BOM、LF 换行且末尾含换行符，二进制资产均已登记", () => {
     const textFileSet = new Set(TEXT_FILES);
+    const binaryFileSet = new Set(BINARY_FILES);
     if (fs.existsSync(path.join(ROOT, ".git"))) {
         try {
             const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
@@ -53,11 +57,18 @@ check("encoding-and-lf: 全部文件为严格 UTF-8 无 BOM、LF 换行且末尾
                 .map(s => s.trim())
                 .filter(Boolean);
             for (const f of tracked) {
-                assert.ok(textFileSet.has(f), `git 跟踪文件未纳入 TEXT_FILES 校验清单: ${f}`);
+                assert.ok(
+                    textFileSet.has(f) || binaryFileSet.has(f),
+                    `git 跟踪文件未纳入 TEXT_FILES / BINARY_FILES 校验清单: ${f}`
+                );
             }
         } catch {
-            // 非 git 归档目录或无 git 命令时回退到静态 TEXT_FILES 清单
+            // 非 git 归档目录或无 git 命令时回退到静态清单
         }
+    }
+    for (const rel of BINARY_FILES) {
+        assert.ok(!textFileSet.has(rel), `二进制文件不应加入 TEXT_FILES: ${rel}`);
+        assert.ok(fs.existsSync(path.join(ROOT, rel)), `缺少已登记的二进制资产: ${rel}`);
     }
     for (const rel of TEXT_FILES) {
         const buf = readRaw(rel);
@@ -76,7 +87,7 @@ check("encoding-and-lf: 全部文件为严格 UTF-8 无 BOM、LF 换行且末尾
     }
 });
 
-check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、单标签主机名、Portal [Host]、纯净 AI/TikTok 与图标", () => {
+check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、17 DOMAIN-SET + 2 IP RULE-SET、顺序与锁 SHA 图标", () => {
     assert.match(surge, /^FINAL,兜底,dns-failed$/m);
     assert.match(surge, /^proxy-test-url = http:\/\/www\.gstatic\.com\/generate_204$/m);
     assert.match(
@@ -110,31 +121,37 @@ check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、单标签主机
     assert.match(ruleSection, /^RULE-SET,SYSTEM,DIRECT$/m);
     assert.match(ruleSection, /^RULE-SET,LAN,DIRECT,no-resolve$/m);
     assert.match(ruleSection, /^HOSTNAME-TYPE,SIMPLE,DIRECT$/m, "Surge 应配置 HOSTNAME-TYPE,SIMPLE,DIRECT");
-    assert.ok(!ruleSection.includes("Lan.list"), "Surge 不应再引用远程 Lan.list");
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${AWA_ADS_SURGE_LIST_URL},REJECT,pre-matching,extended-matching,update-interval=86400`),
-        "Surge 去广告应使用 AWAvenue-Ads-Rule-Surge-RULE-SET.list + update-interval=86400"
-    );
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${TIKTOK_MATRIX_BASE}/Surge/TikTok.list,TikTok,extended-matching,update-interval=604800`),
-        "Surge TikTok 应使用 Centralmatrix3/Matrix-io 纯净源"
-    );
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${AI_SURGE_LIST_URL},AI,extended-matching,update-interval=604800`),
-        "Surge AI 应使用 KuGouGo/Rules 纯净源"
-    );
     assert.ok(ruleSection.includes("AND,((DEST-PORT,123),(PROTOCOL,UDP)),DIRECT"), "Surge 缺少 NTP 直连规则");
-    assert.match(ruleSection, /ChinaIP\.list,DIRECT,update-interval=604800$/m);
-    assert.ok(!/ChinaIP\.list,.*extended-matching/m.test(ruleSection), "Surge ChinaIP.list 不应添加 extended-matching");
+    assertNoLegacyThirdPartySources(surge, "Surge");
+    assertNoInlineSynologyOrAppleTV(ruleSection, "Surge");
+
+    const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => {
+        if (rs.type === "domain") {
+            const opts = rs.id === "ads"
+                ? "pre-matching,extended-matching,update-interval=86400"
+                : "extended-matching,update-interval=604800";
+            return {
+                label: rs.id,
+                needle: `DOMAIN-SET,${DOMAIN_SET_BASE}/${rs.id}.list,${rs.policy},${opts}`
+            };
+        }
+        return {
+            label: rs.id,
+            needle: `RULE-SET,${SURGE_RULES_BASE}/${rs.id}.list,${rs.policy},update-interval=604800`
+        };
+    });
+    assertOrderedRuleNeedles(ruleSection, expectedEntries, "Surge");
+
+    const domainSetLines = ruleSection.match(/^DOMAIN-SET,/gm) || [];
+    assert.equal(domainSetLines.length, 17, "Surge 17 个域名规则集应全部使用 DOMAIN-SET");
     const extMatches = ruleSection.match(/,extended-matching,/g) || [];
-    assert.equal(extMatches.length, 19, "Surge 19 条远程域名/服务规则集应开启 extended-matching");
-    assertRequiredRepczRuleSets(ruleSection, "list", "Surge");
-    assertAIBeforeGithubSection(ruleSection, AI_SURGE_LIST_URL, "Surge");
-    assertInlineSynologyAndAppleTV(ruleSection, "Surge", "surge");
+    assert.equal(extMatches.length, 17, "Surge 17 条远程域名集应开启 extended-matching，IP 集不应开启");
+    assert.ok(!/telegram-ip\.list,.*extended-matching/m.test(ruleSection), "Surge telegram-ip.list 不应添加 extended-matching");
+    assert.ok(!/cn-ip\.list,.*extended-matching/m.test(ruleSection), "Surge cn-ip.list 不应添加 extended-matching");
     assertCirclePngFlags(surge, "Surge");
 });
 
-check("surfboard: DoH3+DoH、3 处 DOMAIN-SET、no-alert=true、纯净 AI/TikTok、Portal [Host]、GEOIP CN 与 QUIC", () => {
+check("surfboard: DoH3+DoH、17 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve 在 QUIC 前、Portal [Host] 与无 GEOIP", () => {
     assert.match(surfboard, /^FINAL,兜底$/m);
     assert.ok(!surfboard.includes("dns-failed"), "Surfboard 不应包含 dns-failed");
     assert.ok(!surfboard.includes("icon-url"), "Surfboard 不应包含无效的 icon-url");
@@ -159,9 +176,10 @@ check("surfboard: DoH3+DoH、3 处 DOMAIN-SET、no-alert=true、纯净 AI/TikTok
     assert.equal(noAlerts.length, 5, "Surfboard 5 个地区 url-test 组均应开启 no-alert=true");
 
     const ruleSection = sliceSection(surfboard, "\n[Rule]\n", null, "Surfboard [Rule]");
-    assert.ok(!ruleSection.includes("Lan.list"), "Surfboard 不应再引用远程 Lan.list");
-    assert.ok(!ruleSection.includes("ChinaIP.list"), "Surfboard 应使用原生 GEOIP,CN,DIRECT,no-resolve，不应再引用 ChinaIP.list");
-    assert.ok(!ruleSection.includes("/Proxy.list") && !ruleSection.includes("/ChinaDomain.list"), "Surfboard 应已将 Proxy 与 ChinaDomain 切换为 Loyalsoldier DOMAIN-SET");
+    assertNoLegacyThirdPartySources(surfboard, "Surfboard");
+    assertNoInlineSynologyOrAppleTV(ruleSection, "Surfboard");
+    assert.ok(!/^\s*GEOIP,CN\b/m.test(ruleSection), "Surfboard 应使用本仓 cn-ip-no-resolve.list，不再使用 GEOIP,CN");
+
     for (const lanRule of [
         "DOMAIN-SUFFIX,local,DIRECT",
         "DOMAIN-SUFFIX,lan,DIRECT",
@@ -179,46 +197,43 @@ check("surfboard: DoH3+DoH、3 处 DOMAIN-SET、no-alert=true、纯净 AI/TikTok
     ]) {
         assert.ok(ruleSection.includes(lanRule), `Surfboard [Rule] 缺少内联 LAN/组播规则: ${lanRule}`);
     }
-    assert.ok(
-        ruleSection.includes(`DOMAIN-SET,${AWA_ADS_SURGE_DOMAIN_SET_URL},REJECT,update-interval=86400`),
-        "Surfboard 去广告应使用纯域名 DOMAIN-SET (AWAvenue-Ads-Rule-Surge.list, 86400s)"
-    );
-    assert.ok(
-        ruleSection.includes(`DOMAIN-SET,${LOYALSOLDIER_PROXY_URL},主代理,update-interval=604800`),
-        "Surfboard 海外代理应使用 Loyalsoldier proxy.txt DOMAIN-SET"
-    );
-    assert.ok(
-        ruleSection.includes(`DOMAIN-SET,${LOYALSOLDIER_DIRECT_URL},DIRECT,update-interval=604800`),
-        "Surfboard 大陆域名应使用 Loyalsoldier direct.txt DOMAIN-SET"
-    );
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${TIKTOK_MATRIX_BASE}/Surge/TikTok.list,TikTok,update-interval=604800`),
-        "Surfboard TikTok 应使用 Centralmatrix3/Matrix-io 纯净源"
-    );
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${AI_SURGE_LIST_URL},AI,update-interval=604800`),
-        "Surfboard AI 应使用 KuGouGo/Rules 纯净源"
-    );
     assert.ok(ruleSection.includes("AND,((DEST-PORT,123),(PROTOCOL,UDP)),DIRECT"), "Surfboard 缺少 NTP 直连规则");
-    assert.match(ruleSection, /^GEOIP,CN,DIRECT,no-resolve$/m, "Surfboard 应使用 GEOIP,CN,DIRECT,no-resolve");
+
+    const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => {
+        const interval = rs.id === "ads" ? 86400 : 604800;
+        if (rs.type === "domain") {
+            return {
+                label: rs.id,
+                needle: `DOMAIN-SET,${DOMAIN_SET_BASE}/${rs.id}.list,${rs.policy},update-interval=${interval}`
+            };
+        }
+        const fileName = rs.id === "cn-ip" ? "cn-ip-no-resolve.list" : `${rs.id}.list`;
+        return {
+            label: rs.id,
+            needle: `RULE-SET,${SURGE_RULES_BASE}/${fileName},${rs.policy},update-interval=${interval}`
+        };
+    });
+    assertOrderedRuleNeedles(ruleSection, expectedEntries, "Surfboard");
+
+    const domainSetLines = ruleSection.match(/^DOMAIN-SET,/gm) || [];
+    assert.equal(domainSetLines.length, 17, "Surfboard 17 个域名规则集应全部使用 DOMAIN-SET");
 
     const ytQuicIdx = ruleSection.indexOf("AND,((PROTOCOL,QUIC),(DOMAIN-SUFFIX,googlevideo.com)),REJECT");
-    const ytListIdx = ruleSection.indexOf("YouTube.list");
+    const ytListIdx = ruleSection.indexOf(`${DOMAIN_SET_BASE}/youtube.list`);
     assert.notEqual(ytQuicIdx, -1, "Surfboard 缺少 YouTube QUIC 阻断规则");
-    assert.ok(ytQuicIdx < ytListIdx, "Surfboard YouTube QUIC 阻断规则须位于 YouTube.list 之前");
+    assert.ok(ytQuicIdx < ytListIdx, "Surfboard YouTube QUIC 阻断规则须位于 youtube.list 之前");
 
-    const geoipCnIdx = ruleSection.indexOf("GEOIP,CN,DIRECT,no-resolve");
+    const cnIpIdx = ruleSection.indexOf(`${SURGE_RULES_BASE}/cn-ip-no-resolve.list`);
     const fallbackQuicIdx = ruleSection.indexOf("\nPROTOCOL,QUIC,REJECT\n");
     const finalIdx = ruleSection.indexOf("\nFINAL,兜底");
     assert.notEqual(fallbackQuicIdx, -1, "Surfboard 缺少代理兜底 PROTOCOL,QUIC,REJECT 规则");
-    assert.ok(geoipCnIdx < fallbackQuicIdx && fallbackQuicIdx < finalIdx, "Surfboard PROTOCOL,QUIC,REJECT 须位于 GEOIP,CN 之后且 FINAL 之前");
-
-    assertRequiredRepczRuleSets(ruleSection, "list", "Surfboard", ["Proxy", "ChinaDomain"]);
-    assertAIBeforeGithubSection(ruleSection, AI_SURGE_LIST_URL, "Surfboard");
-    assertInlineSynologyAndAppleTV(ruleSection, "Surfboard", "surge");
+    assert.ok(
+        cnIpIdx < fallbackQuicIdx && fallbackQuicIdx < finalIdx,
+        "Surfboard cn-ip-no-resolve.list 须位于 PROTOCOL,QUIC,REJECT 之前且 FINAL 之前"
+    );
 });
 
-check("loon: 轻量 MMDB、dns-server=system 回落、Portal [Host]、纯净 AI/TikTok、无无效 update-interval 与锁 SHA 图标", () => {
+check("loon: 零 MMDB（无 geoip-url/FILTER_REGION）、19 条自托管远程规则、dns-server=system、Portal [Host] 与锁 SHA 图标", () => {
     assert.match(loon, /^FINAL,兜底$/m);
     assert.ok(!loon.includes("dns-failed"), "Loon 不应包含 dns-failed");
     assert.ok(!loon.includes("hidden=true"), "Loon 不支持隐藏策略组，不应包含 hidden=true");
@@ -235,8 +250,10 @@ check("loon: 轻量 MMDB、dns-server=system 回落、Portal [Host]、纯净 AI/
     assert.match(loon, /^hijack-dns = \*:53$/m);
     assert.match(loon, /^disconnect-on-policy-change = true$/m);
     assert.match(loon, /^proxy-test-url = http:\/\/www\.gstatic\.com\/generate_204$/m);
-    assert.match(loon, /^geoip-url = https:\/\/cdn\.jsdmirror\.com\/gh\/Loyalsoldier\/geoip@release\/Country-only-cn-private\.mmdb$/m);
-    assert.ok(!/^ipasn-url\s*=/m.test(loon), "Loon ipasn-url 默认应注释掉以削减 8.67 MiB 体积");
+    assert.ok(!/geoip-url/i.test(loon), "Loon 应彻底删除 geoip-url（零 MMDB 依赖）");
+    assert.ok(!/ipasn-url/i.test(loon), "Loon 应彻底删除 ipasn-url 注释");
+    assert.ok(!loon.includes("FILTER_REGION.list"), "Loon 不再使用 FILTER_REGION.list");
+    assertNoLegacyThirdPartySources(loon, "Loon");
 
     const hostSection = sliceSection(loon, "\n[Host]\n", "\n[Remote Proxy]\n", "Loon [Host]");
     for (const pat of ["*.lan", "*.local", "*.home.arpa", "*.home", "*.localhost", "captive.apple.com", "*.msftconnecttest.com", "*.msftncsi.com", "lancache.steamcontent.com"]) {
@@ -260,42 +277,33 @@ check("loon: 轻量 MMDB、dns-server=system 回落、Portal [Host]、纯净 AI/
     assert.ok(localRuleSection.includes("AND,((DEST-PORT,123),(PROTOCOL,UDP)),DIRECT"), "Loon 缺少 NTP 直连规则");
     assert.ok(
         !/^\s*GEOIP,CN\b/m.test(localRuleSection),
-        "Loon [Rule] 严禁放置 GEOIP,CN（本地规则先于 [Remote Rule] 执行，会提前触发 DNS 解析并绕过去广告与业务规则）"
+        "Loon [Rule] 严禁放置 GEOIP,CN"
     );
-    assertInlineSynologyAndAppleTV(localRuleSection, "Loon", "surge");
-    assert.ok(
-        localRuleSection.indexOf("DOMAIN-SUFFIX,tv.apple.com,TV") < localRuleSection.indexOf("FINAL,兜底"),
-        "Loon 内联规则须位于 FINAL,兜底 之前"
-    );
+    assertNoInlineSynologyOrAppleTV(localRuleSection, "Loon");
 
     const remoteRuleSection = sliceSection(loon, "\n[Remote Rule]\n", null, "Loon [Remote Rule]");
     const remoteLines = remoteRuleSection
         .split("\n")
         .map(l => l.trim())
         .filter(l => l && !l.startsWith("#") && !l.startsWith("["));
-    assert.ok(remoteLines.length >= 20, `Loon [Remote Rule] 条目数量异常: ${remoteLines.length}`);
+    assert.equal(remoteLines.length, 19, `Loon [Remote Rule] 应正好包含 19 条远程规则集（实际 ${remoteLines.length}）`);
     for (const line of remoteLines) {
-        assert.match(line, /,tag=[^,]+(?:,|$)/, `Loon [Remote Rule] 缺少 tag=: ${line}`);
+        assert.match(line, /,tag=[^,]+,enabled=true$/, `Loon [Remote Rule] 缺少 tag=... ,enabled=true: ${line}`);
         assert.ok(!/update-interval=/i.test(line), `Loon [Remote Rule] 不支持 update-interval=: ${line}`);
     }
-    assert.match(
-        remoteLines[remoteLines.length - 1],
-        /\/Loon\/Rules\/FILTER_REGION\.list,policy=DIRECT,tag=CN,enabled=true$/,
-        "Loon [Remote Rule] 末条须为 FILTER_REGION.list（GEOIP,CN -> DIRECT）"
+    const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => ({
+        label: rs.id,
+        needle: `${SURGE_RULES_BASE}/${rs.id}.list,policy=${rs.policy},tag=`
+    }));
+    assertOrderedRuleNeedles(remoteRuleSection, expectedEntries, "Loon");
+    assert.ok(
+        remoteLines[remoteLines.length - 1].startsWith(`${SURGE_RULES_BASE}/cn-ip.list,policy=DIRECT,tag=`),
+        "Loon [Remote Rule] 末条须为本仓 surge/cn-ip.list"
     );
-    assert.ok(!remoteRuleSection.includes("Lan.list"), "Loon [Remote Rule] 不应再引用远程 Lan.list");
-    assert.ok(!remoteRuleSection.includes("ChinaIP.list"), "Loon [Remote Rule] 不应再引用远程 ChinaIP.list");
-    assert.ok(!remoteRuleSection.includes("Synology.list"), "Loon [Remote Rule] 不应残留 Synology.list");
-    assert.ok(!remoteRuleSection.includes("AppleMedia.list"), "Loon [Remote Rule] 不应残留 AppleMedia.list");
-    assert.ok(remoteRuleSection.includes(AWA_ADS_SURGE_LIST_URL), "Loon 去广告应使用 AWAvenue-Ads-Rule-Surge-RULE-SET.list");
-    assert.ok(remoteRuleSection.includes(`${TIKTOK_MATRIX_BASE}/Loon/TikTok.list,policy=TikTok`), "Loon TikTok 应使用 Centralmatrix3/Matrix-io 纯净源");
-    assert.ok(remoteRuleSection.includes(`${AI_SURGE_LIST_URL},policy=AI`), "Loon AI 应使用 KuGouGo/Rules 纯净源");
-    assertRequiredRepczRuleSets(remoteRuleSection, "list", "Loon");
-    assertAIBeforeGithubSection(remoteRuleSection, AI_SURGE_LIST_URL, "Loon");
     assertCirclePngFlags(loon, "Loon");
 });
 
-check("shadowrocket: #no-h3 异构回退、双栈 skip-proxy、policy-select-name、Portal [Host]、纯净 AI/TikTok 与无 update-interval", () => {
+check("shadowrocket: #no-h3 异构回退、17 DOMAIN-SET + 2 IP RULE-SET、无 GEOIP/update-interval 与 Portal [Host]", () => {
     assert.match(shadowrocket, /^FINAL,兜底$/m);
     assert.ok(!shadowrocket.includes("dns-failed"), "Shadowrocket 不应包含 dns-failed");
     assert.match(shadowrocket, /^private-ip-answer = true$/m);
@@ -329,34 +337,36 @@ check("shadowrocket: #no-h3 异构回退、双栈 skip-proxy、policy-select-nam
     assert.equal(httpUrlTests.length, 5, "Shadowrocket 5 个地区 url-test 组均应使用 http:// 测速地址");
 
     const ruleSection = sliceSection(shadowrocket, "\n[Rule]\n", null, "Shadowrocket [Rule]");
-    assert.ok(!ruleSection.includes("pre-matching"), "Shadowrocket 混合型 RULE-SET 不应带 pre-matching");
-    assert.ok(!ruleSection.includes("update-interval="), "Shadowrocket RULE-SET 不支持 update-interval=");
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${AWA_ADS_SURGE_LIST_URL},REJECT`),
-        "Shadowrocket 去广告应使用 AWAvenue-Ads-Rule-Surge-RULE-SET.list"
-    );
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${TIKTOK_MATRIX_BASE}/Shadowrocket/TikTok.list,TikTok`),
-        "Shadowrocket TikTok 应使用 Centralmatrix3/Matrix-io 纯净源"
-    );
-    assert.ok(
-        ruleSection.includes(`RULE-SET,${AI_SURGE_LIST_URL},AI`),
-        "Shadowrocket AI 应使用 KuGouGo/Rules 纯净源"
-    );
-    assert.ok(ruleSection.includes("AND,((DST-PORT,123),(PROTOCOL,UDP)),DIRECT"));
+    assert.ok(!ruleSection.includes("pre-matching"), "Shadowrocket 规则不应带 pre-matching");
+    assert.ok(!ruleSection.includes("update-interval="), "Shadowrocket 规则不支持 update-interval=");
     assert.ok(!ruleSection.includes("DEST-PORT"), "Shadowrocket 不应残留 DEST-PORT");
-    assert.ok(!ruleSection.includes("Lan.list"), "Shadowrocket 不应再引用远程 Lan.list");
-    assert.ok(!ruleSection.includes("ChinaIP.list"), "Shadowrocket 不应再引用远程 ChinaIP.list");
+    assert.ok(!/^\s*GEOIP,CN\b/m.test(ruleSection), "Shadowrocket 应使用本仓 cn-ip.list 取代 GEOIP,CN");
+    assertNoLegacyThirdPartySources(shadowrocket, "Shadowrocket");
+    assertNoInlineSynologyOrAppleTV(ruleSection, "Shadowrocket");
+
+    assert.ok(ruleSection.includes("AND,((DST-PORT,123),(PROTOCOL,UDP)),DIRECT"));
     assert.ok(ruleSection.includes("DOMAIN-SUFFIX,local,DIRECT"));
     assert.ok(ruleSection.includes("IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"));
-    assert.match(ruleSection, /^GEOIP,CN,DIRECT$/m, "Shadowrocket 应使用无 no-resolve 的 GEOIP,CN,DIRECT");
-    assert.ok(!/^GEOIP,CN,DIRECT,no-resolve$/m.test(ruleSection), "Shadowrocket GEOIP,CN,DIRECT 不应带 no-resolve");
-    assertRequiredRepczRuleSets(ruleSection, "list", "Shadowrocket");
-    assertAIBeforeGithubSection(ruleSection, AI_SURGE_LIST_URL, "Shadowrocket");
-    assertInlineSynologyAndAppleTV(ruleSection, "Shadowrocket", "surge");
+
+    const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => {
+        if (rs.type === "domain") {
+            return {
+                label: rs.id,
+                needle: `DOMAIN-SET,${DOMAIN_SET_BASE}/${rs.id}.list,${rs.policy}`
+            };
+        }
+        return {
+            label: rs.id,
+            needle: `RULE-SET,${SURGE_RULES_BASE}/${rs.id}.list,${rs.policy}`
+        };
+    });
+    assertOrderedRuleNeedles(ruleSection, expectedEntries, "Shadowrocket");
+
+    const domainSetLines = ruleSection.match(/^DOMAIN-SET,/gm) || [];
+    assert.equal(domainSetLines.length, 17, "Shadowrocket 17 个域名规则集应全部使用 DOMAIN-SET");
 });
 
-check("quantumultx: SHA 钉死解析器、FILTER_REGION 无 inserted-resource、AWAvenue opt-parser=true、内联无回环私网与纯净 AI/TikTok", () => {
+check("quantumultx: SHA 钉死解析器、19 条全部 opt-parser=false、无 FILTER_REGION、无回环 IP 规则与锁 SHA 图标", () => {
     const generalSection = sliceSection(qx, "\n[general]\n", "\n[dns]\n", "QX [general]");
     assert.match(
         generalSection,
@@ -388,34 +398,44 @@ check("quantumultx: SHA 钉死解析器、FILTER_REGION 无 inserted-resource、
     }
 
     assert.ok(!qx.includes("hidden=1"), "QX 不支持隐藏策略组，不应包含 hidden=1");
+    assertNoLegacyThirdPartySources(qx, "QuantumultX");
     assertCirclePngFlags(qx, "QX");
 
     const filterRemote = sliceSection(qx, "\n[filter_remote]\n", "\n[filter_local]\n", "QX [filter_remote]");
+    assert.ok(!filterRemote.includes("FILTER_REGION"), "QX [filter_remote] 不应再包含 FILTER_REGION");
+    assert.ok(!filterRemote.includes("inserted-resource=true"), "QX [filter_remote] 不应包含 inserted-resource=true");
+    assert.ok(!filterRemote.includes("opt-parser=true"), "QX [filter_remote] 全部 19 条均为原生格式，不应包含 opt-parser=true");
+
+    const remoteLines = filterRemote
+        .split("\n")
+        .map(l => l.trim())
+        .filter(l => l && !l.startsWith("#") && !l.startsWith(";") && !l.startsWith("["));
+    assert.equal(remoteLines.length, 19, `QX [filter_remote] 应正好包含 19 条远程规则集（实际 ${remoteLines.length}）`);
+    for (const line of remoteLines) {
+        assert.ok(line.includes("opt-parser=false"), `QX [filter_remote] 须设置 opt-parser=false: ${line}`);
+        assert.ok(line.includes("enabled=true"), `QX [filter_remote] 须设置 enabled=true: ${line}`);
+    }
+
+    const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => {
+        const interval = rs.id === "ads" ? 86400 : 604800;
+        return {
+            label: rs.id,
+            needle: `${QX_RULES_BASE}/${rs.id}.list`
+        };
+    });
+    assertOrderedRuleNeedles(filterRemote, expectedEntries, "QuantumultX");
+    for (const rs of CLIENT_ORDERED_RULE_SETS) {
+        const interval = rs.id === "ads" ? 86400 : 604800;
+        const lineRe = new RegExp(
+            `^${escapeRegExp(`${QX_RULES_BASE}/${rs.id}.list`)},\\s*tag=[^,]+,\\s*force-policy=${escapeRegExp(rs.qxPolicy)},\\s*update-interval=${interval},\\s*opt-parser=false,\\s*enabled=true$`,
+            "m"
+        );
+        assert.match(filterRemote, lineRe, `QX [filter_remote] ${rs.id}.list 参数不符合契约`);
+    }
     assert.ok(
-        filterRemote.includes(`${AWA_ADS_QX_LIST_URL}, tag=Reject, force-policy=reject, update-interval=86400, opt-parser=true, enabled=true`),
-        "QX 去广告应使用 AWAvenue-Ads-Rule-QuantumultX.list 且开启 opt-parser=true 与 update-interval=86400"
+        remoteLines[remoteLines.length - 1].startsWith(`${QX_RULES_BASE}/cn-ip.list,`),
+        "QX [filter_remote] 末条须为本仓 quantumult-x/cn-ip.list"
     );
-    assert.ok(
-        filterRemote.includes(`${TIKTOK_MATRIX_BASE}/QuantumultX/TikTok.list, tag=TikTok, force-policy=TikTok, update-interval=604800, opt-parser=false, enabled=true`),
-        "QX TikTok 应使用 Centralmatrix3/Matrix-io 原生 HOST* 源（opt-parser=false）"
-    );
-    assert.ok(
-        filterRemote.includes(`${AI_QX_LIST_URL}, tag=AI, force-policy=AI, update-interval=604800, opt-parser=false, enabled=true`),
-        "QX AI 应使用 KuGouGo/Rules 原生 HOST* 源（opt-parser=false）"
-    );
-    assert.ok(!filterRemote.includes("Lan.list"), "QX [filter_remote] 不应再引用含回环段的远程 Lan.list");
-    assert.ok(!filterRemote.includes("ChinaIP.list"), "QX [filter_remote] 不应再引用远程 ChinaIP.list");
-    assert.ok(!filterRemote.includes("Synology.list"), "QX [filter_remote] 不应残留 Synology.list");
-    assert.ok(!filterRemote.includes("AppleMedia.list"), "QX [filter_remote] 不应残留 AppleMedia.list");
-    const remoteLines = filterRemote.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#") && !l.startsWith(";") && !l.startsWith("["));
-    assert.equal(
-        remoteLines[remoteLines.length - 1],
-        "FILTER_REGION, tag=CN, force-policy=direct, enabled=true",
-        "QX [filter_remote] 末条须为内置 FILTER_REGION（且禁止 inserted-resource=true）"
-    );
-    assert.ok(!filterRemote.includes("inserted-resource=true"), "QX FILTER_REGION 严禁附加 inserted-resource=true");
-    assertRequiredRepczRuleSets(filterRemote, "list", "QX");
-    assertAIBeforeGithubSection(filterRemote, AI_QX_LIST_URL, "QX");
 
     const filterLocal = sliceSection(qx, "\n[filter_local]\n", null, "QX [filter_local]");
     assert.ok(!/,\s*no-resolve\b/i.test(filterLocal), "QX [filter_local] 不应包含无效的 no-resolve 参数");
@@ -424,6 +444,7 @@ check("quantumultx: SHA 钉死解析器、FILTER_REGION 无 inserted-resource、
         !/^\s*ip6?-cidr,\s*(127\.0\.0\.0\/8|0\.0\.0\.0\/8|0\.0\.0\.0\/32|::1\/128|::\/128)\b/im.test(filterLocal),
         "QX [filter_local] 不应包含会触发解析的回环 ip-cidr/ip6-cidr 规则"
     );
+    assertNoInlineSynologyOrAppleTV(filterLocal, "QuantumultX");
     for (const inlineRule of [
         "host-suffix, local, direct",
         "host-suffix, lan, direct",
@@ -443,22 +464,18 @@ check("quantumultx: SHA 钉死解析器、FILTER_REGION 无 inserted-resource、
     }
     assert.match(filterLocal, /^host, time\.apple\.com, direct$/m, "QX 应有对时域名本地直连规则");
     assert.match(filterLocal, /^host-suffix, ntp\.org, direct$/m);
-    assertInlineSynologyAndAppleTV(filterLocal, "QX", "qx");
     assert.ok(
         filterLocal.indexOf("host, time.apple.com, direct") < filterLocal.indexOf("final, 兜底"),
         "对时直连规则须位于 final 之前"
     );
-    assert.ok(
-        filterLocal.indexOf("host-suffix, tv.apple.com, TV") < filterLocal.indexOf("final, 兜底"),
-        "内联 Apple TV+ 规则须位于 final 之前"
-    );
 });
 
-check("stash: 2 路加密 DNS、select 组 lazy:true、.home/Portal 闭环、ads 86400s、DNS rcode 拒答与锁 SHA 图标", () => {
+check("stash: 2 路加密 DNS、select 组 lazy:true、本仓 .mrs（tv-domain/private-ip/ads 86400s）、DNS rcode 与锁 SHA 图标", () => {
     assert.ok(!/^ipv6:\s*false\b/m.test(stash), "Stash 不应显式关闭 ipv6");
     assert.match(stash, /^\s{4}benchmark-url:\s*http:\/\/www\.gstatic\.com\/generate_204$/m);
     assert.match(stash, /^\s{4}benchmark-timeout:\s*5$/m);
     assert.ok(!/^sniffer:/m.test(stash), "Stash 不应包含 mihomo 专用的 sniffer: 块");
+    assertNoLegacyThirdPartySources(stash, "Stash");
 
     const dnsBlock = sliceSection(stash, "\ndns:\n", "\nproxy-groups:\n", "Stash dns:");
     assert.ok(!/^\s+enable:/m.test(dnsBlock), "Stash dns 不应包含 enable");
@@ -493,9 +510,27 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、.home/Portal 闭环、ads
     const providersBlock = sliceSection(stash, "\nrule-providers:\n", "\nrules:\n", "Stash rule-providers:");
     assert.match(
         providersBlock,
-        new RegExp(`ads-domain:[\\s\\S]*?url: "${AWA_ADS_MRS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\n    interval: 86400`),
-        "Stash ads-domain 应使用 AWAvenue-Ads-Rule-Clash.mrs 且 interval: 86400"
+        new RegExp(`ads-domain:[\\s\\S]*?url: "${escapeRegExp(ADS_MRS_URL)}"\\n    interval: 86400`),
+        "Stash ads-domain 应指向本仓 mrs/domain/ads.mrs 且 interval: 86400"
     );
+    assert.match(
+        providersBlock,
+        new RegExp(`tv-domain:[\\s\\S]*?url: "${escapeRegExp(`${MRS_DOMAIN_BASE}/tv.mrs`)}"`),
+        "Stash tv-domain 应指向本仓 mrs/domain/tv.mrs"
+    );
+    assert.match(
+        providersBlock,
+        new RegExp(`private-ip:[\\s\\S]*?url: "${escapeRegExp(`${MRS_IP_BASE}/private-ip.mrs`)}"`),
+        "Stash private-ip 应指向本仓 mrs/ip/private-ip.mrs"
+    );
+    const providerUrlMatches = [...providersBlock.matchAll(/^\s+url:\s*"([^"]+)"/gm)].map(m => m[1]);
+    assert.equal(providerUrlMatches.length, 21, `Stash rule-providers 应包含 21 个 .mrs 规则集（实际 ${providerUrlMatches.length}）`);
+    for (const u of providerUrlMatches) {
+        assert.ok(
+            (u.startsWith(`${MRS_DOMAIN_BASE}/`) || u.startsWith(`${MRS_IP_BASE}/`)) && u.endsWith(".mrs"),
+            `Stash rule-provider URL 应指向本仓 mrs/{domain,ip}/*.mrs: ${u}`
+        );
+    }
     const providerSet = new Set([...providersBlock.matchAll(/^  ([A-Za-z0-9_-]+):$/gm)].map(m => m[1]));
 
     const rulesBlock = sliceSection(stash, "\nrules:\n", null, "Stash rules:");
@@ -510,18 +545,21 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、.home/Portal 闭环、ads
     assert.ok(ruleItems.includes("DOMAIN-SUFFIX,home,DIRECT"), "Stash rules 应包含 DOMAIN-SUFFIX,home,DIRECT");
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,ads-domain,REJECT-DROP,no-track(?:,pre-matching)?$/m);
     assert.ok(ruleItems.includes("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT"), "Stash 缺少 NTP 直连规则");
+    assert.match(rulesBlock, /^\s+-\s+RULE-SET,tv-domain,TV$/m, "Stash rules 应使用聚合 RULE-SET,tv-domain,TV");
+    assert.match(rulesBlock, /^\s+-\s+RULE-SET,private-ip,DIRECT,no-resolve$/m, "Stash rules 应使用 RULE-SET,private-ip,DIRECT,no-resolve");
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,telegram-ip,Telegram,no-resolve$/m);
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,cn-ip,DIRECT,no-resolve$/m);
-    assertMetaCubeXRuleSets(providerSet, ruleItems, "Stash", ["lan-cidr"]);
+    assertMrsRuleSets(providerSet, ruleItems, "Stash");
     assertAIBeforeGithub(ruleItems, "Stash");
     assertCirclePngFlags(stash, "Stash");
 });
 
-check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、纯净 AI/TikTok、ads 86400s、geoip: CN 与锁 SHA 图标", () => {
+check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、19 条本仓 egern/*.yaml、无 geoip: CN 与锁 SHA 图标", () => {
     assert.match(egern, /^ipv6:\s*true$/m);
     assert.match(egern, /^close_connections_on_policy_change:\s*true$/m);
     assert.match(egern, /^proxy_latency_test_url:\s*http:\/\/www\.gstatic\.com\/generate_204$/m);
     assert.match(egern, /^hijack_dns:\n\s+-\s+"?\*"?$/m, "Egern 应配置 hijack_dns");
+    assertNoLegacyThirdPartySources(egern, "Egern");
 
     const bypassBlock = sliceSection(egern, "\nbypass_tunnel_proxy:\n", "\nreal_ip_domains:\n", "Egern bypass_tunnel_proxy:");
     assert.ok(bypassBlock.includes('"224.0.0.0/4"'), "Egern bypass_tunnel_proxy 应包含 224.0.0.0/4");
@@ -542,27 +580,12 @@ check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、纯净 AI/TikTok、ads 
     assertCirclePngFlags(egern, "Egern");
 
     const rulesBlock = sliceSection(egern, "\nrules:\n", null, "Egern rules:");
-    assert.ok(!rulesBlock.includes("Lan.yaml"), "Egern 不应再引用远程 Lan.yaml");
-    assert.ok(!rulesBlock.includes("ChinaIP.yaml"), "Egern 应使用原生 geoip: CN，不应再引用 ChinaIP.yaml");
+    assertNoInlineSynologyOrAppleTV(rulesBlock, "Egern");
+    assert.ok(!/^\s*-\s*geoip:/m.test(rulesBlock), "Egern rules 不应再包含 geoip: CN（已由本仓 egern/cn-ip.yaml 替代）");
     assert.match(
         rulesBlock,
         /- ip_cidr6:\n\s+match: "ff00::\/8"\n\s+policy: DIRECT\n\s+no_resolve: true/,
         "Egern rules 应内联 IPv6 组播 ff00::/8 直连"
-    );
-    assert.match(
-        rulesBlock,
-        new RegExp(`- rule_set:\\n\\s+match: "${AWA_ADS_SURGE_LIST_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\n\\s+policy: REJECT\\n\\s+update_interval: 86400`),
-        "Egern rules 应使用 AWAvenue-Ads-Rule-Surge-RULE-SET.list 且 update_interval: 86400"
-    );
-    assert.match(
-        rulesBlock,
-        new RegExp(`- rule_set:\\n\\s+match: "${(TIKTOK_MATRIX_BASE + "/Egern/TikTok.yaml").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\n\\s+policy: TikTok`),
-        "Egern TikTok 应使用 Centralmatrix3/Matrix-io 纯净 YAML 源"
-    );
-    assert.match(
-        rulesBlock,
-        new RegExp(`- rule_set:\\n\\s+match: "${AI_EGERN_YAML_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\n\\s+policy: AI`),
-        "Egern AI 应使用 KuGouGo/Rules 纯净 YAML 源"
     );
     assert.match(
         rulesBlock,
@@ -571,13 +594,25 @@ check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、纯净 AI/TikTok、ads 
     );
     assert.match(rulesBlock, /- ip_cidr:\n\s+match: 1\.1\.1\.1\/32\n\s+policy: 主代理\n\s+no_resolve: true/);
     assert.match(rulesBlock, /- ip_cidr:\n\s+match: 8\.8\.8\.8\/32\n\s+policy: 主代理\n\s+no_resolve: true/);
-    assert.match(rulesBlock, /- geoip:\n\s+match: CN\n\s+policy: DIRECT(?!\n\s+no_resolve)/);
-    assertRequiredRepczRuleSets(rulesBlock, "yaml", "Egern");
-    assertAIBeforeGithubSection(rulesBlock, AI_EGERN_YAML_URL, "Egern");
-    assertInlineSynologyAndAppleTV(rulesBlock, "Egern", "egern");
+
+    const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => ({
+        label: rs.id,
+        needle: `match: "${EGERN_RULES_BASE}/${rs.id}.yaml"`
+    }));
+    assertOrderedRuleNeedles(rulesBlock, expectedEntries, "Egern");
+
+    const ruleSetMatches = [...rulesBlock.matchAll(/^\s*-\s*rule_set:/gm)];
+    assert.equal(ruleSetMatches.length, 19, `Egern rules 应正好包含 19 条 rule_set（实际 ${ruleSetMatches.length}）`);
+    for (const rs of CLIENT_ORDERED_RULE_SETS) {
+        const interval = rs.id === "ads" ? 86400 : 604800;
+        const re = new RegExp(
+            `- rule_set:\\n\\s+match: "${escapeRegExp(`${EGERN_RULES_BASE}/${rs.id}.yaml`)}"\\n\\s+policy: ${escapeRegExp(rs.policy)}\\n\\s+update_interval: ${interval}`
+        );
+        assert.match(rulesBlock, re, `Egern rules ${rs.id}.yaml 规则块格式/策略/更新间隔不匹配`);
+    }
 });
 
-check("egern: DNS 国内外拆分——AWAvenue 86400s、Portal/LANCache system、foreign 无 h3、block_ips 无回环与节点直连", () => {
+check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与 egern/cn.yaml、Portal/LANCache system、foreign 无 h3 与 block_ips 无回环", () => {
     const dnsBlock = sliceSection(egern, "\ndns:\n", "\nproxies: []\n", "Egern dns:");
     const blockIpsSection = sliceSection(dnsBlock, "\n  block_ips:\n", "\n  upstreams:\n", "Egern dns.block_ips:");
     assert.ok(blockIpsSection.includes('"0.0.0.0"'), "Egern dns.block_ips 应保留 0.0.0.0");
@@ -592,8 +627,8 @@ check("egern: DNS 国内外拆分——AWAvenue 86400s、Portal/LANCache system�
     assert.ok(dnsBlock.includes("h3://223.5.5.5/dns-query"), "应配置国内 DoH3 上游");
     assert.match(
         dnsBlock,
-        new RegExp(`proxy_rule_set:\\n\\s+match: "${AWA_ADS_SURGE_LIST_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\n\\s+value: reject\\n\\s+update_interval: 86400`),
-        "Egern dns.forward 应通过 AWAvenue-Ads-Rule-Surge-RULE-SET.list 在 DNS 层拦截广告（86400s）"
+        new RegExp(`proxy_rule_set:\\n\\s+match: "${escapeRegExp(`${EGERN_RULES_BASE}/ads.yaml`)}"\\n\\s+value: reject\\n\\s+update_interval: 86400`),
+        "Egern dns.forward 应通过本仓 egern/ads.yaml 在 DNS 层拦截广告（86400s）"
     );
     for (const [kind, dom] of [
         ["domain", "captive.apple.com"],
@@ -615,8 +650,8 @@ check("egern: DNS 国内外拆分——AWAvenue 86400s、Portal/LANCache system�
     );
     assert.match(
         dnsBlock,
-        /proxy_rule_set:\n\s+match: "https:\/\/cdn\.jsdmirror\.com\/gh\/Repcz\/Tool@X\/Egern\/Rules\/ChinaDomain\.yaml"\n\s+value: china/,
-        "国内域名应按规则集拆分到国内上游"
+        new RegExp(`proxy_rule_set:\\n\\s+match: "${escapeRegExp(`${EGERN_RULES_BASE}/cn.yaml`)}"\\n\\s+value: china(?:\\n\\s+update_interval: 604800)?`),
+        "Egern dns.forward 国内域名应使用本仓 egern/cn.yaml 拆分到国内上游"
     );
     assert.match(dnsBlock, /match: "\*"\n\s+value: foreign/, "兜底转发应指向海外上游组");
     assert.ok(!/match: "\*"\n\s+value: china/.test(dnsBlock), "不应把全部域名转发到国内上游");
@@ -625,11 +660,12 @@ check("egern: DNS 国内外拆分——AWAvenue 86400s、Portal/LANCache system�
 // 2b. YAML 基础结构校验（Stash.yaml / Egern.yaml / dependabot.yml / workflows）
 check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合引号、无作用域重复键且锚点/别名有效", () => {
     const yamlTargets = [
-        ["Stash/Stash.yaml", stash],
-        ["Egern/Egern.yaml", egern],
+        ["clients/Stash/Stash.yaml", stash],
+        ["clients/Egern/Egern.yaml", egern],
         [".github/dependabot.yml", readUtf8(".github/dependabot.yml")],
         [".github/workflows/verify.yml", readUtf8(".github/workflows/verify.yml")],
-        [".github/workflows/check-urls.yml", readUtf8(".github/workflows/check-urls.yml")]
+        [".github/workflows/check-urls.yml", readUtf8(".github/workflows/check-urls.yml")],
+        [".github/workflows/sync-rules.yml", readUtf8(".github/workflows/sync-rules.yml")]
     ];
 
     function stripYamlCommentAndCheckQuotes(line, label) {
@@ -684,7 +720,7 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
                 blockScalarIndent = null;
             }
 
-            if (trimmed.startsWith("#")) continue;
+            if (trimmed.startsWith("#") || trimmed === "---") continue;
 
             assert.equal(indent % 2, 0, `${name}:${i + 1} 缩进应为 2 空格倍数（实际 ${indent}）`);
             if (trimmed.startsWith("-")) {
@@ -740,9 +776,9 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
             }
         }
 
-        if (name === "Egern/Egern.yaml") {
-            assert.equal(aliasCounts.get("sub_urls"), 14, "Egern.yaml 应有 14 处 *sub_urls 引用");
-            assert.equal(aliasCounts.get("exclude_filter"), 14, "Egern.yaml 应有 14 处 *exclude_filter 引用");
+        if (name === "clients/Egern/Egern.yaml") {
+            assert.equal(aliasCounts.get("sub_urls"), 14, "clients/Egern/Egern.yaml 应有 14 处 *sub_urls 引用");
+            assert.equal(aliasCounts.get("exclude_filter"), 14, "clients/Egern/Egern.yaml 应有 14 处 *exclude_filter 引用");
         }
     }
 });
@@ -1077,7 +1113,7 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
 
         const rulesSec = sliceSection(egern, "\nrules:\n", null, "Egern rules:");
         const targets = [...rulesSec.matchAll(/^\s+policy:\s*(.+)$/gm)].map(m => m[1].trim());
-        assert.ok(targets.length > 30, "Egern rules 数量异常");
+        assert.ok(targets.length >= 25, `Egern rules 数量异常: ${targets.length}`);
         for (const target of targets) {
             assert.ok(definedGroups.has(target) || egernBuiltins.has(target), `Egern rules 目标不存在: ${target}`);
         }
