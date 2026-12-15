@@ -6,7 +6,7 @@
   <img alt="Proxy Rule" src="./docs/assets/banner-light.png" width="880" />
 </picture>
 
-<p>单源构建 · 多端同构的现代代理分流规则库</p>
+<p>面向多平台代理客户端的自托管规则集与分流配置仓库。<br />单一可信上游编译，每日自动同步，全端保持一致的分流逻辑与原生性能。</p>
 
 [![Verify](https://img.shields.io/github/actions/workflow/status/kanwox/Proxy-Rule/verify.yml?branch=main&style=flat-square&label=Verify&labelColor=334155)](https://github.com/kanwox/Proxy-Rule/actions/workflows/verify.yml)
 [![Sync Rules](https://img.shields.io/github/actions/workflow/status/kanwox/Proxy-Rule/sync-rules.yml?branch=main&style=flat-square&label=Sync%20Rules&labelColor=334155)](https://github.com/kanwox/Proxy-Rule/actions/workflows/sync-rules.yml)
@@ -14,10 +14,10 @@
 [![MIT License](https://img.shields.io/github/license/kanwox/Proxy-Rule?style=flat-square&label=License&labelColor=334155&color=475569)](./LICENSE)
 
 <p>
-  <a href="#快速导入">快速导入</a> ·
-  <a href="#独立规则订阅">独立规则订阅</a> ·
-  <a href="#架构说明">架构说明</a> ·
-  <a href="./docs/client-capability-matrix.md">能力矩阵</a> ·
+  <a href="#核心特性">核心特性</a> ·
+  <a href="#客户端接入">客户端接入</a> ·
+  <a href="#规则集订阅">规则集订阅</a> ·
+  <a href="#仓库结构">仓库结构</a> ·
   <a href="#常见问题">常见问题</a>
 </p>
 
@@ -25,49 +25,74 @@
 
 ---
 
-## 快速导入
+## 核心特性
 
-| 客户端 | 适用平台 | 规则格式 | 文档 | 配置原件 |
+- **单一可信来源**：仅取材 `MetaCubeX/meta-rules-dat` 与 `TG-Twilight/AWAvenue-Ads-Rule` 双上游并叠加 `rules/custom/` 本地补丁；经统一规范化、去重、父后缀剪枝及骤降超 50% 安全熔断后，每日自动发布至独立孤儿分支 `@rules`。
+- **按端原生编译**：针对各客户端内核特性原生输出 6 种格式——Clash（mihomo 内核）、Concord 与 Stash 采用二进制 `.mrs`；sing-box 输出 `.srs`；Surge、Surfboard 与 Shadowrocket 纯域名集启用 `DOMAIN-SET`；Quantumult X 全量原生 `opt-parser=false`；Loon 彻底免外部 MMDB 依赖。
+- **跨端行为同构**：全 9 端对齐同一套 19 级规则优先级（广告拦截 → 常用平台与 AI → 聚合流媒体 `tv` → 境外代理 → 完整 `cn` 与本仓 `cn-ip` → 兜底），并统一加密 DNS、`real-ip` 白名单与防代理回环机制。
+
+---
+
+## 客户端接入
+
+### 动态覆写脚本
+
+导入脚本后自动识别节点订阅，按地区动态生成测速组（最高 23 个地区）与完整规则体系。
+
+| 客户端 | 内核与格式 | 使用说明 | 配置原件 |
+| :--- | :--- | :---: | :---: |
+| **Clash** | mihomo 内核 · `mrs` | [使用说明](./clients/Clash/README.md) | [ClashRule.js](./clients/Clash/ClashRule.js) |
+| **Concord** | 上游 [`concord-net/concord`](https://github.com/concord-net/concord) · `mrs` | [使用说明](./clients/Concord/README.md) | [ConcordRule.js](./clients/Concord/ConcordRule.js) |
+
+### 完整配置文件
+
+标配 HK / JP / SG / TW / US 测速组与 13 个独立业务组，导入后填入节点订阅即可启用。
+
+| 客户端 | 适用平台 | 规则格式 | 使用说明 | 配置原件 |
 | :--- | :--- | :--- | :---: | :---: |
-| **Clash** | Windows / macOS / Linux / Android（mihomo 内核） | `mrs` | [使用说明](./clients/Clash/README.md) | [ClashRule.js](./clients/Clash/ClashRule.js) |
-| **Concord** | 多平台（上游 [`concord-net/concord`](https://github.com/concord-net/concord)） | `mrs` | [使用说明](./clients/Concord/README.md) | [ConcordRule.js](./clients/Concord/ConcordRule.js) |
-| **Egern** | iOS / iPadOS / macOS / tvOS | `egern` | [使用说明](./clients/Egern/README.md) | [Egern.yaml](./clients/Egern/Egern.yaml) |
-| **Loon** | iOS / macOS / tvOS（零 MMDB 依赖） | `surge` | [使用说明](./clients/Loon/README.md) | [Loon.conf](./clients/Loon/Loon.conf) |
-| **Quantumult X** | iOS / iPadOS / macOS / tvOS | `quantumult-x` | [使用说明](./clients/QuantumultX/README.md) | [QuantumultX.conf](./clients/QuantumultX/QuantumultX.conf) |
-| **Shadowrocket** | iOS / macOS / tvOS | `domain-set` + `surge` | [使用说明](./clients/Shadowrocket/README.md) | [Shadowrocket.conf](./clients/Shadowrocket/Shadowrocket.conf) |
-| **Stash** | iOS / iPadOS / macOS / tvOS | `mrs` | [使用说明](./clients/Stash/README.md) | [Stash.yaml](./clients/Stash/Stash.yaml) |
-| **Surfboard** | Android | `domain-set` + `surge` | [使用说明](./clients/Surfboard/README.md) | [Surfboard.conf](./clients/Surfboard/Surfboard.conf) |
 | **Surge** | iOS / Mac | `domain-set` + `surge` | [使用说明](./clients/Surge/README.md) | [Surge.conf](./clients/Surge/Surge.conf) |
+| **Stash** | iOS / iPadOS / macOS / tvOS | `mrs` | [使用说明](./clients/Stash/README.md) | [Stash.yaml](./clients/Stash/Stash.yaml) |
+| **Loon** | iOS / macOS / tvOS（零 MMDB） | `surge` | [使用说明](./clients/Loon/README.md) | [Loon.conf](./clients/Loon/Loon.conf) |
+| **Shadowrocket** | iOS / macOS / tvOS | `domain-set` + `surge` | [使用说明](./clients/Shadowrocket/README.md) | [Shadowrocket.conf](./clients/Shadowrocket/Shadowrocket.conf) |
+| **Quantumult X** | iOS / iPadOS / macOS / tvOS | `quantumult-x` | [使用说明](./clients/QuantumultX/README.md) | [QuantumultX.conf](./clients/QuantumultX/QuantumultX.conf) |
+| **Egern** | iOS / iPadOS / macOS / tvOS | `egern` | [使用说明](./clients/Egern/README.md) | [Egern.yaml](./clients/Egern/Egern.yaml) |
+| **Surfboard** | Android | `domain-set` + `surge` | [使用说明](./clients/Surfboard/README.md) | [Surfboard.conf](./clients/Surfboard/Surfboard.conf) |
 
 <details>
-<summary>展开复制 9 端 CDN / GitHub Raw 导入链接</summary>
+<summary>展开复制 9 端导入链接（jsdMirror CDN / GitHub Raw）</summary>
 
 #### jsdMirror CDN
 
 ```text
+# 动态覆写脚本
 Clash         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.js
 Concord       https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Concord/ConcordRule.js
-Egern         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Egern/Egern.yaml
-Loon          https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Loon/Loon.conf
-Quantumult X  https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/QuantumultX/QuantumultX.conf
-Shadowrocket  https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Shadowrocket/Shadowrocket.conf
-Stash         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Stash/Stash.yaml
-Surfboard     https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf
+
+# 完整配置文件
 Surge         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surge/Surge.conf
+Stash         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Stash/Stash.yaml
+Loon          https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Loon/Loon.conf
+Shadowrocket  https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Shadowrocket/Shadowrocket.conf
+Quantumult X  https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/QuantumultX/QuantumultX.conf
+Egern         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Egern/Egern.yaml
+Surfboard     https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf
 ```
 
 #### GitHub Raw
 
 ```text
+# 动态覆写脚本
 Clash         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js
 Concord       https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/ConcordRule.js
-Egern         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yaml
-Loon          https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
-Quantumult X  https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/QuantumultX.conf
-Shadowrocket  https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Shadowrocket.conf
-Stash         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yaml
-Surfboard     https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surfboard/Surfboard.conf
+
+# 完整配置文件
 Surge         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surge/Surge.conf
+Stash         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yaml
+Loon          https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
+Shadowrocket  https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Shadowrocket.conf
+Quantumult X  https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/QuantumultX.conf
+Egern         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yaml
+Surfboard     https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surfboard/Surfboard.conf
 ```
 
 </details>
@@ -77,36 +102,35 @@ Surge         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/S
 
 ---
 
-## 独立规则订阅
+## 规则集订阅
 
-编译产物每日自动推送至独立孤儿分支 `@rules`，提供 **26 个规则集 × 6 种原生格式**（含 22 个原子域名集、聚合流媒体 `tv` 及 3 个 IP 集）。完整索引见 [规则集目录](./rules/README.md)，增补或剔除规则见 [自定义补丁说明](./rules/custom/README.md)。
+独立孤儿分支 `@rules` 每日自动构建 **26 个规则集 × 6 种原生格式**（含 22 个原子域名集、聚合流媒体 `tv` 与 3 个 IP 集）。无需使用本仓完整配置也可单独引用任意规则集，完整清单与补丁规范详见 [规则集目录](./rules/README.md) 与 [自定义补丁说明](./rules/custom/README.md)。
 
-| 格式目录 | 适用客户端 / 内核 | CDN 订阅路径模板 |
-| :--- | :--- | :--- |
-| `mrs` | Clash（mihomo 内核）、Concord、Stash | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/<domain\|ip>/<id>.mrs` |
-| `sing-box` | sing-box 1.8+ | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/sing-box/<domain\|ip>/<id>.srs` |
-| `surge` | Loon、Surge / Surfboard / Shadowrocket IP 集 | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/surge/<id>.list` |
-| `domain-set` | Surge、Surfboard、Shadowrocket 纯域名集 | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/domain-set/<id>.list` |
-| `quantumult-x` | Quantumult X（全量 `opt-parser=false`） | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/quantumult-x/<id>.list` |
-| `egern` | Egern | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/<id>.yaml` |
+```text
+BASE = https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules
+# 亦可替换为 GitHub Raw：https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules
+
+$BASE/mrs/{domain|ip}/<id>.mrs        # Clash（mihomo 内核）/ Concord / Stash
+$BASE/sing-box/{domain|ip}/<id>.srs   # sing-box 1.8+
+$BASE/domain-set/<id>.list            # Surge / Surfboard / Shadowrocket 纯域名集
+$BASE/surge/<id>.list                 # Loon 与各端 IP 集（含 cn-ip-no-resolve.list）
+$BASE/quantumult-x/<id>.list          # Quantumult X（全量原生 opt-parser=false）
+$BASE/egern/<id>.yaml                 # Egern 原生 YAML 规则集
+```
 
 ---
 
-## 架构说明
+## 仓库结构
 
 ```text
-MetaCubeX + AWAvenue + rules/custom/ ─▶ 统一 IR 规范化 ─▶ 6 格式编译 & 熔断校验 ─▶ @rules 分支 ─▶ 9 端同构分流
+clients/            # 9 端客户端配置、覆写脚本与独立说明文档
+rules/              # 上游规则清单（manifest.json）与自定义增删补丁
+scripts/            # 零外部依赖的规则编译引擎、离线回归校验与外链巡检
+docs/               # 头图视觉资产、系统架构说明与客户端能力矩阵
+.github/workflows/  # 离线校验、每日规则编译发布与每周外链巡检工作流
 ```
 
-| 维度 | 设计摘要 |
-| :--- | :--- |
-| **规则同源** | 统一以 `MetaCubeX/meta-rules-dat` 与 `TG-Twilight/AWAvenue-Ads-Rule` 为双上游，叠加 `rules/custom/` 补丁，经去重与父后缀覆盖剪枝后单源多端编译，并内置骤降超 50% 安全熔断 |
-| **同构分流** | 全 9 端对齐 19 条远程规则顺序：`ads` → `synology` → `[NTP]` → 常用平台 → `ai`（优先于 `github`）→ 聚合 `tv` → `proxy` → 完整 `cn` + 本仓 `cn-ip` → `兜底` |
-| **原生性能** | Clash / Concord / Stash 采用二进制 `.mrs`；Surge / Surfboard / Shadowrocket 域名集全用 `DOMAIN-SET`；Quantumult X 全部 `opt-parser=false`；Loon 彻底免外部 MMDB |
-| **DNS 与防回环** | 全端配置加密 DNS、统一 `real-ip` 白名单（仅返回真实 IP，不改变分流策略）、局域网 / Portal 系统 DNS 定向、防代理回环与按端适配的 QUIC 治理 |
-| **策略组体系** | 静态配置标配 HK / JP / SG / TW / US 地区测速组，Clash 与 Concord 支持按订阅动态建组（最高 23 地区）；内置 13 个独立业务组并统一过滤非节点信息条目 |
-
-完整构建管线与安全设计见 [系统架构](./docs/architecture.md)，各端最低版本、DoH3 / DoQ、QUIC 与 `no-resolve` 语义差异见 [客户端能力矩阵](./docs/client-capability-matrix.md)。
+延伸阅读：[系统架构与编译管线](./docs/architecture.md) · [客户端能力矩阵](./docs/client-capability-matrix.md) · [规则集完整目录](./rules/README.md) · [自定义补丁指南](./rules/custom/README.md)
 
 ---
 
@@ -129,7 +153,7 @@ MetaCubeX + AWAvenue + rules/custom/ ─▶ 统一 IR 规范化 ─▶ 6 格式�
 </details>
 
 <details>
-<summary><b>如何在本地校验配置、试跑规则编译或巡检外链？</b></summary>
+<summary><b>如何在本地执行零依赖校验、试跑规则编译或巡检外链？</b></summary>
 <br />
 
 仓库所有工程脚本均为零外部依赖的 Node.js ES Module，可在根目录直接运行：
