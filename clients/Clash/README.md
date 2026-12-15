@@ -6,17 +6,21 @@
 
 ## 导入链接
 
-```text
-# CDN 镜像（国内推荐）
-https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.js
+**CDN 镜像（国内推荐）**
 
-# GitHub 直链
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.js
+```
+
+**GitHub 原链**
+
+```text
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js
 ```
 
 ## 使用步骤
 
-1. 在客户端的「扩展脚本」或「覆写」页面新建远程脚本，填入上方任一链接（或复制 [ClashRule.js](./ClashRule.js) 内容到本地脚本）。
+1. 在客户端的「扩展脚本」或「覆写」页面新建远程脚本，粘贴上方任一链接（或复制 [ClashRule.js](./ClashRule.js) 内容到本地脚本）。
 2. 将该脚本绑定到你的节点订阅并保存。
 3. 刷新订阅，首次启动后在日志中确认规则集下载完成即可。
 
@@ -37,16 +41,19 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule
 
 如需微调行为，可改用本地脚本并修改 [ClashRule.js](./ClashRule.js) 顶部常量：
 
-- `CDN_PREFIX`（默认 `"https://cdn.jsdmirror.com/gh"`）：规则集与图标镜像前缀，遇到限流时可整体替换。
-- `DEFAULT_IP_VERSION`（默认 `"dual"`）：节点双栈偏好，可选 `dual`、`ipv6-prefer`、`ipv4-prefer`。
-- `REGION_MIN_NODES`（默认 `2`）：自动创建地区测速组所需的最低节点数。
-- `RS_INTERVAL`（默认 `604800`）：常规规则集更新间隔（秒，默认 7 天）。
-- `ADS_INTERVAL`（默认 `86400`）：广告规则集 `ads-domain` 更新间隔（秒，默认 1 天）。
-- `CN_DNS_DOH` / `CN_DNS_PLAIN`：国内加密 DNS 与引导/直连明文 DNS 列表。
-- `TEST_URL_PROXY`（默认 `"https://www.gstatic.com/generate_204"`）：地区组测速地址。
-- `PREFER_H3`（默认 `false`）：是否为 DoH 尝试 HTTP/3，UDP 受限网络建议关闭。
-- `BLOCK_QUIC`（默认 `false`）：是否阻断境外 UDP 443 迫使回退 TCP（不影响国内直连），仅在节点不支持 UDP 时开启。
-- `INHERIT_SUB_DNS`（默认 `false`）：是否继承无 `fallback` 订阅的全局 `nameserver`，默认锁定海外代理 DoH 防止泄漏。
+| 参数 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `CDN_PREFIX` | `"https://cdn.jsdmirror.com/gh"` | 规则集与图标镜像前缀，限流时可整体替换 |
+| `DEFAULT_IP_VERSION` | `"dual"` | 双栈策略：`dual` / `ipv6-prefer` / `ipv4-prefer` |
+| `REGION_MIN_NODES` | `2` | 自动创建地区测速组的最低节点数 |
+| `RS_INTERVAL` | `604800` | 常规规则集更新周期（秒，默认 7 天） |
+| `ADS_INTERVAL` | `86400` | 广告规则集 `ads-domain` 更新周期（秒，默认 1 天） |
+| `CN_DNS_DOH` | `223.5.5.5` / `1.12.12.12` DoH | 国内域名与默认节点解析使用的加密 DNS |
+| `CN_DNS_PLAIN` | `223.5.5.5` / `119.29.29.29` | 引导 DNS 与直连兜底明文 DNS |
+| `TEST_URL_PROXY` | `gstatic.com/generate_204` | 地区组延迟测速地址 |
+| `PREFER_H3` | `false` | DoH 尝试 HTTP/3，UDP 受限网络建议关闭 |
+| `BLOCK_QUIC` | `false` | 阻断境外 UDP 443 回退 TCP（不影响国内直连） |
+| `INHERIT_SUB_DNS` | `false` | 是否继承无 `fallback` 订阅的全局 DNS（默认关闭防泄漏） |
 
 **自定义国内直连域名解析**：少数冷门国内站点若未被 `cn-domain` 收录而分配到海外 CDN，可在 `params.dns["nameserver-policy"]` 中补充：
 

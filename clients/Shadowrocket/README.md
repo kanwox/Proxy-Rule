@@ -6,11 +6,15 @@
 
 ## 导入链接
 
-```text
-# CDN 镜像（推荐）
-https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Shadowrocket/Shadowrocket.conf
+**CDN 镜像（国内推荐）**
 
-# GitHub 直链
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Shadowrocket/Shadowrocket.conf
+```
+
+**GitHub 原链**
+
+```text
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Shadowrocket.conf
 ```
 

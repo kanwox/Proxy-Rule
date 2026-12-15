@@ -14,9 +14,10 @@
 [![MIT License](https://img.shields.io/github/license/kanwox/Proxy-Rule?style=flat-square&label=License&labelColor=334155&color=475569)](./LICENSE)
 
 <p>
-  <a href="#选择客户端">选择客户端</a> ·
+  <a href="#核心优势">核心优势</a> ·
+  <a href="#快速获取">快速获取</a> ·
   <a href="#独立规则订阅">独立规则订阅</a> ·
-  <a href="#仓库说明">仓库说明</a> ·
+  <a href="#仓库结构">仓库结构</a> ·
   <a href="#常见问题">常见问题</a>
 </p>
 
@@ -24,60 +25,134 @@
 
 ---
 
-## 为什么用这套配置
+## 核心优势
 
-- **规则全自托管**：只取材 MetaCubeX 与秋风广告规则两个上游，每天自动清理、校验并发布到独立 `rules` 分支，不再受第三方规则失效或内容漂移影响。
-- **原生格式不折腾**：同一份规则直接输出 6 种客户端原生格式——二进制 `.mrs` / `.srs`、纯域名 `DOMAIN-SET`、Quantumult X 免解析器直读、Loon 免外部 GeoIP 数据库。
-- **全端分流习惯一致**：9 款客户端使用统一的地区测速组、13 个常用业务分组与相同的分流顺序，在手机与电脑之间切换无需重新适应。
+| 特点 | 说明 |
+| :--- | :--- |
+| **规则自托管** | 双上游每日自动构建至 `rules` 分支，稳定可控 |
+| **原生高性能** | 直接编译 6 种客户端原生格式，无需中转解析 |
+| **全端一致** | 9 款客户端统一地区测速组与 13 个业务分组 |
+| **开箱即用** | 内置加密 DNS 与防回环，填入订阅即可启用 |
 
 ---
 
-## 选择客户端
+## 快速获取
+
+默认提供国内访问更稳的 jsdMirror CDN 链接，点击每条链接右上角复制图标即可直接粘贴导入；如需 GitHub 原链，可展开下方原链区或进入对应使用说明。
 
 ### 覆写脚本
 
-导入脚本后自动识别节点订阅，按地区动态生成测速组与完整分流规则。
+#### Clash · mihomo 内核（Clash Verge Rev / Clash Party / FlClash） · [使用说明](./clients/Clash/README.md) · [查看源码](./clients/Clash/ClashRule.js)
 
-- **Clash**（mihomo 内核，适合 Clash Verge Rev / Clash Party / FlClash）— [获取脚本](./clients/Clash/ClashRule.js) · [使用说明](./clients/Clash/README.md)
-- **Concord**（上游 [`concord-net/concord`](https://github.com/concord-net/concord)）— [获取脚本](./clients/Concord/ConcordRule.js) · [使用说明](./clients/Concord/README.md)
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.js
+```
+
+#### Concord · 上游 [concord-net/concord](https://github.com/concord-net/concord) · [使用说明](./clients/Concord/README.md) · [查看源码](./clients/Concord/ConcordRule.js)
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Concord/ConcordRule.js
+```
 
 ### 完整配置
 
-开箱即用，标配 HK / JP / SG / TW / US 地区组与 13 个业务组，导入后填入节点订阅即可。
-
-- **Surge**（iOS / Mac）— [配置文件](./clients/Surge/Surge.conf) · [使用说明](./clients/Surge/README.md)
-- **Stash**（iOS / macOS / tvOS）— [配置文件](./clients/Stash/Stash.yaml) · [使用说明](./clients/Stash/README.md)
-- **Loon**（iOS / macOS / tvOS，免外部数据库）— [配置文件](./clients/Loon/Loon.conf) · [使用说明](./clients/Loon/README.md)
-- **Shadowrocket**（iOS / macOS / tvOS）— [配置文件](./clients/Shadowrocket/Shadowrocket.conf) · [使用说明](./clients/Shadowrocket/README.md)
-- **Quantumult X**（iOS / macOS / tvOS）— [配置文件](./clients/QuantumultX/QuantumultX.conf) · [使用说明](./clients/QuantumultX/README.md)
-- **Egern**（iOS / macOS / tvOS）— [配置文件](./clients/Egern/Egern.yaml) · [使用说明](./clients/Egern/README.md)
-- **Surfboard**（Android）— [配置文件](./clients/Surfboard/Surfboard.conf) · [使用说明](./clients/Surfboard/README.md)
-
-<details>
-<summary>展开复制所有直链（CDN 镜像 / GitHub 原链）</summary>
+#### Surge · iOS / Mac · [使用说明](./clients/Surge/README.md) · [查看原件](./clients/Surge/Surge.conf)
 
 ```text
-# jsdMirror CDN（国内网络推荐）
-Clash         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.js
-Concord       https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Concord/ConcordRule.js
-Surge         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surge/Surge.conf
-Stash         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Stash/Stash.yaml
-Loon          https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Loon/Loon.conf
-Shadowrocket  https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Shadowrocket/Shadowrocket.conf
-Quantumult X  https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/QuantumultX/QuantumultX.conf
-Egern         https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Egern/Egern.yaml
-Surfboard     https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surge/Surge.conf
+```
 
-# GitHub 原链
-Clash         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js
-Concord       https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/ConcordRule.js
-Surge         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surge/Surge.conf
-Stash         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yaml
-Loon          https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
-Shadowrocket  https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Shadowrocket.conf
-Quantumult X  https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/QuantumultX.conf
-Egern         https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yaml
-Surfboard     https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surfboard/Surfboard.conf
+#### Stash · iOS / macOS / tvOS · [使用说明](./clients/Stash/README.md) · [查看原件](./clients/Stash/Stash.yaml)
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Stash/Stash.yaml
+```
+
+#### Loon · iOS / macOS / tvOS（免外部数据库） · [使用说明](./clients/Loon/README.md) · [查看原件](./clients/Loon/Loon.conf)
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Loon/Loon.conf
+```
+
+#### Shadowrocket · iOS / macOS / tvOS · [使用说明](./clients/Shadowrocket/README.md) · [查看原件](./clients/Shadowrocket/Shadowrocket.conf)
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Shadowrocket/Shadowrocket.conf
+```
+
+#### Quantumult X · iOS / macOS / tvOS · [使用说明](./clients/QuantumultX/README.md) · [查看原件](./clients/QuantumultX/QuantumultX.conf)
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/QuantumultX/QuantumultX.conf
+```
+
+#### Egern · iOS / macOS / tvOS · [使用说明](./clients/Egern/README.md) · [查看原件](./clients/Egern/Egern.yaml)
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Egern/Egern.yaml
+```
+
+#### Surfboard · Android · [使用说明](./clients/Surfboard/README.md) · [查看原件](./clients/Surfboard/Surfboard.conf)
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Surfboard/Surfboard.conf
+```
+
+<details>
+<summary>展开获取 GitHub 原链（每条独立一键复制）</summary>
+
+#### Clash
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js
+```
+
+#### Concord
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/ConcordRule.js
+```
+
+#### Surge
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surge/Surge.conf
+```
+
+#### Stash
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yaml
+```
+
+#### Loon
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
+```
+
+#### Shadowrocket
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Shadowrocket.conf
+```
+
+#### Quantumult X
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/QuantumultX.conf
+```
+
+#### Egern
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yaml
+```
+
+#### Surfboard
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surfboard/Surfboard.conf
 ```
 
 </details>
@@ -86,23 +161,32 @@ Surfboard     https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/S
 
 ## 独立规则订阅
 
-编译产物每天自动更新至 `rules` 分支，共包含 26 个规则集与 6 种格式。即使不使用本仓库的完整配置，也可以按下面路径单独引用，完整列表见 [规则集目录](./rules/README.md) 与 [自定义补丁](./rules/custom/README.md)。
+`rules` 分支每日更新 26 个规则集 × 6 种原生格式，可脱离本仓完整配置单独引用，详见 [规则集目录](./rules/README.md) 与 [自定义补丁](./rules/custom/README.md)。
+
+**CDN 基础前缀（国内推荐）**
 
 ```text
-BASE = https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules
-# 亦可替换为 GitHub 原链：https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules
-
-$BASE/mrs/{domain|ip}/<id>.mrs        # Clash（mihomo 内核）/ Concord / Stash
-$BASE/sing-box/{domain|ip}/<id>.srs   # sing-box 1.8+
-$BASE/domain-set/<id>.list            # Surge / Surfboard / Shadowrocket 纯域名集
-$BASE/surge/<id>.list                 # Loon 与各端 IP 规则（含 cn-ip-no-resolve.list）
-$BASE/quantumult-x/<id>.list          # Quantumult X（全量 opt-parser=false）
-$BASE/egern/<id>.yaml                 # Egern 原生 YAML 规则集
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules
 ```
+
+**GitHub 原链基础前缀**
+
+```text
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules
+```
+
+| 格式 | 适用客户端 | 路径结构 |
+| :--- | :--- | :--- |
+| `mrs` | Clash（mihomo 内核）/ Concord / Stash | `mrs/{domain,ip}/<id>.mrs` |
+| `sing-box` | sing-box 1.8+ | `sing-box/{domain,ip}/<id>.srs` |
+| `domain-set` | Surge / Surfboard / Shadowrocket 域名集 | `domain-set/<id>.list` |
+| `surge` | Loon 与各端 IP 规则集 | `surge/<id>.list` |
+| `quantumult-x` | Quantumult X（全量 `opt-parser=false`） | `quantumult-x/<id>.list` |
+| `egern` | Egern | `egern/<id>.yaml` |
 
 ---
 
-## 仓库说明
+## 仓库结构
 
 ```text
 clients/   # 9 款客户端的配置文件、覆写脚本与使用说明
@@ -140,9 +224,9 @@ docs/      # 头图资源、工作原理与各客户端支持说明
 本仓库脚本全部基于 Node.js 内置模块编写，无需安装依赖，在仓库根目录直接运行即可：
 
 ```bash
-node scripts/verify.mjs                                             # 全量离线检查
-node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary    # 试跑规则构建（仅文本格式）
-node scripts/check-urls.mjs                                         # 巡检外链与 Surge 在线校验
+node scripts/verify.mjs
+node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary
+node scripts/check-urls.mjs
 ```
 
 </details>

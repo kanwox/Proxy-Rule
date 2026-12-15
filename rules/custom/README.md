@@ -2,22 +2,27 @@
 
 # 自定义规则补丁
 
-如果想在不动上游仓库的前提下，给某个规则集临时补充域名，或放行误杀的网址，可以直接在 `rules/custom/` 下维护补丁文件。补丁会在编译前统一生效，一次改动会自动同步到全部 6 种客户端格式。
+如需在不修改上游仓库的前提下给某个规则集补充域名或放行误杀网址，可在 `rules/custom/` 下维护补丁文件。补丁会在编译前统一生效，一次修改自动同步至全部 6 种客户端格式。
 
-## 使用方法（3 步）
+## 目录约定
 
-1. **查看目标规则集 ID**：在 [rules/manifest.json](../manifest.json) 中找到想调整的规则集 `id`（例如 `ads`、`ai`、`proxy`、`tv`、`telegram-ip`）。
-2. **按需新增或编辑补丁文件**：
-   - **追加规则**：在 `rules/custom/extra/` 下新建 `<id>.txt`（例如 `extra/ai.txt`），可参考模板 [extra/custom.txt](extra/custom.txt)。
-   - **剔除误杀**：在 `rules/custom/exclude/` 下新建或编辑 `<id>.txt`（仓库已预置广告白名单 [exclude/ads.txt](exclude/ads.txt)）。
-3. **本地验证后提交**：运行下方命令确认格式无误，推送到主分支后会在下次自动同步时一并生效。
+| 路径 | 作用 | 示例 |
+| --- | --- | --- |
+| `rules/custom/extra/<id>.txt` | 向对应规则集追加条目 | [extra/custom.txt](extra/custom.txt) |
+| `rules/custom/exclude/<id>.txt` | 从对应规则集放行误杀条目 | [exclude/ads.txt](exclude/ads.txt) |
+
+## 使用步骤
+
+1. 在 [rules/manifest.json](../manifest.json) 中找到目标规则集 `id`（例如 `ads`、`ai`、`proxy`、`tv`、`telegram-ip`）。
+2. 在 `extra/` 或 `exclude/` 下新建或编辑对应的 `<id>.txt` 文件，按行填写域名或 IP 网段。
+3. 运行下方本地验证命令确认无语法错误，提交推送到主分支后将在下次同步时自动生效。
 
 > [!NOTE]
-> 聚合规则集 `tv` 会先合并 5 个流媒体子集，再应用 `extra/tv.txt` 与 `exclude/tv.txt`。若存在重复条目或已被上级后缀包含的子域名，脚本会在编译时自动去重精简。
+> 聚合规则集 `tv` 会先合并 5 个流媒体子集，再应用 `extra/tv.txt` 与 `exclude/tv.txt`。重复条目与已被上级后缀覆盖的子域名会在构建时自动去重精简。
 
 ## 支持写法
 
-每行一条规则，`#` 开头为注释，支持域名后缀、精确域名与 IP 网段：
+每行一条规则，`#` 开头为注释：
 
 ```text
 # 域名后缀（匹配根域名及全部子域名，+. 与 . 效果一致）
@@ -41,9 +46,9 @@ DOMAIN,exact.example.com
 ## 本地验证
 
 ```bash
-# 运行离线校验（检查语法、补丁解析与全仓规范）
 node scripts/verify.mjs
+```
 
-# 实测拉取上游并叠加补丁编译（跳过二进制步骤）
+```bash
 node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary
 ```

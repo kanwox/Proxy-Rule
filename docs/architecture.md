@@ -47,10 +47,19 @@ flowchart LR
   CHECK --> PUB["发布至 rules 分支"]
 ```
 
-- **清单驱动（`rules/manifest.json`）**：声明 2 个上游来源与全部 26 个规则集（22 个域名集、1 个合并流媒体集 `tv`、3 个 IP 集），并明确 `private-ip` 不输出到 Quantumult X、`cn-ip` 额外为 Surfboard 生成带 `no-resolve` 的版本。
+- **清单驱动（`rules/manifest.json`）**：声明 2 个上游来源与全部 26 个规则集，并明确 `private-ip` 不输出到 Quantumult X、`cn-ip` 额外为 Surfboard 生成带 `no-resolve` 的版本。
 - **清洗与补丁（`scripts/rules/parsers.mjs`）**：统一解析域名与 IP 网段，合并 `rules/custom/extra/` 增补条目、剔除 `rules/custom/exclude/` 白名单误杀，再去重排序并移除被父后缀覆盖的多余子域名。
 - **多格式编译（`scripts/rules/compilers.mjs`）**：基于同一份清洗结果直接输出 6 种客户端原生格式，并调用官方 `mihomo` 与 `sing-box` 二进制工具生成 `.mrs` 与 `.srs`。
 - **发布前自动体检（`scripts/rules/validate.mjs`）**：检查每份产物的条目下限、语法、`.mrs` / `.srs` 文件魔数，拦截 Quantumult X 中的回环段与 `no-resolve`；若任一规则集条目数相比上次骤降超过 50%，立即中止发布，避免上游异常影响客户端。
+
+## 规则集构成
+
+| 分类 | 数量 | 包含规则集 | 说明 |
+| :--- | :---: | :--- | :--- |
+| 业务域名 | 21 | `private`、`synology`、`ai`、`github`、`google`、`apple`、`microsoft`、`youtube`、`twitter`、`tiktok`、`telegram`、`spotify`、`steam`、`paypal`、`netflix`、`disney`、`primevideo`、`apple-tvplus`、`hbo`、`proxy`、`cn` | 源自 MetaCubeX，输出全 6 种格式 |
+| 广告域名 | 1 | `ads` | 源自秋风广告规则，叠加白名单补丁 |
+| 聚合流媒体 | 1 | `tv` | 合并 5 个流媒体规则集，简化客户端配置 |
+| IP 网段 | 3 | `private-ip`、`telegram-ip`、`cn-ip` | `private-ip` 排除 QX；`cn-ip` 另出无解析版 |
 
 ## 自动化与离线检查
 

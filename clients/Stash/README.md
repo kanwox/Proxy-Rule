@@ -6,11 +6,15 @@
 
 ## 导入链接
 
-```text
-# CDN 镜像（国内推荐）
-https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Stash/Stash.yaml
+**CDN 镜像（国内推荐）**
 
-# GitHub 直链
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Stash/Stash.yaml
+```
+
+**GitHub 原链**
+
+```text
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yaml
 ```
 
@@ -44,6 +48,6 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yam
 - **切换为 `smart` 智能组（5.1+）**：`iOS / tvOS / macOS 5.1+` 可参考配置文件中地区组旁的注释示例，将 `type: url-test` 改为 `type: smart`。
 - **提前拦截广告（5.0+）**：`5.0+` 可在 `RULE-SET,ads-domain,REJECT-DROP,no-track` 末尾按需追加 `,pre-matching`；也可配合 [带参数覆写（`.stoverride`）](https://stash.wiki/configuration/override) 在线跟随配置更新。
 - **单节点放行代理 QUIC**：默认会拦截代理 QUIC，如需针对特定节点放行可设置 `block-quic: off`（详见 [Stash 协议说明](https://stash.wiki/proxy-protocols/proxy-types)）。
-- **海外 App 推送与镜像排障**：海外推送异常可参考 [Stash 推送指引](https://stash.wiki/faq/ios-push-notifications)；首次拉取若个别文件出现 `403`，多为 `cdn.jsdmirror.com` 瞬时限流，稍后重试或改用 GitHub 直链即可。
+- **海外 App 推送与镜像排障**：海外推送异常可参考 [Stash 推送指引](https://stash.wiki/faq/ios-push-notifications)；首次拉取若个别文件出现 `403`，多为 `cdn.jsdmirror.com` 瞬时限流，稍后重试或改用 GitHub 原链即可。
 
 </details>

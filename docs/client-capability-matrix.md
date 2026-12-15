@@ -4,6 +4,20 @@
 
 本页集中记录 9 款客户端的最低版本、规则格式、去广告与 DNS 策略以及 QUIC 行为差异，方便查阅和排障。所有远程规则均由本仓库每日自动更新的 `rules` 分支提供。
 
+## 快速对照
+
+| 客户端 | 最低版本 | 规则格式 | 去广告 | QUIC 策略 |
+| :--- | :--- | :--- | :--- | :--- |
+| **Clash** | mihomo 1.19.27+ | `.mrs` | DNS + 规则 | 默认放行（可开） |
+| **Concord** | Concord 内核 | `.mrs` | DNS + 规则 | 默认放行（可开） |
+| **Stash** | iOS 3.6+ / 4.3+ | `.mrs` | DNS + 规则 | 仅拦截代理 |
+| **Egern** | 全 Apple 平台 | Egern YAML | DNS + 规则 | TCP 拦 / UDP 放 |
+| **Surge** | iOS 5.14.6+ | `DOMAIN-SET` | 预匹配拒答 | S5 拦截 / S6 自适应 |
+| **Surfboard** | Android 2.36.0+ | `DOMAIN-SET` | 规则层拦截 | 规则层阻断 |
+| **Loon** | iOS 3.2.5+ | Surge list | DNS + 规则 | 仅拦截代理 |
+| **Shadowrocket** | iOS 2.2.66+ | `DOMAIN-SET` | 规则层拦截 | 仅拦截代理 |
+| **Quantumult X** | 1.5.2+（推 1.5.6+） | QX 原生 list | DNS + 规则 | 全局阻断（可关） |
+
 ## 各客户端支持详情
 
 ### Clash

@@ -6,11 +6,15 @@
 
 ## 导入链接
 
-```text
-# CDN 镜像（国内推荐）
-https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Egern/Egern.yaml
+**CDN 镜像（国内推荐）**
 
-# GitHub 直链
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Egern/Egern.yaml
+```
+
+**GitHub 原链**
+
+```text
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yaml
 ```
 
