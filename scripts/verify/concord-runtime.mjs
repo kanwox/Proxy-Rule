@@ -729,4 +729,39 @@ check("concord-contract: 无可用节点时提示一次", () => {
     assert.ok(warnings[0].includes("REJECT"), "提示应说明 REJECT 占位");
     assert.deepEqual(out["proxy-groups"].find(g => g.name === "静态").proxies, ["REJECT"]);
 });
+
+check("concord-contract: 应用组 default-selected 生效且保持 proxies 顺序不变", () => {
+    const { main } = loadConcord();
+    const withUs = main({
+        proxies: [
+            { ...C_OK, name: "HK 01", server: "1.1.1.1" },
+            { ...C_OK, name: "HK 02", server: "1.1.1.2" },
+            { ...C_OK, name: "US 01", server: "1.1.1.3" },
+            { ...C_OK, name: "US 02", server: "1.1.1.4" }
+        ]
+    });
+    const aiWithUs = withUs["proxy-groups"].find(g => g.name === "AI");
+    const appleWithUs = withUs["proxy-groups"].find(g => g.name === "Apple");
+    const msWithUs = withUs["proxy-groups"].find(g => g.name === "Microsoft");
+    const ytWithUs = withUs["proxy-groups"].find(g => g.name === "YouTube");
+
+    assert.equal(aiWithUs["default-selected"], "US", "AI 在存在 US 组时应默认选中 US");
+    assert.equal(appleWithUs["default-selected"], "直连", "Apple 应默认选中直连");
+    assert.equal(msWithUs["default-selected"], "直连", "Microsoft 应默认选中直连");
+    assert.equal(ytWithUs["default-selected"], undefined, "未配置默认项的策略组不应输出 default-selected");
+    assert.deepEqual(aiWithUs.proxies.slice(0, 4), ["主代理", "直连", "HK", "US"], "AI 的 proxies 顺序不应被改变");
+    assert.deepEqual(appleWithUs.proxies.slice(0, 2), ["主代理", "直连"], "Apple 的 proxies 顺序不应被改变");
+    assert.deepEqual(msWithUs.proxies.slice(0, 2), ["主代理", "直连"], "Microsoft 的 proxies 顺序不应被改变");
+
+    const withoutUs = main({
+        proxies: [
+            { ...C_OK, name: "HK 01", server: "1.1.1.1" },
+            { ...C_OK, name: "HK 02", server: "1.1.1.2" }
+        ]
+    });
+    const aiNoUs = withoutUs["proxy-groups"].find(g => g.name === "AI");
+    assert.equal(aiNoUs["default-selected"], undefined, "缺少 US 组时 AI 不应输出悬空的 default-selected");
+    assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Apple")["default-selected"], "直连");
+    assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Microsoft")["default-selected"], "直连");
+});
 }

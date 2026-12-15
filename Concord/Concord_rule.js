@@ -1076,11 +1076,11 @@ function main(params, profileName) {
     ];
 
     const apps = [
-        { name: "AI", icon: "ChatGPT.png" },
-        { name: "Apple", icon: "Apple.png" },
+        { name: "AI", icon: "ChatGPT.png", defaultSelected: "US" },
+        { name: "Apple", icon: "Apple.png", defaultSelected: "直连" },
         { name: "GitHub", icon: "GitHub.png" },
         { name: "Google", icon: "Google_Search.png" },
-        { name: "Microsoft", icon: "Microsoft.png" },
+        { name: "Microsoft", icon: "Microsoft.png", defaultSelected: "直连" },
         { name: "PayPal", icon: "PayPal.png" },
         { name: "Spotify", icon: "Spotify.png" },
         { name: "Steam", icon: "Steam.png" },
@@ -2256,11 +2256,15 @@ function main(params, profileName) {
 
     // App 策略组：proxies 前列为切换目标，后列订阅节点本身，两者缺一不可
     apps.forEach(app => {
+        const appProxies = [...appProxiesList, ...usableNames];
         groups.push({
             name: app.name,
             type: "select",
+            ...(app.defaultSelected && appProxies.includes(app.defaultSelected)
+                ? { "default-selected": app.defaultSelected }
+                : {}),
             icon: qureIcon(app.icon),
-            proxies: [...appProxiesList, ...usableNames]
+            proxies: appProxies
         });
     });
 
