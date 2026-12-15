@@ -1,52 +1,43 @@
-[← 返回主页](../../README.md) · [规则集目录](../../rules/README.md) · [客户端能力矩阵](../../docs/client-capability-matrix.md)
+[← 返回首页](../../README.md) · [规则集目录](../../rules/README.md) · [客户端支持说明](../../docs/client-capability-matrix.md)
 
 # Loon
 
-适用于 Loon 客户端（iOS 3.2.5 (789)+ / macOS / tvOS）。
+适用于 Loon 客户端（最低 iOS 3.2.5 (789)+ / macOS / tvOS）。
 
----
+## 导入链接
 
-## 📥 导入链接
+```text
+# CDN 镜像（推荐）
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Loon/Loon.conf
 
-<div align="center">
+# GitHub 直链
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
+```
 
-| 类型 | 链接 |
-| :---: | :---: |
-| **直达链接** | `https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf` |
-| **镜像链接** | `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Loon/Loon.conf` |
+## 使用步骤
 
-</div>
+1. 下载并打开 [Loon.conf](./Loon.conf)。
+2. 在 `[Remote Proxy]` 下找到 `机场订阅`，将 `订阅链接填写处` 替换为你的真实订阅链接。
+3. 导入 Loon 客户端并启用配置。
 
----
+## 主要特点
 
-## 📖 使用方法
+- **免外部数据库**：不依赖 GeoIP 或 ASN 数据库，无需额外下载大体积文件，启动和更新更轻快。
+- **自动筛点与测速**：自动剔除流量、到期等提示节点，五个地区组使用 `url-test` 自动择优，默认阻断代理 QUIC 减少弱网视频卡顿。
+- **加密 DNS 与内网兼容**：优先使用 DoH3 / DoH 解析并保留系统 DNS 兜底，内置局域网、认证页与常用服务直连白名单，兼顾速度与内网连通。
+- **全自托管规则**：19 组远程规则全部由本仓库每日自动更新，涵盖广告拦截、AI、聚合流媒体、国内域名与大陆 IP，无需额外拼凑第三方链接。
 
-1. 打开 [Loon.conf](./Loon.conf)。
-2. 将 `[Remote Proxy]` 下 `机场订阅` 中的 `订阅链接填写处` 替换为真实订阅：
-   ```ini
-   [Remote Proxy]
-   机场订阅 = 你的真实订阅链接,parser-enabled=false,...
-   ```
-3. 导入 Loon 客户端并启用。
+## 注意事项
 
-> [!TIP]
-> 若机场仅提供 Clash YAML 格式订阅，请在 `[General]` 中配置 `resource-parser`（如 Sub-Store 解析脚本），并将该订阅行的 `parser-enabled=false` 改为 `parser-enabled=true`。
+- **Clash 格式订阅**：默认不加载外部解析脚本；如果机场仅提供 Clash YAML 订阅，请先在 `[General]` 配置解析器，再将订阅行的 `parser-enabled=false` 改为 `true`。
+- **地区组显示**：Loon 不支持隐藏策略组，HK / JP / SG / TW / US 五个地区测速组会直接显示在主界面，属正常现象。
 
----
+<details>
+<summary>进阶配置与可调参数</summary>
 
-## ✨ 核心特性
+- **单独指定订阅解析 DNS**：Loon `3.5.2 (996)+` 可在 `[Remote Proxy]` 订阅行追加 `server-dns="..."`，为节点域名指定独立解析服务器。
+- **减少 WebRTC IP 泄漏**：取消 `[General]` 中 `# disable-stun = true` 的注释可拦截 STUN 探测（注意可能影响 FaceTime、P2P 联机或视频会议打洞）。
+- **替换为系统图标**：若不想加载外部图标，可将策略组中的 `img-url` 替换为 Loon 内置 SF Symbols（例如 `img-url=network.system`）。
+- **拉取限流排障**：首次同时更新多条规则时若遇镜像站偶发 `403`，稍后分批刷新，或将链接前缀替换为 `https://raw.githubusercontent.com/`。
 
-- **节点过滤与测速**：通过 `[Remote Filter]` 正则筛选节点，五大地区组使用 `url-test` 自动测速（Loon 不支持隐藏地区策略组，五大地区组将在客户端界面中显示）；`[Remote Proxy]` 默认开启 `block-quic=true` 避免弱 UDP 代理卡顿；国旗图标已锁定上游具体 commit SHA（如需消除外部图床并发，也可将策略组 `img-url` 替换为 Loon 原生 SF Symbols，例如 `img-url=network.system`）。
-- **双栈与加密 DNS**：采用 `ip-mode = dual`、IP-DoH3 + IP-DoH 并保留 `dns-server = system` 作为加密 DNS 失败回落（Loon 官方机制优先使用加密 DNS，不会与普通 DNS 明文竞速，同时保障 Captive Portal 与受限内网可用），搭配 `hijack-dns = *:53`（需 Loon 3.2.5 (789)+）、`[Host]` 局域网与 Captive Portal / LANCache 系统 DNS 定向解析、SNI 嗅探、Fake-IP 白名单（覆盖局域网、NTP、连通性检测、本地回环登录、STUN / 游戏主机、Steam LANCache 与运营商一键登录）以及 DNS 层广告拒答。
-- **全自托管规则集与零 MMDB 依赖**：
-  - 彻底移除 `geoip-url` 与 `ipasn-url`，**无需下载或加载任何 GeoIP / ASN 数据库**，显著降低初始化耗时与内存占用。
-  - `[Rule]` 仅保留防回环、局域网/私网内联规则（带 `no-resolve`）、NTP 直连与 `FINAL,兜底`；`[Remote Rule]` 全部 19 条规则集统一指向本仓库 `rules` 分支自托管的 `surge/*.list`（基于 `MetaCubeX/meta-rules-dat` 与 `AWAvenue-Ads-Rule` 每日构建校验），覆盖 `ads`、`synology`、独立 `telegram-ip`、位于 `github` 之前的 `ai`、聚合 Netflix / Disney+ / Prime Video / Apple TV+ / HBO 的 `tv`、完整 `cn` 域名集，并在末尾通过 `cn-ip.list` 直连大陆 IP，确保不抢先于远程业务与广告规则执行。
-
----
-
-## ⚠️ 注意事项
-
-> [!NOTE]
-> - **进阶订阅解析**：默认不加载外部资源解析脚本（`parser-enabled=false`），需要导入 Clash YAML 订阅时再按需启用 `resource-parser`；Loon `3.5.2 (996)+` 可在 `[Remote Proxy]` 订阅行追加 `server-dns="..."` 独立指定节点域名解析 DNS。
-> - **WebRTC 隐私可选项**：`[General]` 附有 `# disable-stun = true` 注释可选项，取消注释可进一步减少 WebRTC 真实 IP 泄漏（注意可能影响 FaceTime、P2P 游戏联机或视频会议打洞）。
-> - **CDN 限流排障**：首次导入同时拉取多个远程规则与图标时，`cdn.jsdmirror.com` 偶发短时并发 `403` 限流；遇更新失败可稍后分批刷新，或将配置中规则与图标的镜像前缀替换为 `https://raw.githubusercontent.com/...` 直链。
+</details>

@@ -1,34 +1,79 @@
-[← 返回主页](../README.md) · [系统架构](./architecture.md) · [规则集目录](../rules/README.md)
+[← 返回首页](../README.md) · [工作原理](./architecture.md) · [规则集目录](../rules/README.md)
 
-# 客户端能力矩阵
+# 客户端支持说明
 
-本表为本仓库 9 个客户端配置的单一事实对照表，统一记录各端最低版本、DNS 去广告、现代加密 DNS（DoH3 / DoQ）、QUIC 治理、GeoIP / LAN 实现、规则集格式限制以及防回环与 `no-resolve` 语义差异。全 9 端远程规则统一由本仓每日自动构建的独立 `rules` 分支提供。
+本页集中记录 9 款客户端的最低版本、规则格式、去广告与 DNS 策略以及 QUIC 行为差异，方便查阅和排障。所有远程规则均由本仓库每日自动更新的 `rules` 分支提供。
 
-## 9 客户端能力对照
+## 各客户端支持详情
 
-| 客户端 | 最低要求版本 | DNS 层去广告方式与最低版本 | DoH3 / DoQ 支持 | QUIC 治理方式 | GeoIP / LAN 实现方式 | 规则集格式与主要限制 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Clash** | mihomo ≥ 1.19.27（推荐 ≥ 1.19.34） | `nameserver-policy` `rule-set:ads-domain: rcode://name_error` + `fake-ip-filter` 顶置 `RULE-SET,ads-domain,real-ip`（早于 `apple/google/microsoft/ai-domain,fake-ip`），`ADS_INTERVAL = 86400` | 支持 `https://...#h3=true` / `prefer-h3`（可调开关 `PREFER_H3`，默认 `false`）与 `quic://`（**不支持 `h3://` scheme**）；默认国内 IP-DoH + 海外代理 DoH（`INHERIT_SUB_DNS = false` 防泄漏）；`nameserver-policy` 为 NTP 指定明文 IP、为 `.home` / Portal / LANCache 指定 `system://` | 默认放行（`BLOCK_QUIC = false`）；开启后在 NTP 后、业务规则前以 `AND,((DST-PORT,443),(NETWORK,udp),(NOT,((RULE-SET,cn-domain)))),REJECT-DROP` 阻断非国内 UDP/443，不误伤国内直连且防前置业务规则绕过 | 本仓 `rules` 分支 `.mrs`：`private-domain` + `DOMAIN-SUFFIX,home,DIRECT`、`private-ip`（`no-resolve`）、完整 `cn-domain`、本仓 `cn-ip`（无 `no-resolve`）；显式关闭 `geo-auto-update` | 本仓 `mrs/{domain,ip}/*.mrs` 二进制（18 域名集含 `synology` 与聚合 `tv-domain`，外加 3 个 IP 集，核心 `real-ip` 域名内联维护）；仅支持节点平铺订阅（不支持 `proxy-providers`）；按订阅动态建组（最高 23 地区，`url-test`）；SS TLS 插件（`shadow-tls`/`jls`/`restls`）写入顶层 `client-fingerprint`；内置 `TUN + 853` 阻断，Android 勿设严格私人 DNS |
-| **Concord** | Concord 内核客户端（上游 `concord-net/concord`） | `nameserver-policy` `rule-set:ads-domain: rcode://name_error` + `fake-ip-filter` 顶置 `RULE-SET,ads-domain,real-ip`（早于 `apple/google/microsoft/ai-domain,fake-ip`），`ADS_INTERVAL = 86400` | 支持 `https://...#h3=true` / `prefer-h3`（`PREFER_H3` 默认 `false`）与 `quic://`（**不支持 `h3://` scheme**）；默认 `INHERIT_SUB_DNS = false`；过滤内核不支持的 `et://`/`easytier://`/`ts://`/`tailscale://` DNS 协议；`nameserver-policy` 为 NTP 指定明文 IP、为 `.home` / Portal / LANCache 指定 `system://` | 默认放行（`BLOCK_QUIC = false`）；开启后在 NTP 后、业务规则前以 `AND,((DST-PORT,443),(NETWORK,udp),(NOT,((RULE-SET,cn-domain)))),REJECT-DROP` 阻断非国内 UDP/443，不误伤国内直连且防前置业务规则绕过 | 本仓 `rules` 分支 `.mrs`：`private-domain` + `DOMAIN-SUFFIX,home,DIRECT`、`private-ip`（`no-resolve`）、完整 `cn-domain`、本仓 `cn-ip`（无 `no-resolve`）；显式关闭 `geo-auto-update` | 本仓 `mrs/{domain,ip}/*.mrs` 二进制（18 域名集含 `synology` 与聚合 `tv-domain`，外加 3 个 IP 集，核心 `real-ip` 域名内联维护）；仅支持节点平铺订阅；动态建组（最高 23 地区，默认原生 `smart` 并支持 `SMART_POLICY_PRIORITY`，可切 `url-test`）；自动净化不支持的键、`type: tailscale` / `GLOBAL`、`shadowquic` v2、`tun` `bbr3`/`gso: false` 与异常 hosts 环 |
-| **Stash** | iOS / iPadOS / tvOS 3.6+、macOS 4.3+（可选 `pre-matching` / 参数化覆写需 5.0+，`smart` 组需 5.1+） | `nameserver-policy` `'rule-set:ads-domain': ['rcode://name_error']` + `fake-ip-filter` `'rule-set:ads-domain'`（自 iOS/tvOS 3.6+ / macOS 4.3+ 起支持）；规则层 `REJECT-DROP,no-track`（`interval: 86400`，可选 `,pre-matching` 需 5.0+） | `nameserver` 精简为 2 路加密 DNS 并发竞速（`https://223.5.5.5/dns-query#h3=true` + `https://1.12.12.12/dns-query`，符合官方移动端建议，附 DoQ 注释）；`nameserver-policy` 将 `private-domain`、`+.home`、Portal 与 LANCache 指向 `system` | 默认**拦截代理出站 QUIC、放行直连 QUIC**（单节点可通过 `block-quic: off` 放行；内置 QUIC 嗅探，无需 `sniffer:` 块） | 本仓 `rules` 分支 `.mrs`：`private-domain` + `DOMAIN-SUFFIX,home,DIRECT`、`private-ip`（`no-resolve`）、完整 `cn-domain`、本仓 `cn-ip`（**带 `no-resolve`**） | 本仓 `mrs/{domain,ip}/*.mrs` 二进制（18 域名集含 `synology` 与聚合 `tv-domain`，外加 3 个 IP 集）；固定 5 大地区组（`url-test`，5.1+ 可切换 `smart`），全部 `select` 组与地区组均启 `lazy: true` 省电；Tunnel IPv6 需在客户端界面手动开启 |
-| **Egern** | iOS / iPadOS / macOS / tvOS | `dns.forward` 使用本仓 `egern/ads.yaml`（`update_interval: 86400`）并设 `value: reject`；规则层同步 `REJECT` | `dns.upstreams.china` 启用 `h3://223.5.5.5/dns-query` + 2 路 `https://` 竞速；`foreign` 仅用 2 路 `https://`（经 `主代理`，不启 `h3://` 防与 TCP 节点默认 `block_quic` 冲突）；`proxy_nameservers` 直连；`dns.forward` 将局域网 / Portal / LANCache 指向 `system`、本仓 `egern/cn.yaml` 指向 `china` | 原生三层 `block_quic`（`proxy > policy_group > global`）：未显式配置时按协议默认——**TCP 代理协议默认拦截、UDP 代理协议默认放行** | 内联局域网域名与私网/组播 CIDR（`no_resolve: true`，含 `0.0.0.0/8`、`224.0.0.0/4`、`ff00::/8`）；大陆直连使用本仓完整 `egern/cn.yaml` 与 `egern/cn-ip.yaml`（无 `no_resolve`，取代内置 `geoip: CN`） | 全部 19 条远程规则统一采用本仓原生 `egern/*.yaml`（含 `synology`、聚合 `tv`、`ai -> github`、`cn`、`cn-ip` 与带 `no_resolve: true` 的 `telegram-ip`）；固定 5 大地区组（`smart`，附 `priorities` 示例）；HTTP 204 测速；`dns.block_ips` 仅拦截 `0.0.0.0` 防误伤本地回环登录域 |
-| **Surge** | iOS 5.14.6+ / Mac 5.10.3+（`block-quic = all-proxy`；Mac 图标需 6.5.0+；`category=` 需 iOS 5.23+ / Mac 6.10+；Surge 6 即 iOS 6.0+ / Mac 6.11+ 自动启自适应 QUIC） | 规则层 `DOMAIN-SET,...,REJECT,pre-matching,extended-matching,update-interval=86400` 预匹配拒答 + `show-error-page-for-reject = false` | `encrypted-dns-server` 启用 `h3://223.5.5.5/dns-query`，并保留 `https://` 兜底；`[Host]` 将 `*.lan` / `*.home.arpa` / `*.home` / Portal / LANCache 指向 `server:system` | 通过 `#!REQUIREMENT CORE_VERSION>=6011000` 自动适配：Surge 5 维持 `block-quic = all-proxy`，Surge 6 切换 `block-quic = per-policy` 启用原生 `adaptive` 自适应阻断（仅作用于代理出站） | 内置 `RULE-SET,SYSTEM,DIRECT`、`RULE-SET,LAN,DIRECT,no-resolve` 与 `HOSTNAME-TYPE,SIMPLE,DIRECT`（配合 `always-real-ip` `<simple-hostname>`）；大陆直连走本仓 `domain-set/cn.list` 与 `surge/cn-ip.list`（无 `no-resolve`）+ `FINAL,兜底,dns-failed` | 17 个域名规则集全部使用原生 **`DOMAIN-SET`**（本仓 `domain-set/*.list`，含 `synology`、聚合 `tv`、`ai -> github`、`cn`，均启用 `extended-matching`）；2 个 IP 集（`telegram-ip`、`cn-ip`）使用 `RULE-SET`（本仓 `surge/*.list`，不加 `extended-matching`）；固定 5 大地区组使用 `smart`（**Surge iOS `smart` 策略组需有效订阅授权**，无订阅授权请改用 `url-test`）；16 个可见组配置 `category=` |
-| **Surfboard** | Android `2.36.0+`（`update-interval` 始于 `2.35.0`，`encrypted-dns-server` 始于 `2.36.0`，`#!include` 始于 `2.37.0`） | 不支持 DNS 层去广告与 `pre-matching`，仅规则层纯域名 `DOMAIN-SET`（本仓 `domain-set/ads.list`，`update-interval=86400`）`REJECT` 拦截 | `2.36.0+` `encrypted-dns-server` 启用 `h3://223.5.5.5/dns-query`，并保留 `https://` 兜底（亦支持 DoQ / DoT）；`[Host]` 将局域网 / Portal / LANCache 指向 `server:system` | 规则层 `AND,((PROTOCOL,QUIC),(DOMAIN-SUFFIX,googlevideo.com)),REJECT`（置于 `youtube.list` 前）与 `PROTOCOL,QUIC,REJECT`（置于 `cn-ip-no-resolve.list` 后、`FINAL` 前，阻断代理兜底 QUIC；未收录国内新域或切兜底为 `DIRECT` 时亦会回落 TCP） | 内联局域网域名与私网/组播/广播 CIDR（带 `no-resolve`，与 `[General]` `skip-proxy` 双重兜底）；大陆域名采用本仓 `domain-set/cn.list`（`DOMAIN-SET`），大陆 IP 使用本仓 `surge/cn-ip-no-resolve.list`（`RULE-SET`，条目自带 `no-resolve`，取代原生 `GEOIP,CN`） | 17 个域名规则集全部采用原生 **`DOMAIN-SET`**（本仓 `domain-set/*.list`，纯域名高效匹配，含 `synology`、聚合 `tv`、`ai -> github`、`cn`）；2 个 IP 集使用 `RULE-SET`（本仓 `surge/telegram-ip.list` 与 `surge/cn-ip-no-resolve.list`）；**限制**：不支持 `icon-url`、`extended-matching`、`pre-matching` 与 `FINAL dns-failed`（`2.29.3+` 语法接受 `smart` 仅作 `url-test` 别名，无 Surge Smart 算法） |
-| **Loon** | iOS 3.2.5 (789)+ / macOS / tvOS | `domain-reject-mode = DNS` + `dns-reject-mode = NXDOMAIN`（域名命中 `REJECT` 时 DNS 层返 NXDOMAIN） | `doh3-server`（`h3://223.5.5.5/dns-query`）+ `doh-server`（2 路 IP-DoH），并保留 `dns-server = system` 仅作加密 DNS 失败回落（官方优先加密 DNS，不与明文竞速）；`[Host]` 将局域网 / Portal / LANCache 指向 `server:system` | `[Remote Proxy]` 订阅行启用 `block-quic=true`（仅作用于代理出站） | `[Rule]` 内联局域网域名与带 `no-resolve` 私网 CIDR；**彻底取消 `geoip-url` 与外部 MMDB 依赖（零 MMDB）**，大陆直连由 `[Remote Rule]` 末尾本仓 `surge/cn.list` 与 `surge/cn-ip.list`（无 `no-resolve`）接管 | 全部 19 条 `[Remote Rule]` 统一使用本仓 `surge/*.list`（含 `synology`、聚合 `tv`、`ai -> github`、`cn`、`cn-ip` 与带 `no-resolve` 的 `telegram-ip`）；`[Rule]` 本地规则先于 `[Remote Rule]`；`[Remote Rule]` 不支持 `update-interval`；不支持隐藏地区组；默认 `parser-enabled=false` |
-| **Shadowrocket** | iOS 2.2.66 (2649)+（推荐 `2.2.83+` 获稳定 QUIC 阻断）/ macOS / tvOS | 仅规则层纯域名 `DOMAIN-SET`（本仓 `domain-set/ads.list`）`REJECT` 拦截（不附加 `pre-matching` 与 `update-interval`） | `dns-server` 采用 `h3://223.5.5.5/dns-query` + `https://223.5.5.5/dns-query#no-h3` + `https://1.12.12.12/dns-query` 异构 H3/H2 并发（亦支持 `quic://`）；明文国内 DNS 下移至 `fallback-dns-server`；`[Host]` 将局域网 / Portal / LANCache 指向 `server:system` | `[General]` `block-quic = all-proxy`（仅作用于代理出站） | 双栈 `skip-proxy`（含 `fe80::/10`、`fc00::/7`）+ 内联局域网域名与私网 CIDR（`no-resolve`）；大陆直连走本仓 `domain-set/cn.list`（`DOMAIN-SET`）与 `surge/cn-ip.list`（`RULE-SET`，无 `no-resolve`，取代原生 `GEOIP,CN`） | 17 个域名规则集全部使用原生 **`DOMAIN-SET`**（本仓 `domain-set/*.list`，含 `synology`、聚合 `tv`、`ai -> github`、`cn`）；2 个 IP 集使用 `RULE-SET`（本仓 `surge/telegram-ip.list` 与 `surge/cn-ip.list`，不支持 `update-interval`）；自动按 `policy-regex-filter` 筛选客户端全局节点池（业务组保留内联平铺节点 + `policy-select-name=主代理`），免填订阅地址；支持 `hidden=1` |
-| **Quantumult X** | 最低 `1.5.2+`（`udp_drop_list = QUIC`），推荐 `1.5.6 (925)+`（ICMP 快速回退 TCP）；`1.8.0+` 需 iOS 15+ / iPadOS / macOS (Apple Silicon) / tvOS | `dns_reject_domain_behavior = nxdomain`（域名命中 `reject` 时 DNS 层返 NXDOMAIN）；本仓 `quantumult-x/ads.list` 为原生 `HOST` / `HOST-SUFFIX` 格式，统一设 `opt-parser=false`（`update-interval=86400`）免解析器直读 | `[dns]` `doh-server` 配合 `prefer-doh3`（DoH3 优先，自动回退 HTTPS DoH）；`server = /.../system` 定向解析局域网、`localhost`、Portal 与 LANCache | `[general]` `udp_drop_list = QUIC`（**全局隧道阻断，含国内直连 QUIC**；按需可注释关闭） | `[filter_local]` 内联局域网后缀与不含回环段的私网/组播 CIDR（无 `no-resolve`）；大陆直连使用 `[filter_remote]` 末尾本仓 `quantumult-x/cn.list` 与 `quantumult-x/cn-ip.list`；`[dns]` 配置 `circumvent-ipv4-answer = 0.0.0.0` / `circumvent-ipv6-answer = ::`；`excluded_routes` 含 `224.0.0.0/4` 与 IPv4 私网段（**IPv6 CIDR 支持度官方文档未背书，待实机验证**） | 全部 19 条 `[filter_remote]` 统一采用本仓原生 `quantumult-x/*.list`（`HOST` / `HOST-SUFFIX` / `IP-CIDR` / `IP6-CIDR`，含 `synology`、聚合 `tv`、`ai -> github`、`cn`、`cn-ip`），**全部启用 `opt-parser=false`** 且构建期强制禁止 `no-resolve` 与回环 IP 段；`[filter_local]` 本地规则先于 `[filter_remote]`；不支持隐藏地区组；策略组默认 `resource-tag-regex=^All$`（多订阅需修改正则）；`resource_parser_url` 钉死 commit SHA |
+### Clash
 
-## 防回环、`no-resolve` 与 `real-ip` 语义说明
+- **最低版本**：mihomo ≥ 1.19.27（推荐 ≥ 1.19.34），适用 Clash Verge Rev、Clash Party、FlClash 等内核客户端。
+- **规则格式**：使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（18 个域名集含 `synology` 与聚合 `tv-domain`，外加 3 个 IP 集），关闭 `geo-auto-update`。
+- **去广告与 DNS**：在 DNS 层通过 `rcode://name_error` 拒答广告域，默认每 24 小时更新（`ADS_INTERVAL = 86400`）；默认使用国内 IP-DoH + 海外代理 DoH，支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**。
+- **QUIC 与注意点**：默认放行 QUIC（可开启 `BLOCK_QUIC` 仅阻断境外 UDP/443）；仅支持节点平铺订阅（不支持 `proxy-providers`），按订阅动态建组（最高 23 地区）；Android 端建议关闭系统“严格私人 DNS”。
 
-1. **防代理回环规则**
-   - **8 端通用（除 Quantumult X 外）**：在规则顶部拦截 `127.0.0.0/8`、`0.0.0.0/32`、`::1/128`、`::/128` 并显式加 `no-resolve`（YAML 为 `no_resolve: true`），阻止异常指向本机/未指定地址的纯 IP 流量进入代理环路，同时避免对域名请求提前触发 DNS 解析。
-   - **Quantumult X 特例**：QX 规则语法不支持 `no-resolve`。若在规则中写入回环 `ip-cidr` / `ip6-cidr`（或引入含 `0.0.0.0/8`、`127.0.0.0/8`、`::1/128` 的外部规则集），会对未命中域名规则的流量强制触发本地解析并误杀本地回环登录域或被污染返回 `127.0.0.1` 的海外域名。因此本仓构建管线显式禁止为 `quantumult-x` 格式产出 `private-ip`（并在 `scripts/rules/validate.mjs` 中强制拦截任何回环段与 `no-resolve` 关键字），QX 仅在 `[filter_local]` 内联不含回环段的私网/组播 CIDR，回环由 `excluded_routes`、`dns_exclusion_list` 与 `circumvent-*-answer` 隔离。
-   - **Egern `dns.block_ips` 特例**：仅配置 `"0.0.0.0"`，不拦截 `"127.0.0.1"` / `"::1"`，避免与 `localhost.ptlogin2.qq.com` 等返回回环地址的本地登录域冲突。
+### Concord
 
-2. **`no-resolve` 语义与大陆 IP 规则策略**
-   - **局域网 / 私网与 Telegram IP 段**：支持 `no-resolve` 的客户端统一附加 `no-resolve`，避免域名流量在中途触发同步 DNS 解析；纯 IP 连接仍正常命中。
-   - **大陆 IP 规则保持无 `no-resolve`（Clash、Concord、Egern、Surge、Loon、Shadowrocket、Quantumult X）**：允许未被 `cn` 域名规则集收录的国内域名在兜底前按解析出的 CN IP 准确直连；结合加密 DNS（以及 Clash / Concord / Egern 的海外代理 DoH、Surge 的 `FINAL,兜底,dns-failed`）在直连覆盖率与防污染间取得平衡。
-   - **大陆 IP 规则显式加 `no-resolve`（Stash、Surfboard）**：Stash 对 `cn-ip` 保留 `no-resolve` 避免移动端同步解析阻塞；Surfboard 因不支持 `FINAL,...,dns-failed`，专用本仓编译产出的 `surge/cn-ip-no-resolve.list`（条目内自带 `no-resolve`），防止海外域名本地解析失败导致连接中断。
+- **最低版本**：Concord 内核客户端（上游 `concord-net/concord`）。
+- **规则格式**：同 Clash，使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（含聚合 `tv-domain` 与 `private-ip`），关闭 `geo-auto-update`。
+- **去广告与 DNS**：同 Clash，DNS 层拦截广告（`ADS_INTERVAL = 86400`），支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**；自动过滤内核不支持的特殊 DNS 协议前缀。
+- **QUIC 与注意点**：默认放行 QUIC（可按需开启 `BLOCK_QUIC`）；动态地区组默认使用原生 `smart`（支持 `SMART_POLICY_PRIORITY`，也可切换为 `url-test`）；脚本会自动清理不兼容字段与异常 hosts 环路。
 
-3. **`real-ip` 白名单不等同于直连**
-   - `fake-ip-filter` / `always-real-ip` / `real-ip` / `real_ip_domains` / `dns_exclusion_list` 仅决定 DNS 阶段是否跳过 Fake-IP 并返回真实 IP，**不改变路由策略**。命中白名单的域名仍按规则流水线分流（例如 `msftconnecttest.com` 返回真实 IP，但路由仍按规则归入 `Microsoft` 组）。
+### Stash
+
+- **最低版本**：iOS / iPadOS / tvOS 3.6+、macOS 4.3+（可选 `pre-matching` 需 5.0+，`smart` 组需 5.1+）。
+- **规则格式**：使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（含 `private-ip` 与 `tv-domain`）；`cn-ip` 显式保留 `no-resolve` 避免移动端同步解析卡顿。
+- **去广告与 DNS**：DNS 层通过 `rcode://name_error` 拦截广告，规则层使用 `REJECT-DROP,no-track`（每 24 小时更新）；采用 2 路加密 DNS 并发解析（含 DoH3），局域网与门户域名交给 `system`。
+- **QUIC 与注意点**：默认拦截代理出站 QUIC、放行直连 QUIC；固定 5 大地区组且全部策略组开启 `lazy: true` 省电；Tunnel IPv6 需在客户端界面手动开启。
+
+### Egern
+
+- **最低版本**：iOS / iPadOS / macOS / tvOS。
+- **规则格式**：全部 19 条规则统一采用本仓原生 `egern/*.yaml`（含 `synology`、聚合 `tv`、`cn` 与 `cn-ip`，不再依赖内置 `geoip: CN`）。
+- **去广告与 DNS**：`dns.forward` 直接使用 `egern/ads.yaml` 拒绝广告（24 小时更新）、`egern/cn.yaml` 走国内加密 DNS（启用 `h3://` + DoH），海外查询仅用 DoH 经 `主代理`；`dns.block_ips` 仅拦截 `0.0.0.0` 防误伤本地登录域。
+- **QUIC 与注意点**：遵循原生三层 `block_quic` 默认策略——TCP 代理默认拦截 QUIC，UDP 代理默认放行；固定 5 大地区组采用 `smart`。
+
+### Surge
+
+- **最低版本**：iOS 5.14.6+ / Mac 5.10.3+（Mac 图标需 6.5.0+，`category=` 需 iOS 5.23+ / Mac 6.10+；Surge 6 即 iOS 6.0+ / Mac 6.11+ 自动切换自适应 QUIC）。
+- **规则格式**：17 个域名规则集全部使用原生 `DOMAIN-SET`（本仓 `domain-set/*.list`，开启 `extended-matching`），`telegram-ip` 与 `cn-ip` 使用 `RULE-SET`（本仓 `surge/*.list`）；局域网使用内置 `SYSTEM` / `LAN` 规则集。
+- **去广告与 DNS**：广告规则采用 `DOMAIN-SET` 配合 `pre-matching` 预匹配拒答（24 小时更新）并关闭拒绝错误页；加密 DNS 启用 `h3://` 与 DoH 兜底，局域网与门户域名定向 `server:system`。
+- **QUIC 与注意点**：通过 `#!REQUIREMENT CORE_VERSION>=6011000` 自动适配 Surge 5（`all-proxy`）与 Surge 6（`per-policy` 自适应）；Surge iOS 的 `smart` 组需要有效订阅授权，无授权请改为 `url-test`。
+
+### Surfboard
+
+- **最低版本**：Android 2.36.0+（`update-interval` 始于 2.35.0，`encrypted-dns-server` 始于 2.36.0，`#!include` 始于 2.37.0）。
+- **规则格式**：17 个域名集全部使用原生 `DOMAIN-SET`（本仓 `domain-set/*.list`），IP 规则使用本仓 `surge/telegram-ip.list` 与带 `no-resolve` 的 `surge/cn-ip-no-resolve.list`（取代 `GEOIP,CN`）。
+- **去广告与 DNS**：不支持 DNS 层去广告与 `pre-matching`，仅在规则层用纯域名 `DOMAIN-SET` 拦截（24 小时更新）；加密 DNS 启用 `h3://` 与 DoH，局域网与门户域名定向 `server:system`。
+- **QUIC 与注意点**：规则层阻断 YouTube 与兜底流量的 QUIC 迫使回落 TCP；不支持图标、`extended-matching`、`pre-matching` 与 `FINAL dns-failed`。
+
+### Loon
+
+- **最低版本**：iOS 3.2.5 (789)+ / macOS / tvOS。
+- **规则格式**：19 条远程规则统一使用本仓 `surge/*.list`，彻底移除 `geoip-url` 与外部 MMDB 数据库依赖，大陆直连由 `surge/cn.list` 与 `surge/cn-ip.list` 接管。
+- **去广告与 DNS**：开启 `domain-reject-mode = DNS` 与 `dns-reject-mode = NXDOMAIN`，命中广告域名时在 DNS 层直接返回空记录；加密 DNS 启用 `doh3-server` 与 2 路 `doh-server`，`system` 仅作失败回落。
+- **QUIC 与注意点**：在 `[Remote Proxy]` 订阅行启用 `block-quic=true`（仅拦截代理出站 QUIC）；本地 `[Rule]` 优先于 `[Remote Rule]`，不支持隐藏地区组。
+
+### Shadowrocket
+
+- **最低版本**：iOS 2.2.66 (2649)+（推荐 2.2.83+ 获得稳定 QUIC 阻断）/ macOS / tvOS。
+- **规则格式**：17 个域名集全部使用原生 `DOMAIN-SET`（本仓 `domain-set/*.list`），`telegram-ip` 与 `cn-ip` 使用 `RULE-SET`（本仓 `surge/*.list`，取代 `GEOIP,CN`）；远程规则不支持配置更新周期。
+- **去广告与 DNS**：规则层通过纯域名 `DOMAIN-SET` 拦截广告；DNS 采用 `h3://` 与 `#no-h3` DoH 并发，明文 DNS 放在 `fallback-dns-server`，局域网与门户域名定向 `server:system`。
+- **QUIC 与注意点**：`block-quic = all-proxy` 仅阻断代理出站 QUIC；配置按节点名正则自动筛选客户端节点池，无需手动在配置中填写订阅链接。
+
+### Quantumult X
+
+- **最低版本**：1.5.2+（推荐 1.5.6 (925)+ 实现快速 TCP 回退）；1.8.0+ 需 iOS 15+ / macOS (Apple Silicon) / tvOS。
+- **规则格式**：19 条远程规则全部使用本仓原生 `quantumult-x/*.list`（`HOST` / `HOST-SUFFIX` / `IP-CIDR` / `IP6-CIDR`），**全部启用 `opt-parser=false`** 免解析器直读，构建阶段强制禁止输出 `no-resolve` 与回环网段。
+- **去广告与 DNS**：开启 `dns_reject_domain_behavior = nxdomain` 在 DNS 层拦截广告（24 小时更新）；`doh-server` 配合 `prefer-doh3` 优先使用 DoH3，局域网与门户域名定向 `system`。
+- **QUIC 与注意点**：`udp_drop_list = QUIC` 会在隧道内全局阻断 QUIC（含国内直连，可按需注释关闭）；策略组默认匹配标签 `^All$`，多订阅用户请同步调整；`resource_parser_url` 已锁定 Commit SHA。
+
+## 通用约定
+
+1. **防止本机流量回环**
+   除 Quantumult X 外，其余 8 端均在规则顶部拦截 `127.0.0.0/8`、`0.0.0.0/32`、`::1/128`、`::/128` 并加上 `no-resolve`，防止本机流量误入代理死循环。Quantumult X 语法不支持 `no-resolve`，因此在规则中写入回环段会误伤本地登录域，改由 `excluded_routes`、`dns_exclusion_list` 与 `circumvent-*-answer` 隔离，且构建脚本也会禁止为 Quantumult X 输出 `private-ip`。
+2. **大陆 IP 何时附加 `no-resolve`**
+   Clash、Concord、Egern、Surge、Loon、Shadowrocket 与 Quantumult X 对大陆 IP 不加 `no-resolve`，方便未被域名表收录的国内网站按解析出的 IP 直连。Stash 与 Surfboard 显式保留 `no-resolve` 避免解析阻塞，其中 Surfboard 专用本仓生成的 `surge/cn-ip-no-resolve.list`。
+3. **`real-ip` 白名单不等于直连**
+   各端的 `fake-ip-filter` / `always-real-ip` / `real-ip` / `real_ip_domains` / `dns_exclusion_list` 只决定 DNS 阶段返回真实 IP 而不返回 Fake-IP，不改变最终分流策略（例如 `msftconnecttest.com` 会返回真实 IP，但流量仍按规则归入 `Microsoft` 组）。
