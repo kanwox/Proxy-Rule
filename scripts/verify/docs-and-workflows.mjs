@@ -84,6 +84,7 @@ check("readmes: 根目录、文档体系、规则文档与 9 端 README 版本/�
 
     const rootReadme = readUtf8("README.md");
     assert.ok(rootReadme.includes("docs/assets/banner-light.png") && rootReadme.includes("docs/assets/banner-dark.png"), "根 README 应引用明暗自适应 PNG 横幅");
+    assert.ok(rootReadme.includes("docs/assets/architecture-light.png") && rootReadme.includes("docs/assets/architecture-dark.png"), "根 README 应引用明暗自适应架构流程图");
     assert.ok(rootReadme.includes("docs/client-capability-matrix.md"), "根 README 应提供能力矩阵入口");
     assert.ok(rootReadme.includes("docs/architecture.md"), "根 README 应提供架构文档入口");
     assert.ok(rootReadme.includes("rules/README.md"), "根 README 应提供规则集目录入口");
@@ -184,19 +185,25 @@ check("readmes: 根目录、文档体系、规则文档与 9 端 README 版本/�
     assert.ok(qxReadme.includes("resource_parser_url") && qxReadme.includes("opt-parser=false"));
 });
 
-check("png-banners: docs/assets/banner-{light,dark}.png 有效 PNG 魔数且分辨率为 2400x640，旧 SVG 已移除", () => {
+check("png-banners: docs/assets/banner-* (2400x640) 与 architecture-* (2400x984) 有效 PNG 魔数，旧 SVG 已移除", () => {
     for (const oldSvg of ["docs/assets/banner-light.svg", "docs/assets/banner-dark.svg"]) {
         assert.ok(!fs.existsSync(path.join(ROOT, oldSvg)), `旧横幅文件应已移除: ${oldSvg}`);
     }
-    for (const rel of ["docs/assets/banner-light.png", "docs/assets/banner-dark.png"]) {
+    const expectedPngs = [
+        ["docs/assets/banner-light.png", 2400, 640],
+        ["docs/assets/banner-dark.png", 2400, 640],
+        ["docs/assets/architecture-light.png", 2400, 984],
+        ["docs/assets/architecture-dark.png", 2400, 984]
+    ];
+    for (const [rel, expectedWidth, expectedHeight] of expectedPngs) {
         const buf = readRaw(rel);
         assert.ok(buf.byteLength >= 24, `${rel} 文件体过小`);
         assert.ok(buf.subarray(0, 8).equals(PNG_MAGIC), `${rel} 缺少有效 PNG 魔数`);
         assert.equal(buf.subarray(12, 16).toString("ascii"), "IHDR", `${rel} 缺少 PNG IHDR 块`);
         const width = buf.readUInt32BE(16);
         const height = buf.readUInt32BE(20);
-        assert.equal(width, 2400, `${rel} 宽度应为 2400（实际 ${width}）`);
-        assert.equal(height, 640, `${rel} 高度应为 640（实际 ${height}）`);
+        assert.equal(width, expectedWidth, `${rel} 宽度应为 ${expectedWidth}（实际 ${width}）`);
+        assert.equal(height, expectedHeight, `${rel} 高度应为 ${expectedHeight}（实际 ${height}）`);
     }
 });
 
