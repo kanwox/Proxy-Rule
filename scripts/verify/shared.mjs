@@ -54,8 +54,6 @@ const TEXT_FILES = [
 ];
 
 const BINARY_FILES = [
-    "docs/assets/architecture-dark.png",
-    "docs/assets/architecture-light.png",
     "docs/assets/banner-dark.png",
     "docs/assets/banner-light.png"
 ];

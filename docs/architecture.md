@@ -39,15 +39,13 @@ rules 分支（每日自动发布的编译产物）
 
 ## 规则是如何自动生成的
 
-<div align="center">
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/architecture-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="./assets/architecture-light.png" />
-  <img alt="Proxy Rule 架构与分流流程" src="./assets/architecture-light.png" width="880" />
-</picture>
-
-</div>
+```mermaid
+flowchart LR
+  SRC["MetaCubeX + 秋风广告规则 + rules/custom/"] --> PARSE["清洗去重与合并"]
+  PARSE --> BUILD["编译 6 种原生格式"]
+  BUILD --> CHECK["格式 / 魔数 / 骤降熔断校验"]
+  CHECK --> PUB["发布至 rules 分支"]
+```
 
 - **清单驱动（`rules/manifest.json`）**：声明 2 个上游来源与全部 26 个规则集，并明确 `private-ip` 不输出到 Quantumult X、`cn-ip` 额外为 Surfboard 生成带 `no-resolve` 的版本。
 - **清洗与补丁（`scripts/rules/parsers.mjs`）**：统一解析域名与 IP 网段，合并 `rules/custom/extra/` 增补条目、剔除 `rules/custom/exclude/` 白名单误杀，再去重排序并移除被父后缀覆盖的多余子域名。
