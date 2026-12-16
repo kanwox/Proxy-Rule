@@ -43,7 +43,11 @@ DOMAIN,exact.example.com
 
 在 `exclude/<id>.txt` 中写入后缀（`.example.com` 或 `+.example.com`）会连同其全部子域名一起放行；写入精确域名（`api.example.net`）则只移除该条目本身。
 
-## 本地试跑同步
+## 本地验证
+
+```bash
+node scripts/verify.mjs
+```
 
 ```bash
 node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary

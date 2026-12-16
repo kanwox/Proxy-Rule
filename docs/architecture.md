@@ -23,6 +23,7 @@ main 分支（源码、配置与文档）
 │   └── custom/                      # 本地增补（extra）与防误杀白名单（exclude）
 ├── scripts/
 │   ├── rules/                       # 解析、编译、体检与同步脚本
+│   ├── verify.mjs                   # 离线全量检查入口
 │   └── check-urls.mjs               # 外链与 Surge 官方校验入口
 └── docs/                            # 工作原理与客户端支持说明
 
@@ -60,9 +61,10 @@ flowchart LR
 | 聚合流媒体 | 1 | `tv` | 合并 5 个流媒体规则集，简化客户端配置 |
 | IP 网段 | 3 | `private-ip`、`telegram-ip`、`cn-ip` | `private-ip` 排除 QX；`cn-ip` 另出无解析版 |
 
-## 自动化工作流
+## 自动化与离线检查
 
 仓库内所有脚本均仅使用 Node.js 内置模块，零第三方 npm 依赖；全部 GitHub Actions 均锁定完整 Commit SHA 与最小权限：
 
+- **离线回归检查（`.github/workflows/verify.yml`）**：每次提交与 PR 自动运行 `node scripts/verify.mjs`，完全离线验证编码格式、9 端配置规则顺序、策略组引用、正则一致性、Clash / Concord 运行时逻辑与规则编译单测。
 - **每日规则发布（`.github/workflows/sync-rules.yml`）**：每日 `UTC 02:00` 自动拉取编译并执行安全体检，仅在规则内容发生实质变化时以单次提交更新 `rules` 分支，保持历史轻量干净。
 - **每周外链巡检（`.github/workflows/check-urls.yml`）**：每周一检查上游规则源、图标、加密 DNS 可用性，并调用 Surge 官方在线接口验证 `clients/Surge/Surge.conf`。

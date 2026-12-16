@@ -91,12 +91,13 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/mrs/domain/ai.mrs
 </details>
 
 <details>
-<summary>如何在本地试跑规则构建或检查外链？</summary>
+<summary>如何在本地运行检查或试跑规则构建？</summary>
 <br />
 
 仓库脚本仅依赖 Node.js 内置模块，无需安装任何 npm 依赖：
 
 ```bash
+node scripts/verify.mjs
 node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary
 node scripts/check-urls.mjs
 ```
