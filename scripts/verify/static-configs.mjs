@@ -171,6 +171,10 @@ check("surfboard: DoH3+DoH、17 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve �
     for (const pat of ["*.lan", "*.local", "*.home.arpa", "*.home", "captive.apple.com", "*.msftconnecttest.com", "*.msftncsi.com", "lancache.steamcontent.com"]) {
         assert.ok(hostSection.includes(`${pat} = server:system`), `Surfboard [Host] 缺少 ${pat}`);
     }
+    assert.ok(
+        hostSection.includes(`DOMAIN-SET:${DOMAIN_SET_BASE}/ads.list = 0.0.0.0`),
+        "Surfboard [Host] 应通过 DOMAIN-SET 将广告域名映射为 0.0.0.0"
+    );
 
     const groupSection = sliceSection(surfboard, "\n[Proxy Group]\n", "\n[Rule]\n", "Surfboard [Proxy Group]");
     const httpUrlTests = groupSection.match(/url=http:\/\/www\.gstatic\.com\/generate_204/g) || [];
@@ -340,7 +344,7 @@ check("shadowrocket: #no-h3 异构回退、17 DOMAIN-SET + 2 IP RULE-SET、无 G
     assert.equal(httpUrlTests.length, 5, "Shadowrocket 5 个地区 url-test 组均应使用 http:// 测速地址");
 
     const ruleSection = sliceSection(shadowrocket, "\n[Rule]\n", null, "Shadowrocket [Rule]");
-    assert.ok(!ruleSection.includes("pre-matching"), "Shadowrocket 规则不应带 pre-matching");
+    assert.ok(!/^RULE-SET,.*pre-matching/m.test(ruleSection), "Shadowrocket 混合型 RULE-SET 不应带 pre-matching");
     assert.ok(!ruleSection.includes("update-interval="), "Shadowrocket 规则不支持 update-interval=");
     assert.ok(!ruleSection.includes("DEST-PORT"), "Shadowrocket 不应残留 DEST-PORT");
     assert.ok(!/^\s*GEOIP,CN\b/m.test(ruleSection), "Shadowrocket 应使用本仓 cn-ip.list 取代 GEOIP,CN");
@@ -353,9 +357,10 @@ check("shadowrocket: #no-h3 异构回退、17 DOMAIN-SET + 2 IP RULE-SET、无 G
 
     const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => {
         if (rs.type === "domain") {
+            const suffix = rs.id === "ads" ? ",pre-matching" : "";
             return {
                 label: rs.id,
-                needle: `DOMAIN-SET,${DOMAIN_SET_BASE}/${rs.id}.list,${rs.policy}`
+                needle: `DOMAIN-SET,${DOMAIN_SET_BASE}/${rs.id}.list,${rs.policy}${suffix}`
             };
         }
         return {
@@ -546,7 +551,7 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、本仓 .mrs（tv-domain/p
         }
     }
     assert.ok(ruleItems.includes("DOMAIN-SUFFIX,home,DIRECT"), "Stash rules 应包含 DOMAIN-SUFFIX,home,DIRECT");
-    assert.match(rulesBlock, /^\s+-\s+RULE-SET,ads-domain,REJECT-DROP,no-track(?:,pre-matching)?$/m);
+    assert.match(rulesBlock, /^\s+-\s+RULE-SET,ads-domain,REJECT,no-track(?:,pre-matching)?$/m);
     assert.ok(ruleItems.includes("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT"), "Stash 缺少 NTP 直连规则");
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,tv-domain,TV$/m, "Stash rules 应使用聚合 RULE-SET,tv-domain,TV");
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,private-ip,DIRECT,no-resolve$/m, "Stash rules 应使用 RULE-SET,private-ip,DIRECT,no-resolve");
@@ -808,7 +813,7 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
             ])
         },
         Shadowrocket: {
-            ruleOptions: new Set(["no-resolve"]),
+            ruleOptions: new Set(["no-resolve", "pre-matching"]),
             allowUpdateInterval: false,
             ruleKeywords: new Set([
                 "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-SET",

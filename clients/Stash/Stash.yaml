@@ -381,7 +381,7 @@ rules:
   - DOMAIN-SUFFIX,home,DIRECT
   - RULE-SET,private-ip,DIRECT,no-resolve
   # 广告规则兜底拦截（Stash 5.0+ 可追加 ,pre-matching 提前至建连前拦截）
-  - RULE-SET,ads-domain,REJECT-DROP,no-track
+  - RULE-SET,ads-domain,REJECT,no-track
   - RULE-SET,synology-domain,DIRECT
   - AND,((DST-PORT,123),(NETWORK,udp)),DIRECT
   - RULE-SET,youtube-domain,YouTube

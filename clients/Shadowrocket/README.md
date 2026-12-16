@@ -2,7 +2,7 @@
 
 # Shadowrocket
 
-适用于 Shadowrocket 客户端（最低 iOS 2.2.66 (2649)+，推荐 2.2.83+ 以获稳定 QUIC 阻断，同时支持 macOS / tvOS）。
+适用于 Shadowrocket 客户端（最低 iOS 2.2.73+ 支持 `DOMAIN-SET` `pre-matching` 预匹配，推荐 2.2.83+ 以获稳定 QUIC 阻断，同时支持 macOS / tvOS）。
 
 ## 导入链接
 
@@ -27,7 +27,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Sh
 ## 主要特点
 
 - **开箱即用**：直接复用客户端已有订阅，自动过滤提示节点并按地区测速，地区组默认隐藏以保持界面整洁。
-- **原生高速规则**：17 组域名规则全部采用本仓库每日更新的原生 `DOMAIN-SET`，解析快、内存占用低；搭配统一的大陆 IP 规则，分流结果与其他端一致。
+- **原生高速规则**：17 组域名规则全部采用本仓库每日更新的原生 `DOMAIN-SET`（广告规则开启 `pre-matching` 在建连前预匹配拦截），解析快、内存占用低；搭配统一的大陆 IP 规则，分流结果与其他端一致。
 - **加密 DNS 与回退机制**：主 DNS 同时启用 DoH3 与 DoH 并在 UDP 受限时自动回退，系统与国内明文 DNS 作为兜底，兼顾内网与认证页访问。
 - **代理 QUIC 治理**：默认阻断代理流量的 QUIC 连接，减少弱 UDP 线路下的视频加载卡顿与断流。
 

@@ -13,9 +13,9 @@
 | **Stash** | iOS 3.6+ / macOS 4.3+ | `.mrs` | DNS + 规则 | 仅拦截代理 |
 | **Egern** | 全 Apple 平台 | Egern YAML | DNS + 规则 | TCP 拦 / UDP 放 |
 | **Surge** | iOS 5.14.6+ | `DOMAIN-SET` | 预匹配拒答 | S5 拦截 / S6 自适应 |
-| **Surfboard** | Android 2.36.0+ | `DOMAIN-SET` | 规则层拦截 | 规则层阻断 |
+| **Surfboard** | Android 2.36.0+ | `DOMAIN-SET` | DNS 黑洞 + 规则 | 规则层阻断 |
 | **Loon** | iOS 3.2.5+ | Surge list | DNS + 规则 | 仅拦截代理 |
-| **Shadowrocket** | iOS 2.2.66+ | `DOMAIN-SET` | 规则层拦截 | 仅拦截代理 |
+| **Shadowrocket** | iOS 2.2.73+ | `DOMAIN-SET` | 预匹配拒答 | 仅拦截代理 |
 | **Quantumult X** | 1.5.2+（推 1.5.6+） | QX 原生 list | DNS + 规则 | 全局阻断（可关） |
 
 ## 各客户端支持详情
@@ -38,7 +38,7 @@
 
 - **最低版本**：iOS / iPadOS / tvOS 3.6+、macOS 4.3+（可选 `pre-matching` 需 5.0+，`smart` 组需 5.1+）。
 - **规则格式**：使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（含 `private-ip` 与 `tv-domain`）；`cn-ip` 显式保留 `no-resolve` 避免移动端同步解析卡顿。
-- **去广告与 DNS**：DNS 层通过 `rcode://name_error` 拦截广告，规则层使用 `REJECT-DROP,no-track`（每 24 小时更新）；采用 2 路加密 DNS 并发解析（含 DoH3），局域网与门户域名交给 `system`。
+- **去广告与 DNS**：DNS 层通过 `rcode://name_error` 拦截广告，规则层使用 `REJECT,no-track`（每 24 小时更新，立即拒绝避免首次 TCP 超时并内置高频重试静默升级）；采用 2 路加密 DNS 并发解析（含 DoH3），局域网与门户域名交给 `system`。
 - **QUIC 与注意点**：默认拦截代理出站 QUIC、放行直连 QUIC；固定 5 大地区组且全部策略组开启 `lazy: true` 省电；Tunnel IPv6 需在客户端界面手动开启。
 
 ### Egern
@@ -59,7 +59,7 @@
 
 - **最低版本**：Android 2.36.0+（`update-interval` 始于 2.35.0，`encrypted-dns-server` 始于 2.36.0，`#!include` 始于 2.37.0）。
 - **规则格式**：17 个域名集全部使用原生 `DOMAIN-SET`（本仓 `domain-set/*.list`），IP 规则使用本仓 `surge/telegram-ip.list` 与带 `no-resolve` 的 `surge/cn-ip-no-resolve.list`（取代 `GEOIP,CN`）。
-- **去广告与 DNS**：不支持 DNS 层去广告与 `pre-matching`，仅在规则层用纯域名 `DOMAIN-SET` 拦截（24 小时更新）；加密 DNS 启用 `h3://` 与 DoH，局域网与门户域名定向 `server:system`。
+- **去广告与 DNS**：`[Host]` 使用 `DOMAIN-SET` 映射 `0.0.0.0` 做 DNS 层黑洞（无原生 `NXDOMAIN` 与 `pre-matching`），配合规则层纯域名 `DOMAIN-SET` 拦截（24 小时更新）；加密 DNS 启用 `h3://` 与 DoH，局域网与门户域名定向 `server:system`。
 - **QUIC 与注意点**：规则层阻断 YouTube 与兜底流量的 QUIC 迫使回落 TCP；不支持图标、`extended-matching`、`pre-matching` 与 `FINAL dns-failed`。
 
 ### Loon
@@ -71,9 +71,9 @@
 
 ### Shadowrocket
 
-- **最低版本**：iOS 2.2.66 (2649)+（推荐 2.2.83+ 获得稳定 QUIC 阻断）/ macOS / tvOS。
+- **最低版本**：iOS 2.2.73+（支持 `DOMAIN-SET` `pre-matching`；推荐 2.2.83+ 获得稳定 QUIC 阻断）/ macOS / tvOS。
 - **规则格式**：17 个域名集全部使用原生 `DOMAIN-SET`（本仓 `domain-set/*.list`），`telegram-ip` 与 `cn-ip` 使用 `RULE-SET`（本仓 `surge/*.list`，取代 `GEOIP,CN`）；远程规则不支持配置更新周期。
-- **去广告与 DNS**：规则层通过纯域名 `DOMAIN-SET` 拦截广告；DNS 采用 `h3://` 与 `#no-h3` DoH 并发，明文 DNS 放在 `fallback-dns-server`，局域网与门户域名定向 `server:system`。
+- **去广告与 DNS**：规则层通过纯域名 `DOMAIN-SET` 配合 `REJECT,pre-matching` 预匹配拦截广告；DNS 采用 `h3://` 与 `#no-h3` DoH 并发，明文 DNS 放在 `fallback-dns-server`，局域网与门户域名定向 `server:system`。
 - **QUIC 与注意点**：`block-quic = all-proxy` 仅阻断代理出站 QUIC；配置按节点名正则自动筛选客户端节点池，无需手动在配置中填写订阅链接。
 
 ### Quantumult X
