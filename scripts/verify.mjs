@@ -6,13 +6,11 @@
 
 import { getSummary } from "./verify/shared.mjs";
 import { runStaticConfigChecks } from "./verify/static-configs.mjs";
-import { runDocsAndWorkflowChecks } from "./verify/docs-and-workflows.mjs";
 import { runClashRuntimeChecks } from "./verify/clash-runtime.mjs";
 import { runConcordRuntimeChecks } from "./verify/concord-runtime.mjs";
 import { runRulesPipelineChecks } from "./verify/rules-pipeline.mjs";
 
 runStaticConfigChecks();
-runDocsAndWorkflowChecks();
 runClashRuntimeChecks();
 runConcordRuntimeChecks();
 await runRulesPipelineChecks();

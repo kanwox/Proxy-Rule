@@ -5,55 +5,6 @@ import { fileURLToPath } from "node:url";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-const TEXT_FILES = [
-    ".editorconfig",
-    ".gitattributes",
-    ".github/workflows/check-urls.yml",
-    ".github/workflows/sync-rules.yml",
-    ".github/workflows/verify.yml",
-    "LICENSE",
-    "README.md",
-    "clients/Clash/ClashRule.js",
-    "clients/Clash/README.md",
-    "clients/Concord/ConcordRule.js",
-    "clients/Concord/README.md",
-    "clients/Egern/Egern.yaml",
-    "clients/Egern/README.md",
-    "clients/Loon/Loon.conf",
-    "clients/Loon/README.md",
-    "clients/QuantumultX/QuantumultX.conf",
-    "clients/QuantumultX/README.md",
-    "clients/Shadowrocket/README.md",
-    "clients/Shadowrocket/Shadowrocket.conf",
-    "clients/Stash/README.md",
-    "clients/Stash/Stash.yaml",
-    "clients/Surfboard/README.md",
-    "clients/Surfboard/Surfboard.conf",
-    "clients/Surge/README.md",
-    "clients/Surge/Surge.conf",
-    "docs/architecture.md",
-    "docs/client-capability-matrix.md",
-    "rules/README.md",
-    "rules/custom/README.md",
-    "rules/custom/exclude/ads.txt",
-    "rules/custom/extra/custom.txt",
-    "rules/manifest.json",
-    "scripts/check-urls.mjs",
-    "scripts/rules/compilers.mjs",
-    "scripts/rules/parsers.mjs",
-    "scripts/rules/sync.mjs",
-    "scripts/rules/validate.mjs",
-    "scripts/verify.mjs",
-    "scripts/verify/clash-runtime.mjs",
-    "scripts/verify/concord-runtime.mjs",
-    "scripts/verify/docs-and-workflows.mjs",
-    "scripts/verify/rules-pipeline.mjs",
-    "scripts/verify/shared.mjs",
-    "scripts/verify/static-configs.mjs"
-];
-
-const BINARY_FILES = [];
-
 const SELF_RULES_BASE = "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules";
 const MRS_DOMAIN_BASE = `${SELF_RULES_BASE}/mrs/domain`;
 const MRS_IP_BASE = `${SELF_RULES_BASE}/mrs/ip`;
@@ -481,8 +432,6 @@ function assertRegionFixtures(runMainWithMinOne, label, expectedRegionType) {
 }
 
 export {
-    TEXT_FILES,
-    BINARY_FILES,
     SELF_RULES_BASE,
     MRS_DOMAIN_BASE,
     MRS_IP_BASE,

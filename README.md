@@ -68,11 +68,11 @@ DNS 解析（加密 DNS + 真实 IP 白名单，支持端直接在解析层拦�
 
 ## 独立规则集
 
-如果你自己维护配置或使用 sing-box 等客户端，可直接从 rules 分支按需订阅单条规则。仓库每日输出 **26 组规则（23 域名 + 3 IP）**，涵盖 mrs、sing-box、domain-set、surge、quantumult-x、egern 六种原生格式：
+如果你自己维护配置或使用 sing-box 等客户端，可直接从 rules 分支按需订阅单条规则。仓库每日输出 **26 组规则（23 域名 + 3 IP）**，涵盖 mrs、sing-box、domain-set、surge、quantumult-x、egern 六种原生格式（其中 mrs 与 sing-box 按 domain / ip 分目录，其余格式直接位于各自目录下）：
 
 ```text
-https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/<格式>/<domain|ip>/<规则ID>.<后缀>
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/mrs/domain/ai.mrs
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/surge/ai.list
 ```
 
 完整规则 ID 与路径说明见 [规则集目录](./rules/README.md)，通过补丁增删规则见 [自定义补丁](./rules/custom/README.md)。
