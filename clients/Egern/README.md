@@ -20,10 +20,10 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yam
 
 ## 使用步骤
 
-1. 打开 [Egern.yaml](./Egern.yaml)，将 `静态` 策略组中 `urls` 下的 `订阅链接填写处` 改为你的订阅地址（其余业务组会通过 YAML 锚点自动复用）：
+1. 打开 [Egern.yaml](./Egern.yaml)，将 `主代理` 策略组中 `urls` 下的 `订阅链接填写处` 改为你的订阅地址（其余业务组与地区组会通过 YAML 锚点自动复用）：
    ```yaml
    - select:
-       name: 静态
+       name: 主代理
        urls: &sub_urls
          - "你的真实订阅链接"
    ```
@@ -34,7 +34,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yam
 
 - **全原生 YAML 规则集**：全部 19 条分流规则与 DNS 转发规则均直接引用本仓每日生成的 Egern 原生 YAML，覆盖去广告、群晖、AI、流媒体 `TV` 与完整国内规则。
 - **DNS 与规则双层去广告**：国内域名走加密 DoH3 / DoH 并发解析，海外域名经代理走独立 DoH，广告域名在 DNS 层即直接拒绝。
-- **Smart 智能选优**：HK / JP / SG / TW / US 地区组采用 `smart` 策略自动择优，策略切换自动断连，减少切点后旧连接残留。
+- **Smart 智能选优**：香港 / 日本 / 新加坡 / 台湾 / 美国 地区组采用 `smart` 策略自动择优，策略切换自动断连，减少切点后旧连接残留。
 - **局域网与推送兼容**：已为局域网、认证门户、Apple 推送、STUN 与运营商一键登录配置真实 IP 白名单和系统 DNS 解析。
 
 ## 注意事项

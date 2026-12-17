@@ -1,5 +1,4 @@
 {
-  "schemaVersion": 1,
   "targetBranch": "rules",
   "cdnBase": "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules",
   "customDir": "rules/custom",

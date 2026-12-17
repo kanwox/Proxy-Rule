@@ -6,6 +6,8 @@ import {
     MRS_DOMAIN_BASE,
     FLAG_COMMIT_SHA,
     FLAG_ICON_BASE,
+    REGION_ORDER,
+    REGION_ICON_CODES,
     check,
     clashJs,
     concordJs,
@@ -15,7 +17,7 @@ import {
 } from "./shared.mjs";
 
 export function runConcordRuntimeChecks() {
-// 6. clients/Concord/ConcordRule.js（继承式）契约与运行时回归测试
+// clients/Concord/ConcordRule.js（继承式）契约与运行时回归测试
 function loadConcord(source = concordJs) {
     const warnings = [];
     const sandbox = {
@@ -96,13 +98,13 @@ check("concord-contract: 不兼容告警源静默清除（含 ts://、ECH、chro
     assert.deepEqual(
         names.filter(n => ["TS", "ET", "KP", "ST", "PL", "XD", "RH", "HO", "H2R", "H2D", "SN6", "SN6O", "SNR", "SNU", "SNC"].includes(n)),
         [],
-        "不支持节点（含 P0-2 Concord a07e86d 已移除的 type: tailscale）应剔除"
+        "不支持节点（含已移除的 type: tailscale）应剔除"
     );
     // v2ray-plugin + TLS + ECH 与 OpenVPN 内核均支持，应保留
     for (const kept of ["MU", "RE", "H2OFF", "SNE", "SNEOFF", "FP120", "XF120", "OVPN"]) {
         assert.ok(names.includes(kept), kept + " 内核可构建，不应误删");
     }
-    assert.equal(out["geo-auto-update"], false, "P1-1 Concord 应显式关闭 geo-auto-update");
+    assert.equal(out["geo-auto-update"], false, "Concord 应显式关闭 geo-auto-update");
     // 废弃指纹被改写，chrome120 保留不动
     assert.equal(out.proxies.find(p => p.name === "FP")["client-fingerprint"], "chrome");
     assert.equal(out.proxies.find(p => p.name === "FP120")["client-fingerprint"], "chrome120", "chrome120 应原样保留");
@@ -141,7 +143,7 @@ check("concord-contract: 不兼容告警源静默清除（含 ts://、ECH、chro
     assert.equal(out["geox-url"].geoip, "geoip.dat", "INERT 键 geox-url.geoip 应透传");
     assert.equal(out.tls.certificate, undefined);
     assert.ok(out.dns.nameserver.includes("system://"), "dhcp:// 应改写为 system://");
-    assert.ok(!out.dns.nameserver.some(s => /^(ts|tailscale):\/\//i.test(s)), "A3 ts:// 与 tailscale:// DNS 应丢弃");
+    assert.ok(!out.dns.nameserver.some(s => /^(ts|tailscale):\/\//i.test(s)), "ts:// 与 tailscale:// DNS 应丢弃");
     assert.ok(!out.dns.nameserver.some(s => s.startsWith("et://")), "et:// 应丢弃");
     assert.ok(out.dns.nameserver.includes("223.5.5.5"), "开启 INHERIT_SUB_DNS 后合法订阅上游应继承");
     assert.equal(warnings.length, 0, "清洗不应产生日志: " + warnings.join("; "));
@@ -182,7 +184,7 @@ check("concord-contract: 默认锁定海外 DoH 并尊重订阅设置（固定 d
     assert.deepEqual(
         out.dns.nameserver,
         ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"],
-        "A5 默认 INHERIT_SUB_DNS=false 应锁定内置海外代理 DoH，不继承订阅 nameserver"
+        "默认 INHERIT_SUB_DNS=false 应锁定内置海外代理 DoH，不继承订阅 nameserver"
     );
     assert.equal(out.profile["store-selected"], false, "订阅 profile 应优先");
 
@@ -210,8 +212,8 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
     const { main } = loadConcord();
     const out = main({
         proxies: [
-            { name: "HK", type: "SS", server: "1.1.1.1", port: 443, cipher: "AES-128-GCM", password: "p" },
-            { name: "Z", type: "trojan", server: "1.1.1.2", port: 443, password: "p", dialer_proxy: "HK", client_fingerprint: "chrome120", ss_opts: { enabled: true, method: "AES-256-GCM", password: "s" } },
+            { name: "香港", type: "SS", server: "1.1.1.1", port: 443, cipher: "AES-128-GCM", password: "p" },
+            { name: "Z", type: "trojan", server: "1.1.1.2", port: 443, password: "p", dialer_proxy: "香港", client_fingerprint: "chrome120", ss_opts: { enabled: true, method: "AES-256-GCM", password: "s" } },
             { name: "AnyTLS 01", type: "anytls", server: "1.1.1.3", port: 443, password: "p" },
             { name: "VLESS Empty Reality", type: "vless", server: "1.1.1.4", port: 80, uuid: "u", "reality-opts": {} },
             { name: "MyReject", type: "reject" },
@@ -242,12 +244,12 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
 
     const byName = new Map(out.proxies.map(p => [p.name, p]));
     // cipher/method 小写化与下划线键折叠
-    assert.equal(byName.get("节点·HK").cipher, "aes-128-gcm", "ss 大写 cipher 应小写化");
+    assert.equal(byName.get("节点·香港").cipher, "aes-128-gcm", "ss 大写 cipher 应小写化");
     assert.equal(byName.get("Z")["ss-opts"].method, "aes-256-gcm", "trojan ss-opts.method 应小写化");
     assert.equal(byName.get("Z")["client-fingerprint"], "chrome120", "client_fingerprint 应折叠并保留 chrome120");
     assert.equal(byName.get("Z").client_fingerprint, undefined);
     // proxyRenames 重写 dialer-proxy
-    assert.equal(byName.get("Z")["dialer-proxy"], "节点·HK", "dialer-proxy 应同步重写为 节点·HK");
+    assert.equal(byName.get("Z")["dialer-proxy"], "节点·香港", "dialer-proxy 应同步重写为 节点·香港");
     assert.equal(byName.get("Z").dialer_proxy, undefined);
 
     // anytls、空 reality-opts、reject/dns 虚拟出站与 snell/xhttp 指纹处理
@@ -257,7 +259,7 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
     assert.equal(byName.get("XhttpDSTls")["xhttp-opts"]["download-settings"]["client-fingerprint"], "chrome");
     assert.equal(byName.get("MyReject")["ip-version"], undefined);
     assert.equal(byName.get("MyDns")["ip-version"], undefined);
-    assert.ok(!out["proxy-groups"].find(g => g.name === "静态").proxies.includes("MyDns"), "type: dns 不应进入静态组");
+    assert.ok(!out["proxy-groups"].find(g => g.name === "主代理").proxies.includes("MyDns"), "type: dns 不应进入主代理组");
     assert.ok(!out["proxy-groups"].find(g => g.name === "AI").proxies.includes("MyDns"), "type: dns 不应进入业务组");
     assert.ok(!out["proxy-groups"].find(g => g.name === "兜底").proxies.includes("MyDns"), "type: dns 不应进入兜底组");
 
@@ -306,10 +308,12 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
     assert.equal(out["rule-providers"]["tv-domain"].url, `${MRS_DOMAIN_BASE}/tv.mrs`, "Concord tv-domain 应指向本仓聚合 tv.mrs");
     assert.ok(out.rules.includes("RULE-SET,tv-domain,TV"), "Concord rules 应包含聚合 RULE-SET,tv-domain,TV");
 
-    // 默认输出 smart 地区组且不输出空的 policy-priority
-    const jpGroup = out["proxy-groups"].find(g => g.name === "JP");
+    // 默认输出 smart 地区组且不隐藏、不输出空的 policy-priority；直连组保持隐藏
+    const jpGroup = out["proxy-groups"].find(g => g.name === "日本");
     assert.equal(jpGroup.type, "smart", "Concord 地区组默认应为 smart");
+    assert.equal(jpGroup.hidden, undefined, "Concord 地区组不应隐藏");
     assert.equal(jpGroup["policy-priority"], undefined, "SMART_POLICY_PRIORITY 为空时不应输出 policy-priority");
+    assert.equal(out["proxy-groups"].find(g => g.name === "直连").hidden, true, "Concord 直连组应保持隐藏");
 
     // SMART_POLICY_PRIORITY 非空时在 smart 组生效，url-test 模式不输出
     const patchedPriority = concordJs.replace(
@@ -323,7 +327,7 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
             { name: "Osaka 02", type: "ss", server: "1.1.1.6", port: 443, cipher: "aes-128-gcm", password: "p" }
         ]
     });
-    assert.equal(outPrio["proxy-groups"].find(g => g.name === "JP")["policy-priority"], "IPLC|IEPL:1.5;x3|3x:0.5");
+    assert.equal(outPrio["proxy-groups"].find(g => g.name === "日本")["policy-priority"], "IPLC|IEPL:1.5;x3|3x:0.5");
 
     // 切换 REGION_GROUP_TYPE = "url-test"
     const patchedUrlTest = patchedPriority.replace(
@@ -337,15 +341,15 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
             { name: "Osaka 02", type: "ss", server: "1.1.1.6", port: 443, cipher: "aes-128-gcm", password: "p" }
         ]
     });
-    assert.equal(outUrlTest["proxy-groups"].find(g => g.name === "JP").type, "url-test");
-    assert.equal(outUrlTest["proxy-groups"].find(g => g.name === "JP")["policy-priority"], undefined);
+    assert.equal(outUrlTest["proxy-groups"].find(g => g.name === "日本").type, "url-test");
+    assert.equal(outUrlTest["proxy-groups"].find(g => g.name === "日本")["policy-priority"], undefined);
 
     // 开启 INHERIT_SUB_DNS=true 时测试裸 # 标志归一化、网卡绑定、百分号/改名引用与 policy 合并清理
     const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
     const { main: mainInherit } = loadConcord(patchedInherit);
     const outDns = mainInherit({
         proxies: [
-            { name: "SG", type: "ss", server: "1.1.1.1", port: 443, cipher: "aes-128-gcm", password: "p" },
+            { name: "新加坡", type: "ss", server: "1.1.1.1", port: 443, cipher: "aes-128-gcm", password: "p" },
             { name: "香港 01", type: "ss", server: "1.1.1.2", port: 443, cipher: "aes-128-gcm", password: "p" }
         ],
         "rule-providers": {
@@ -356,7 +360,7 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
             nameserver: [
                 "https://1.1.1.1/dns-query#h3&disable-ipv6&disable-qtype-65",
                 "https://8.8.8.8/dns-query#%E9%A6%99%E6%B8%AF%2001",
-                "https://9.9.9.9/dns-query#SG",
+                "https://9.9.9.9/dns-query#" + "新加坡",
                 "https://1.0.0.1/dns-query#eth0",
                 "https://4.2.2.1/dns-query#respect-rules"
             ],
@@ -368,18 +372,18 @@ check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时�
     });
     assert.ok(
         outDns.dns.nameserver.includes("https://1.1.1.1/dns-query#h3=true&disable-ipv6=true&disable-qtype-65=true"),
-        "A4 Concord 裸布尔标志应归一化为 =true"
+        "Concord 裸布尔标志应归一化为 =true"
     );
     assert.ok(outDns.dns.nameserver.includes("https://8.8.8.8/dns-query#%E9%A6%99%E6%B8%AF%2001"));
     assert.ok(outDns.dns.nameserver.includes("https://1.0.0.1/dns-query#eth0"), "nameserver 中网卡绑定 #eth0 应保留");
-    assert.ok(outDns.dns.nameserver.includes("https://4.2.2.1/dns-query#RULES"), "A4 Concord #respect-rules 应归一化为 #RULES");
+    assert.ok(outDns.dns.nameserver.includes("https://4.2.2.1/dns-query#RULES"), "Concord #respect-rules 应归一化为 #RULES");
     assert.ok(
-        outDns.dns.nameserver.some(s => s.startsWith("https://9.9.9.9/dns-query#") && decodeURIComponent(s.split("#")[1]) === "节点·SG")
+        outDns.dns.nameserver.some(s => s.startsWith("https://9.9.9.9/dns-query#") && decodeURIComponent(s.split("#")[1]) === "节点·新加坡")
     );
     assert.deepEqual(
         outDns.dns["proxy-server-nameserver"],
         ["https://223.5.5.5/dns-query#h3=true", "https://119.29.29.29/dns-query#en0"],
-        "A4 Concord proxy-server-nameserver 应将 #h3 归一化为 #h3=true 并保留网卡绑定"
+        "Concord proxy-server-nameserver 应将 #h3 归一化为 #h3=true 并保留网卡绑定"
     );
     assert.equal(outDns.dns["proxy-server-nameserver-policy"], undefined);
 
@@ -405,12 +409,12 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     const { main } = loadConcord();
     const out = main({
         ipv6: false,
-        ntp: { enable: true, "dialer-proxy": "HK" },
+        ntp: { enable: true, "dialer-proxy": "香港" },
         tun: { enable: true, "congestion-controller": "bbr3", gso: false },
         proxies: [
             C_OK,
-            { ...C_OK, name: "HK", server: "1.1.1.2" },
-            { ...C_OK, name: "HK 02", server: "1.1.1.3", "dialer-proxy": "HK" },
+            { ...C_OK, name: "香港", server: "1.1.1.2" },
+            { ...C_OK, name: "HK 02", server: "1.1.1.3", "dialer-proxy": "香港" },
             { ...C_OK, name: "HK 03", server: "1.1.1.19", "dialer-proxy": "主代理" },
             { ...C_OK, name: "G", server: "1.1.1.4", "dialer-proxy": "主代理" },
             { ...C_OK, name: "SelfStatic", server: "1.1.1.5", "dialer-proxy": "静态" },
@@ -444,7 +448,7 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
             { name: "lt", type: "socks", port: 7892, proxy: "TAILSCALE" }
         ],
         "rule-providers": {
-            "p-rename": { type: "http", behavior: "domain", url: "https://example.com/r1.yaml", path: "./r1.yaml", proxy: "HK" },
+            "p-rename": { type: "http", behavior: "domain", url: "https://example.com/r1.yaml", path: "./r1.yaml", proxy: "香港" },
             "p-bad": { type: "http", behavior: "domain", url: "https://example.com/r2.yaml", path: "./r2.yaml", proxy: "RULES" },
             "p-global": { type: "http", behavior: "domain", url: "https://example.com/r4.yaml", path: "./r4.yaml", proxy: "GLOBAL" },
             "p-dangling": { type: "http", behavior: "domain", url: "https://example.com/r3.yaml", path: "./r3.yaml", proxy: "NoSuch" }
@@ -470,35 +474,35 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     const byName = new Map(out.proxies.map(p => [p.name, p]));
     // ipv6:false 与 dns.ipv6:true 同步关闭，以及 tun 字段净化
     assert.equal(out.ipv6, false);
-    assert.equal(out.dns.ipv6, false, "B9 Concord ipv6:false 时 dns.ipv6 应关闭");
-    assert.equal(out.dns["fake-ip-range6"], undefined, "B9 Concord ipv6:false 时不应输出 fake-ip-range6");
-    assert.equal(out.tun["congestion-controller"], "cubic", "P1-1 tun.congestion-controller: bbr3 应回退 cubic");
-    assert.equal(out.tun.gso, undefined, "P1-1 tun.gso: false 应静默删除消除 offload 告警");
+    assert.equal(out.dns.ipv6, false, "Concord ipv6:false 时 dns.ipv6 应关闭");
+    assert.equal(out.dns["fake-ip-range6"], undefined, "Concord ipv6:false 时不应输出 fake-ip-range6");
+    assert.equal(out.tun["congestion-controller"], "cubic", "tun.congestion-controller: bbr3 应回退 cubic");
+    assert.equal(out.tun.gso, undefined, "tun.gso: false 应静默删除消除 offload 告警");
 
     // dialer-proxy、TAILSCALE/GLOBAL 门控、rematch 与 shadowquic 校验
-    assert.equal(out.ntp["dialer-proxy"], "节点·HK", "P1-1 Concord ntp.dialer-proxy 应同步重写");
-    assert.ok(byName.has("节点·TAILSCALE"), "P0-2 与保留名 TAILSCALE 冲突的节点应改名");
-    assert.equal(byName.get("HK 02")["dialer-proxy"], "节点·HK", "B5 proxyRenames 应优先于 HK 地区组");
-    assert.equal(byName.get("HK 03")["dialer-proxy"], undefined, "P1-1 HK 03 -> 主代理 -> HK -> HK 03 间接自环应断开");
-    assert.equal(byName.get("G")["dialer-proxy"], "主代理", "非地区落地节点指向 主代理 应保留");
-    assert.equal(byName.get("SelfStatic")["dialer-proxy"], undefined, "B5 经 静态 组直接成员自环应断开");
-    assert.equal(byName.get("BadRules")["dialer-proxy"], undefined, "B5 RULES 非出站内建名应剔除");
-    assert.equal(byName.get("BadGlobal")["dialer-proxy"], undefined, "P0-2 GLOBAL 应从 dialer-proxy 剔除防整份拒载");
-    assert.equal(byName.get("BadTSOff")["dialer-proxy"], "节点·TAILSCALE", "P0-2 节点名 TAILSCALE 被改名后，原引用应优先按 proxyRenames 重写");
-    assert.equal(out.listeners[0].proxy, undefined, "P0-2 listener.proxy: GLOBAL 应清除防拒载");
-    assert.equal(out.listeners[1].proxy, "节点·TAILSCALE", "P0-2 listener.proxy 原指向同名节点应同步改名");
-    assert.equal(byName.get("BadReject")["dialer-proxy"], undefined, "B5 REJECT-DROP 非出站内建名应剔除");
-    assert.equal(byName.get("BadPass")["dialer-proxy"], undefined, "B5 PASS-RULE 非出站内建名应剔除");
-    assert.equal(byName.get("MyRematch")["ip-version"], undefined, "P1-1 rematch 不应注入 ip-version");
-    assert.ok(!out["proxy-groups"].find(g => g.name === "静态").proxies.includes("MyRematch"), "P1-1 rematch 不应入静态池");
-    assert.equal(byName.get("SQ-V2Only"), undefined, "P1-1 仅 v2 shadowquic 应剔除");
-    assert.equal(byName.get("SQ-BadVer"), undefined, "P1-1 未知版本 shadowquic 应剔除");
-    assert.ok(byName.has("SQ-Ok"), "P1-1 含 v1 shadowquic 应保留");
-    assert.equal(byName.get("SQ-Ok")["zero-rtt"], undefined, "P1-1 shadowquic zero-rtt 应静默删除");
-    assert.equal(out["rule-providers"]["p-rename"].proxy, "节点·HK", "B5 carriedRuleProviders.proxy 应同步改名");
-    assert.equal(out["rule-providers"]["p-bad"].proxy, undefined, "B5 carriedRuleProviders.proxy 应清除非出站内建名");
-    assert.equal(out["rule-providers"]["p-global"].proxy, undefined, "P0-2 carriedRuleProviders.proxy 应清除 GLOBAL");
-    assert.equal(out["rule-providers"]["p-dangling"].proxy, undefined, "B5 carriedRuleProviders.proxy 应清除悬空引用");
+    assert.equal(out.ntp["dialer-proxy"], "节点·香港", "Concord ntp.dialer-proxy 应同步重写");
+    assert.ok(byName.has("节点·TAILSCALE"), "与保留名 TAILSCALE 冲突的节点应改名");
+    assert.equal(byName.get("HK 02")["dialer-proxy"], "节点·香港", "proxyRenames 应优先于 香港 地区组");
+    assert.equal(byName.get("HK 03")["dialer-proxy"], undefined, "HK 03 -> 主代理 -> 香港 -> HK 03 间接自环应断开");
+    assert.equal(byName.get("G")["dialer-proxy"], undefined, "主代理直接平铺全部节点后，G -> 主代理 -> G 自环应断开");
+    assert.equal(byName.get("SelfStatic")["dialer-proxy"], undefined, "已移除 静态 组的悬空引用应清除");
+    assert.equal(byName.get("BadRules")["dialer-proxy"], undefined, "RULES 非出站内建名应剔除");
+    assert.equal(byName.get("BadGlobal")["dialer-proxy"], undefined, "GLOBAL 应从 dialer-proxy 剔除防整份拒载");
+    assert.equal(byName.get("BadTSOff")["dialer-proxy"], "节点·TAILSCALE", "节点名 TAILSCALE 被改名后，原引用应优先按 proxyRenames 重写");
+    assert.equal(out.listeners[0].proxy, undefined, "listener.proxy: GLOBAL 应清除防拒载");
+    assert.equal(out.listeners[1].proxy, "节点·TAILSCALE", "listener.proxy 原指向同名节点应同步改名");
+    assert.equal(byName.get("BadReject")["dialer-proxy"], undefined, "REJECT-DROP 非出站内建名应剔除");
+    assert.equal(byName.get("BadPass")["dialer-proxy"], undefined, "PASS-RULE 非出站内建名应剔除");
+    assert.equal(byName.get("MyRematch")["ip-version"], undefined, "rematch 不应注入 ip-version");
+    assert.ok(!out["proxy-groups"].find(g => g.name === "主代理").proxies.includes("MyRematch"), "rematch 不应入主代理池");
+    assert.equal(byName.get("SQ-V2Only"), undefined, "仅 v2 shadowquic 应剔除");
+    assert.equal(byName.get("SQ-BadVer"), undefined, "未知版本 shadowquic 应剔除");
+    assert.ok(byName.has("SQ-Ok"), "含 v1 shadowquic 应保留");
+    assert.equal(byName.get("SQ-Ok")["zero-rtt"], undefined, "shadowquic zero-rtt 应静默删除");
+    assert.equal(out["rule-providers"]["p-rename"].proxy, "节点·香港", "carriedRuleProviders.proxy 应同步改名");
+    assert.equal(out["rule-providers"]["p-bad"].proxy, undefined, "carriedRuleProviders.proxy 应清除非出站内建名");
+    assert.equal(out["rule-providers"]["p-global"].proxy, undefined, "carriedRuleProviders.proxy 应清除 GLOBAL");
+    assert.equal(out["rule-providers"]["p-dangling"].proxy, undefined, "carriedRuleProviders.proxy 应清除悬空引用");
 
     // mesh.tailscale.enable 门控与 mesh.tailscale.dialer-proxy 清洗
     const outTsOff = main({
@@ -515,43 +519,43 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
 
     const outTsOn = main({
         proxies: [
-            { ...C_OK, name: "HK", server: "1.1.3.2" },
+            { ...C_OK, name: "香港", server: "1.1.3.2" },
             { ...C_OK, name: "UseTS", server: "1.1.3.1", "dialer-proxy": "TAILSCALE" }
         ],
         listeners: [{ name: "l", type: "socks", port: 7893, proxy: "TAILSCALE" }],
-        mesh: { tailscale: { enable: true, "dialer-proxy": "HK" } }
+        mesh: { tailscale: { enable: true, "dialer-proxy": "香港" } }
     });
     assert.equal(outTsOn.proxies.find(p => p.name === "UseTS")["dialer-proxy"], "TAILSCALE", "mesh.tailscale.enable=true 时应放行 TAILSCALE 引用");
     assert.equal(outTsOn.listeners[0].proxy, "TAILSCALE", "mesh.tailscale.enable=true 时 listener 应放行 TAILSCALE");
-    assert.equal(outTsOn.mesh.tailscale["dialer-proxy"], "节点·HK", "mesh.tailscale.dialer-proxy 应同步 proxyRenames 重写");
+    assert.equal(outTsOn.mesh.tailscale["dialer-proxy"], "节点·香港", "mesh.tailscale.dialer-proxy 应同步 proxyRenames 重写");
 
     // snell 版本与混淆校验
     for (const dropped of ["SnellBadV7", "SnellBadNeg", "SnellBadFloat", "SnellBadObfs"]) {
-        assert.equal(byName.get(dropped), undefined, `B9 非法 snell 节点 ${dropped} 应剔除`);
+        assert.equal(byName.get(dropped), undefined, `非法 snell 节点 ${dropped} 应剔除`);
     }
-    assert.equal(byName.get("SnellUpperObfs")["obfs-opts"].mode, "tls", "B9 snell 大写 obfs-opts.mode 应规范化为小写并保留");
-    assert.equal(byName.get("SnellUpperST")["obfs-opts"].mode, "shadow-tls", "B9 snell Shadow-TLS 应规范化为 shadow-tls");
-    assert.equal(byName.get("SnellUpperST")["client-fingerprint"], "chrome", "B9 snell shadow-tls 应补全 chrome 指纹");
+    assert.equal(byName.get("SnellUpperObfs")["obfs-opts"].mode, "tls", "snell 大写 obfs-opts.mode 应规范化为小写并保留");
+    assert.equal(byName.get("SnellUpperST")["obfs-opts"].mode, "shadow-tls", "snell Shadow-TLS 应规范化为 shadow-tls");
+    assert.equal(byName.get("SnellUpperST")["client-fingerprint"], "chrome", "snell shadow-tls 应补全 chrome 指纹");
 
     // hosts 通配别名环与大小写重键清理
-    assert.equal(out.hosts["*.wild-a.lan"], undefined, "B9 *. 通配环应剔除");
-    assert.equal(out.hosts["*.wild-b.lan"], undefined, "B9 *. 通配环应剔除");
-    assert.equal(out.hosts["+.suffix-loop.lan"], undefined, "B9 +. 后缀通配自环应剔除");
-    assert.equal(out.hosts["CaseDup.lan"], undefined, "P1-1 大小写重键环的大写变体应同步剔除");
-    assert.equal(out.hosts["casedup.lan"], undefined, "P1-1 大小写重键环的小写变体应同步剔除");
-    assert.equal(out.hosts["Other-Case.lan"], undefined, "P1-1 大小写重键环对端应同步剔除");
+    assert.equal(out.hosts["*.wild-a.lan"], undefined, "*. 通配环应剔除");
+    assert.equal(out.hosts["*.wild-b.lan"], undefined, "*. 通配环应剔除");
+    assert.equal(out.hosts["+.suffix-loop.lan"], undefined, "+. 后缀通配自环应剔除");
+    assert.equal(out.hosts["CaseDup.lan"], undefined, "大小写重键环的大写变体应同步剔除");
+    assert.equal(out.hosts["casedup.lan"], undefined, "大小写重键环的小写变体应同步剔除");
+    assert.equal(out.hosts["Other-Case.lan"], undefined, "大小写重键环对端应同步剔除");
     assert.equal(out.hosts["*.safe.lan"], "10.0.0.9", "合法通配 hosts 应保留");
 
     // ss 顶层指纹与 wg/masque/openvpn bbr3 及 remote-dns-resolve 净化
-    assert.equal(byName.get("SS-ST")["client-fingerprint"], "chrome", "P0-1 Concord ss shadow-tls 应写入顶层 client-fingerprint: chrome");
-    assert.equal(byName.get("SS-ST")["plugin-opts"]["client-fingerprint"], undefined, "P0-1 Concord ss shadow-tls 不应写入 plugin-opts.client-fingerprint");
-    assert.equal(byName.get("SS-JLS")["client-fingerprint"], "chrome", "P0-1 Concord ss jls 顶层废弃指纹应规范化为 chrome");
-    assert.equal(byName.get("WG-BBR3")["ip-stack"]["congestion-controller"], "cubic", "D1 wireguard bbr3 应回退 cubic");
-    assert.deepEqual(byName.get("WG-BBR3").dns, ["udp://223.5.5.5:53", "119.29.29.29"], "P1-1 wireguard proxy.dns 应仅保留 IP 字面量与小写 udp:// / tcp://");
-    assert.equal(byName.get("MSQ-EmptyDns")["ip-stack"]["congestion-controller"], "cubic", "D1 masque bbr3 应回退 cubic");
-    assert.equal(byName.get("MSQ-EmptyDns").dns, undefined, "D1 proxy.dns 过滤清空后应删除字段");
-    assert.equal(byName.get("OVPN-StrDns")["ip-stack"]["congestion-controller"], "cubic", "D1 openvpn bbr3 应回退 cubic");
-    assert.equal(byName.get("OVPN-StrDns").dns, undefined, "D1 openvpn 非 UDP/TCP 字符串 proxy.dns 应删除");
+    assert.equal(byName.get("SS-ST")["client-fingerprint"], "chrome", "Concord ss shadow-tls 应写入顶层 client-fingerprint: chrome");
+    assert.equal(byName.get("SS-ST")["plugin-opts"]["client-fingerprint"], undefined, "Concord ss shadow-tls 不应写入 plugin-opts.client-fingerprint");
+    assert.equal(byName.get("SS-JLS")["client-fingerprint"], "chrome", "Concord ss jls 顶层废弃指纹应规范化为 chrome");
+    assert.equal(byName.get("WG-BBR3")["ip-stack"]["congestion-controller"], "cubic", "wireguard bbr3 应回退 cubic");
+    assert.deepEqual(byName.get("WG-BBR3").dns, ["udp://223.5.5.5:53", "119.29.29.29"], "wireguard proxy.dns 应仅保留 IP 字面量与小写 udp:// / tcp://");
+    assert.equal(byName.get("MSQ-EmptyDns")["ip-stack"]["congestion-controller"], "cubic", "masque bbr3 应回退 cubic");
+    assert.equal(byName.get("MSQ-EmptyDns").dns, undefined, "proxy.dns 过滤清空后应删除字段");
+    assert.equal(byName.get("OVPN-StrDns")["ip-stack"]["congestion-controller"], "cubic", "openvpn bbr3 应回退 cubic");
+    assert.equal(byName.get("OVPN-StrDns").dns, undefined, "openvpn 非 UDP/TCP 字符串 proxy.dns 应删除");
 
     // PREFER_H3、name-cert-verify 与 BLOCK_QUIC
     const patchedH3 = concordJs
@@ -562,7 +566,7 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
         dns: { nameserver: ["https://8.8.8.8/dns-query#name-cert-verify&h3"] }
     });
     assert.equal(outH3.dns["prefer-h3"], true, "Concord PREFER_H3=true 应输出 dns.prefer-h3: true");
-    assert.ok(!outH3.dns.nameserver.some(s => s.includes("name-cert-verify=true")), "P1-1 Concord name-cert-verify 不应被误归一化为 =true");
+    assert.ok(!outH3.dns.nameserver.some(s => s.includes("name-cert-verify=true")), "Concord name-cert-verify 不应被误归一化为 =true");
 
     const patchedQuic = concordJs.replace(/const BLOCK_QUIC = false;/, "const BLOCK_QUIC = true;");
     assert.notEqual(patchedQuic, concordJs);
@@ -570,8 +574,8 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     const quicRule = "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((RULE-SET,cn-domain)))),REJECT-DROP";
     const quicIdx = outQuic.rules.indexOf(quicRule);
     const ytIdx = outQuic.rules.indexOf("RULE-SET,youtube-domain,YouTube");
-    assert.notEqual(quicIdx, -1, "D2 Concord BLOCK_QUIC=true 应输出含 NOT,((RULE-SET,cn-domain)) 的 REJECT-DROP 规则");
-    assert.ok(quicIdx < ytIdx, "D2 Concord QUIC 阻断规则须位于 youtube-domain 之前");
+    assert.notEqual(quicIdx, -1, "Concord BLOCK_QUIC=true 应输出含 NOT,((RULE-SET,cn-domain)) 的 REJECT-DROP 规则");
+    assert.ok(quicIdx < ytIdx, "Concord QUIC 阻断规则须位于 youtube-domain 之前");
 });
 
 check("concord-contract: 规则、规则集、dialer-proxy 与 hosts 引用完整性", () => {
@@ -636,18 +640,16 @@ check("concord-contract: 23 地区、circle/128 与 Qure 图标及边界匹配",
     const patched = concordJs.replace(/const REGION_MIN_NODES = \d+;/, "const REGION_MIN_NODES = 1;");
     const { main } = loadConcord(patched);
     const out = main({ proxies });
-    const byRegion = new Map(
-        out["proxy-groups"]
-            .filter(g => g.type === "smart")
-            .map(g => [g.name, g.proxies])
-    );
+    const regionGroups = out["proxy-groups"].filter(g => g.type === "smart");
+    const byRegion = new Map(regionGroups.map(g => [g.name, g.proxies]));
     assert.equal(byRegion.size, 23, "Concord 23 个地区应全部建组");
+    assert.deepEqual(regionGroups.map(g => g.name), REGION_ORDER, "Concord 23 个地区组顺序应与规范一致");
     assert.ok(!concordJs.includes("circle-flags"), "clients/Concord/ConcordRule.js 不应残留 circle-flags");
     for (const g of out["proxy-groups"]) {
         if (g.type === "smart") {
             assert.equal(
                 g.icon,
-                `${FLAG_ICON_BASE}/${g.name.toLowerCase()}.png`,
+                `${FLAG_ICON_BASE}/${REGION_ICON_CODES[g.name]}.png`,
                 `Concord 地区组 ${g.name} 图标未使用 circle/128 PNG`
             );
         } else {
@@ -682,9 +684,10 @@ check("concord-contract: 分流结构与 Clash 版一致（组/规则/地区）"
         "策略组结构应与 Clash 版一致"
     );
     assert.deepEqual(concordOut.rules, clashOut.rules, "规则序列应与 Clash 版一致");
-    const staticGroup = concordOut["proxy-groups"].find(g => g.name === "静态");
-    assert.ok(!staticGroup.proxies.includes("剩余流量：10GB"), "信息节点不进可选组");
-    const hk = concordOut["proxy-groups"].find(g => g.name === "HK");
+    assert.equal(concordOut["proxy-groups"].find(g => g.name === "静态"), undefined, "不应再保留 静态 策略组");
+    const mainGroup = concordOut["proxy-groups"].find(g => g.name === "主代理");
+    assert.ok(!mainGroup.proxies.includes("剩余流量：10GB"), "信息节点不进主代理组");
+    const hk = concordOut["proxy-groups"].find(g => g.name === "香港");
     assert.deepEqual(hk.proxies, ["HK 01", "HK 02"]);
 });
 
@@ -693,31 +696,31 @@ check("concord-contract: listeners 与 tunnels 引用清洗（改名映射、悬
     const out = main({
         proxies: [
             C_OK,
-            { ...C_OK, name: "HK", server: "1.1.1.2" }
+            { ...C_OK, name: "香港", server: "1.1.1.2" }
         ],
         "sub-rules": {
             inner: ["MATCH,DIRECT"]
         },
         listeners: [
-            { name: "l1", type: "mixed", port: 7891, rule: "inner", proxy: "HK" },
+            { name: "l1", type: "mixed", port: 7891, rule: "inner", proxy: "香港" },
             { name: "l2", type: "socks", port: 7892, proxy: "GoneGroup" },
             { name: "l3", type: "http", port: 7893, proxy: "主代理" }
         ],
         tunnels: [
-            "tcp,127.0.0.1:6553,1.1.1.1:53,HK",
+            "tcp,127.0.0.1:6553,1.1.1.1:53,香港",
             "udp,127.0.0.1:6554,1.1.1.1:53,GoneGroup",
-            { network: ["tcp"], address: "127.0.0.1:6555", target: "1.1.1.1:53", proxy: "HK" },
+            { network: ["tcp"], address: "127.0.0.1:6555", target: "1.1.1.1:53", proxy: "香港" },
             { network: ["udp"], address: "127.0.0.1:6556", target: "1.1.1.1:53", proxy: "GoneGroup" }
         ]
     });
     assert.equal(out["sub-rules"], undefined, "sub-rules 应被删除");
     assert.equal(out.listeners[0].rule, undefined, "悬空 listener.rule 应被删除");
-    assert.equal(out.listeners[0].proxy, "节点·HK", "listener.proxy 应同步改名映射");
+    assert.equal(out.listeners[0].proxy, "节点·香港", "listener.proxy 应同步改名映射");
     assert.equal(out.listeners[1].proxy, undefined, "悬空 listener.proxy 应被删除");
     assert.equal(out.listeners[2].proxy, "主代理", "合法策略组引用应保留");
-    assert.equal(out.tunnels[0], "tcp,127.0.0.1:6553,1.1.1.1:53,节点·HK", "字符串形式 tunnel 改名引用应同步");
+    assert.equal(out.tunnels[0], "tcp,127.0.0.1:6553,1.1.1.1:53,节点·香港", "字符串形式 tunnel 改名引用应同步");
     assert.equal(out.tunnels[1], "udp,127.0.0.1:6554,1.1.1.1:53", "字符串形式 tunnel 悬空 proxy 应剥离");
-    assert.equal(out.tunnels[2].proxy, "节点·HK", "对象形式 tunnel 改名引用应同步");
+    assert.equal(out.tunnels[2].proxy, "节点·香港", "对象形式 tunnel 改名引用应同步");
     assert.equal(out.tunnels[3].proxy, undefined, "对象形式 tunnel 悬空 proxy 应删除");
 });
 
@@ -731,7 +734,7 @@ check("concord-contract: 无可用节点时提示一次", () => {
     });
     assert.equal(warnings.length, 1, "无可用节点应提示一次: " + warnings.join("; "));
     assert.ok(warnings[0].includes("REJECT"), "提示应说明 REJECT 占位");
-    assert.deepEqual(out["proxy-groups"].find(g => g.name === "静态").proxies, ["REJECT"]);
+    assert.deepEqual(out["proxy-groups"].find(g => g.name === "主代理").proxies, ["REJECT", "直连"]);
 });
 
 check("concord-contract: 应用组 default-selected 生效且保持 proxies 顺序不变", () => {
@@ -749,11 +752,11 @@ check("concord-contract: 应用组 default-selected 生效且保持 proxies 顺�
     const msWithUs = withUs["proxy-groups"].find(g => g.name === "Microsoft");
     const ytWithUs = withUs["proxy-groups"].find(g => g.name === "YouTube");
 
-    assert.equal(aiWithUs["default-selected"], "US", "AI 在存在 US 组时应默认选中 US");
+    assert.equal(aiWithUs["default-selected"], "美国", "AI 在存在 美国 组时应默认选中 美国");
     assert.equal(appleWithUs["default-selected"], "直连", "Apple 应默认选中直连");
     assert.equal(msWithUs["default-selected"], "直连", "Microsoft 应默认选中直连");
     assert.equal(ytWithUs["default-selected"], undefined, "未配置默认项的策略组不应输出 default-selected");
-    assert.deepEqual(aiWithUs.proxies.slice(0, 4), ["主代理", "直连", "HK", "US"], "AI 的 proxies 顺序不应被改变");
+    assert.deepEqual(aiWithUs.proxies.slice(0, 4), ["主代理", "直连", "香港", "美国"], "AI 的 proxies 顺序不应被改变");
     assert.deepEqual(appleWithUs.proxies.slice(0, 2), ["主代理", "直连"], "Apple 的 proxies 顺序不应被改变");
     assert.deepEqual(msWithUs.proxies.slice(0, 2), ["主代理", "直连"], "Microsoft 的 proxies 顺序不应被改变");
 
@@ -764,7 +767,7 @@ check("concord-contract: 应用组 default-selected 生效且保持 proxies 顺�
         ]
     });
     const aiNoUs = withoutUs["proxy-groups"].find(g => g.name === "AI");
-    assert.equal(aiNoUs["default-selected"], undefined, "缺少 US 组时 AI 不应输出悬空的 default-selected");
+    assert.equal(aiNoUs["default-selected"], undefined, "缺少 美国 组时 AI 不应输出悬空的 default-selected");
     assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Apple")["default-selected"], "直连");
     assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Microsoft")["default-selected"], "直连");
 });

@@ -1,15 +1,6 @@
 /**
- * 多格式规则编译器（零外部依赖）。
- *
- * 将统一 IR `{ domains, domainSuffixes, ipv4, ipv6 }` 确定性编译为 6 种目标格式：
- *   1. mrs 源码文本（供 `mihomo convert-ruleset` 编译 `.mrs`）
- *   2. Surge / Loon / Shadowrocket / Surfboard RULE-SET（`surge/*.list`）
- *   3. Surge / Surfboard / Shadowrocket DOMAIN-SET（`domain-set/*.list`）
- *   4. Quantumult X 原生列表（`quantumult-x/*.list`，`opt-parser=false`，严禁 `no-resolve`）
- *   5. Egern 标准 YAML（`egern/*.yaml`，标准 `*_set` 键与按需 `no_resolve: true`）
- *   6. sing-box rule-set JSON（`version: 2`，不含空数组，供 `sing-box rule-set compile` 编译 `.srs`）
- *
- * 所有产物均为纯 LF、UTF-8 无 BOM、无易变时间戳，确保内容哈希可确定性对比。
+ * 多格式规则编译器。
+ * 将统一 IR 确定性编译为 mrs、surge、domain-set、quantumult-x、egern、sing-box 六种格式（UTF-8 无 BOM、纯 LF）。
  */
 
 import { countIR } from "./parsers.mjs";

@@ -44,7 +44,6 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/Qua
 
 - **接入多个订阅**：在 `[policy]` 中将 `resource-tag-regex=^All$` 改为 `resource-tag-regex=.*`（匹配全部订阅）或 `resource-tag-regex=^(All|Sub2)$`（按需指定标签）。
 - **原生 QX 订阅**：若机场直接提供 Quantumult X 格式订阅，可将 `[server_remote]` 中的 `opt-parser=true` 改为 `false`。
-- **地区组显示说明**：Quantumult X 不支持隐藏策略组，HK / JP / SG / TW / US 五个测速组会直接显示在界面中。
 - **规则拉取偶发 403**：首次并发刷新触发 CDN 镜像限流时，稍后分批刷新或将规则前缀换为 `https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/` 即可。
 
 </details>

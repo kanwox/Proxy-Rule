@@ -206,6 +206,19 @@ const FLAG_ICON_BASE =
     `https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@${FLAG_COMMIT_SHA}/circle/128`;
 const QX_PARSER_SHA = "c89e7dc772d1dae4197a3991a33da16877a4045c";
 const CORE_FLAG_CODES = ["hk", "jp", "sg", "tw", "us"];
+const CORE_REGION_NAMES = { HK: "香港", JP: "日本", SG: "新加坡", TW: "台湾", US: "美国" };
+const REGION_ORDER = [
+    "香港", "日本", "新加坡", "台湾", "美国",
+    "韩国", "英国", "德国", "荷兰", "法国", "加拿大", "澳大利亚",
+    "马来西亚", "泰国", "越南", "菲律宾", "印度尼西亚", "印度",
+    "土耳其", "阿联酋", "巴西", "阿根廷", "孟加拉"
+];
+const REGION_ICON_CODES = {
+    香港: "hk", 日本: "jp", 新加坡: "sg", 台湾: "tw", 美国: "us",
+    韩国: "kr", 英国: "gb", 德国: "de", 荷兰: "nl", 法国: "fr", 加拿大: "ca", 澳大利亚: "au",
+    马来西亚: "my", 泰国: "th", 越南: "vn", 菲律宾: "ph", 印度尼西亚: "id", 印度: "in",
+    土耳其: "tr", 阿联酋: "ae", 巴西: "br", 阿根廷: "ar", 孟加拉: "bd"
+};
 
 function assertCirclePngFlags(content, client) {
     assert.ok(
@@ -406,28 +419,28 @@ function assertRegionFixtures(runMainWithMinOne, label, expectedRegionType) {
             .map(g => [g.name, g.proxies])
     );
 
-    assert.deepEqual(byRegion.get("TH"), ["TH 01"], `${label}: HK 4th 不应误归 TH`);
-    assert.deepEqual(byRegion.get("DE"), ["DE 01"], `${label}: Rio de Janeiro 不应误归 DE`);
-    assert.deepEqual(byRegion.get("BR"), ["Rio de Janeiro"], `${label}: Rio de Janeiro 应归 BR`);
-    assert.deepEqual(byRegion.get("IN"), ["IN 01"], `${label}: Relay in/IN HK 不应误归 IN`);
-    assert.deepEqual(byRegion.get("ID"), ["ID 01"], `${label}: Node ID 01 不应误归 ID`);
-    assert.deepEqual(byRegion.get("MY"), ["MY 01"], `${label}: My HK 不应误归 MY`);
-    assert.deepEqual(byRegion.get("CA"), ["CA 01"], `${label}: US-CA / 洛杉矶-CA-01 / 加州-CA-01 / SFO-CA-01 不应误归 CA`);
+    assert.deepEqual(byRegion.get("泰国"), ["TH 01"], `${label}: HK 4th 不应误归 泰国`);
+    assert.deepEqual(byRegion.get("德国"), ["DE 01"], `${label}: Rio de Janeiro 不应误归 德国`);
+    assert.deepEqual(byRegion.get("巴西"), ["Rio de Janeiro"], `${label}: Rio de Janeiro 应归 巴西`);
+    assert.deepEqual(byRegion.get("印度"), ["IN 01"], `${label}: Relay in/IN HK 不应误归 印度`);
+    assert.deepEqual(byRegion.get("印度尼西亚"), ["ID 01"], `${label}: Node ID 01 不应误归 印度尼西亚`);
+    assert.deepEqual(byRegion.get("马来西亚"), ["MY 01"], `${label}: My HK 不应误归 马来西亚`);
+    assert.deepEqual(byRegion.get("加拿大"), ["CA 01"], `${label}: US-CA / 洛杉矶-CA-01 / 加州-CA-01 / SFO-CA-01 不应误归 加拿大`);
     assert.deepEqual(
-        byRegion.get("TR"),
+        byRegion.get("土耳其"),
         ["TR 01 | 禁止PT", "TÜRKİYE 02", "İstanbul 03"],
-        `${label}: HK-TR01 / HONG KONG TR01 / Switzerland TR01 不应误归 TR，土耳其带点 İ 与 禁止PT 应准确命中 TR`
+        `${label}: HK-TR01 / HONG KONG TR01 / Switzerland TR01 不应误归 土耳其，土耳其带点 İ 与 禁止PT 应准确命中 土耳其`
     );
-    assert.deepEqual(byRegion.get("AE"), ["AE01"], `${label}: AE01 应归 AE，AEAD 01 不应误归 AE`);
+    assert.deepEqual(byRegion.get("阿联酋"), ["AE01"], `${label}: AE01 应归 阿联酋，AEAD 01 不应误归 阿联酋`);
     assert.deepEqual(
-        byRegion.get("US"),
+        byRegion.get("美国"),
         ["SFO-CA-01", "US-CA", "加州-CA-01", "洛杉矶-CA-01"],
-        `${label}: 美国加州节点应全部归 US`
+        `${label}: 美国加州节点应全部归 美国`
     );
     assert.deepEqual(
-        byRegion.get("HK"),
+        byRegion.get("香港"),
         ["HK 4th", "HK-TR01", "HONG KONG TR01", "My HK", "Relay IN HK", "Relay in HK"],
-        `${label}: HK 组应包含全部 HK 节点`
+        `${label}: 香港 组应包含全部香港节点`
     );
 }
 
@@ -448,6 +461,9 @@ export {
     FLAG_ICON_BASE,
     QX_PARSER_SHA,
     CORE_FLAG_CODES,
+    CORE_REGION_NAMES,
+    REGION_ORDER,
+    REGION_ICON_CODES,
     check,
     checkAsync,
     readRaw,

@@ -1,11 +1,5 @@
 // ConcordRule.js
-// Concord 内核（https://github.com/concord-net/concord）的订阅覆写脚本。
-// Concord 是独立的代理内核，配置采用 Clash 格式；本脚本从节点平铺的订阅
-// 生成地区组、应用分流与 fake-ip DNS。
-// 订阅中内核不支持的字段按黑名单静默丢弃，未知键保留；
-// 客户端自管设置原样透传，仅删除内核不应用的死键（不改变任何生效设置）。
-// 净化依据：Concord 内核配置解析与节点构建规范。
-// 首次启动联网下载规则集，在日志确认全部下载成功。
+// 适用于 Concord 内核的节点平铺订阅覆写脚本；首次启动联网下载规则集，在日志确认全部下载成功。
 
 // ── 可调参数（集中维护） ──
 const CDN_PREFIX = "https://cdn.jsdmirror.com/gh"; // 规则集与图标镜像前缀（遇突发限流 403 可改用其他 GitHub 镜像）
@@ -55,9 +49,7 @@ const utf8Bytes = str => {
 // ── 字段净化：黑名单与节点级助手 ──
 // 只处理订阅透传内容；黑名单外的未知键保留
 
-// Concord 未实现的 mihomo 扩展功能键（keys.rs TOP_T2），静默丢弃。
-// allow-lan、lan-allowed-ips、lan-disallowed-ips、listeners、tunnels、ss-config、vmess-config、tuic-server 等均被 Concord 支持，
-// geodata-mode、geosite-matcher、etag-support 已归入 TOP_INERT 静默忽略，均原样透传
+// Concord 未实现的扩展功能键，静默丢弃；受支持与内核自行忽略的键原样透传
 const CONCORD_TOP_DROP = [
     "iptables", "clash-for-android", "inbound-tfo",
     "inbound-mptcp",
@@ -69,8 +61,7 @@ const CONCORD_TOP_DROP = [
     "lgbm-auto-update", "lgbm-update-interval", "lgbm-url"
 ];
 
-// 内建策略名（含 Concord builtin.rs 的 7 个 REJECT-* 变体）。
-// RULES 仅用于 DNS 连接按路由规则出站，不作为普通 dialer-proxy 出站目标
+// 内建策略名（含各类 REJECT-* 变体）；RULES 仅用于 DNS 路由出站，不作普通 dialer-proxy 目标
 const BUILTIN_POLICIES = new Set([
     "DIRECT",
     "REJECT",
@@ -99,10 +90,9 @@ const isOutboundBuiltin = name =>
     name !== "PASS-RULE" &&
     !name.startsWith("REJECT");
 
-// 客户端设置段落中 Concord 不应用的死键：删除不改变任何生效设置，仅消除忽略告警。
-// 内核读取并生效的设置（allow-lan、LAN 名单、端口等）及 INERT 静默键（tun.stack、gso-max-size 等）不在此列
+// 客户端配置段中 Concord 不生效的冗余键，静默删除以消除启动告警
 
-// tun（keys.rs TUN_T2）
+// tun 不生效键
 const CONCORD_TUN_DROP = [
     "dns-mode", "inet6-address",
     "iproute2-table-index", "iproute2-rule-index", "auto-redirect",
@@ -122,32 +112,28 @@ const CONCORD_TLS_DROP = [
     "client-auth-cert", "ech-key"
 ];
 
-// amnezia-wg-option v3 中 Concord 不应用的子键（proxy/warn.rs），删除消告警。
-// random-trailers 部分生效、header-protection-key 生效，均不删；仅 v3 处理，
-// 其余版本不产生这些告警
+// amnezia-wg-option v3 中 Concord 不生效的子键，静默删除以消除告警
 const CONCORD_AMNEZIA_DROP = [
     "content-padding-addition", "rekey-after-time", "rekey-timeout",
     "reject-after-time", "keepalive-timeout", "max-handshake-attempts",
     "disable-cookies"
 ];
 
-// 不支持的节点类型（parse.rs T2_PROXY_TYPES）：保留会被 Concord 隔离，引用组拒绝连接
-// type: tailscale 需通过顶层 mesh.tailscale 配置，节点级配置不被内核接受
+// 不支持的节点类型：保留会被 Concord 隔离；tailscale 须通过顶层 mesh.tailscale 配置
 const CONCORD_NODE_TYPE_DROP = new Set([
     "tailscale", "easytier", "zerotier", "sudoku", "trusttunnel"
 ]);
 
-// 不支持的传输网络（parse.rs T2_NETWORKS）
+// 不支持的传输网络
 const CONCORD_NETWORK_DROP = new Set(["mkcp", "kcp", "mekya"]);
 
-// 不支持的 TLS 选项（parse.rs T2_TLS_KEYS）：出现即隔离节点（含 xhttp download-settings 内）
+// 不支持的 TLS 选项（含 xhttp download-settings 内）
 const CONCORD_TLS_OPT_DROP = ["restls-opts", "tlsmirror-opts"];
 
-// 不支持的 ss 插件（parse.rs T2_SS_PLUGINS）
+// 不支持的 ss 插件
 const CONCORD_SS_PLUGIN_DROP = new Set(["restls", "kcptun"]);
 
-// ss 加密白名单（proxy/src/ss/crypto.rs parse_method + legacy 的 chacha20/xchacha20）：
-// 内核仅接受白名单内的加密算法
+// ss 加密白名单：内核仅接受列表内的加密算法
 const CONCORD_SS_CIPHER_OK = new Set([
     "none",
     "aes-128-gcm", "aes-256-gcm",
@@ -164,7 +150,7 @@ const CONCORD_SS_CIPHER_OK = new Set([
 // Concord 不支持的 DNS 上游协议（剔除后若对应 policy 键为空则一并删除，避免形成 REFUSED 黑洞）
 const CONCORD_DNS_SCHEME_DROP = /^(et|easytier|ts|tailscale):\/\//i;
 
-// snell 合法 obfs-opts.mode 白名单（proxy/src/snell/mod.rs 仅认严格小写）
+// snell 合法 obfs-opts.mode 白名单（内核仅认严格小写）
 const CONCORD_SNELL_OBFS_OK = new Set(["", "tls", "http", "shadow-tls", "jls"]);
 
 // wireguard / masque / openvpn 节点类型集合（用于 ip-stack 与 remote-dns-resolve 净化）
@@ -286,8 +272,7 @@ const concordNodeSupported = proxy => {
         if (proto === "faketcp") return false;
     }
 
-    // hysteria2 realm（enable: true）与端口跳跃 ports、dialer-proxy 均互斥；
-    // realm 未启用时两条限制都不生效（proxy/src/hysteria2/mod.rs）
+    // hysteria2 启用 realm 时与 ports、dialer-proxy 互斥
     if (type === "hysteria2") {
         const realm = isPlainObject(proxy["realm-opts"])
             ? proxy["realm-opts"]
@@ -298,10 +283,7 @@ const concordNodeSupported = proxy => {
         }
     }
 
-    // snell 构建期限制（proxy/src/snell/mod.rs validate）：
-    // version 0 按 1、5 按 4 处理，仅接受归一化 1/2/3/4/6；v1/v2 不支持 UDP；
-    // obfs-opts.mode 仅接受 ""/tls/http/shadow-tls/jls（严格小写，已在规范化阶段转小写）；
-    // v6 PSK 须 12–255 字节、userkey 至多 255 字节，且拒绝 simple-obfs tls/http
+    // snell 协议约束：version 归一化后仅支持 1/2/3/4/6；v1/v2 不支持 UDP；v6 限制 PSK/userkey 字节长度并拒绝 simple-obfs
     if (type === "snell") {
         const hasVersion =
             proxy.version !== undefined &&
@@ -343,8 +325,7 @@ const concordNodeSupported = proxy => {
         }
     }
 
-    // shadowquic（proxy/src/shadowquic/mod.rs offers_version_one）：
-    // 仅支持 QUIC v1；quic-versions 非空且不包含 v1（如仅 ["v2"]）或含未知版本会被拒绝构建
+    // shadowquic 仅支持 QUIC v1，quic-versions 缺失 v1 或含未知值时剔除
     if (type === "shadowquic" && proxy["quic-versions"] !== undefined) {
         const rawVersions = Array.isArray(proxy["quic-versions"])
             ? proxy["quic-versions"]
@@ -484,7 +465,7 @@ const concordNormalizeNode = proxy => {
         delete proxy["zero-rtt"];
     }
 
-    // snell：obfs-opts.mode 统一小写（snell/mod.rs 区分大小写）；mode/userkey 仅 v6 有效
+    // snell：obfs-opts.mode 统一转小写；mode/userkey 仅 v6 有效
     if (proxy.type === "snell") {
         if (
             isPlainObject(proxy["obfs-opts"]) &&
@@ -646,9 +627,7 @@ const concordFixDialers = (
     });
 };
 
-// listeners / tunnels 引用校验（listener/mod.rs check_refs & profile.rs Names::initial）：
-// 指向不存在节点/组、GLOBAL（未显式定义时不入 names.known）或已删除 sub-rules 会导致整份配置拒载；
-// 仅在 mesh.tailscale.enable === true 时放行 TAILSCALE；同步改名映射，清除悬空 proxy 与 rule 引用
+// listeners / tunnels 引用校验：同步改名映射并清除悬空 proxy、GLOBAL 与已删 sub-rules 引用，避免内核拒载
 const concordFixInbounds = (
     params,
     proxyRenames = new Map(),
@@ -903,7 +882,7 @@ function main(params, profileName) {
     const ipv6Enabled = params.ipv6 !== false;
     params.ipv6 = ipv6Enabled;
     Object.assign(params, basicOptions);
-    // Concord 将 global-client-fingerprint 归为 TOP_T2（忽略并告警），提前删除消除告警
+    // 删除不受支持的全局指纹字段，消除告警并在节点级按协议补全
     delete params["global-client-fingerprint"];
 
     params.sniffer = {
@@ -945,112 +924,107 @@ function main(params, profileName) {
     // 地区表。regex、大小写敏感 codeRegex、大小写无关 codeExclude 及 excludeOtherRegions 仅在 JS 侧转换使用
     const regions = [
         {
-            name: "AE",
-            regex: "(?i)(阿联酋|阿聯酋|迪拜|杜拜|阿布扎比|阿布達比|🇦🇪|(^|[^A-Za-z])(UAE|AE)([^A-Za-z]|$)|Emirates|Dubai|Abu[ -]?Dhabi)",
-            icon: flagIcon("ae")
+            name: "香港",
+            regex: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)",
+            icon: flagIcon("hk")
         },
         {
-            name: "AR",
-            regex: "(?i)(阿根廷|布宜诺斯艾利斯|布宜諾斯艾利斯|🇦🇷|(^|[^A-Za-z0-9])ARG?([^A-Za-z]|$)|Argentina|Buenos[ -]?Aires)",
-            icon: flagIcon("ar")
+            name: "日本",
+            regex: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)",
+            icon: flagIcon("jp")
         },
         {
-            name: "AU",
-            regex: "(?i)(澳大利亚|澳大利亞|澳洲|悉尼|雪梨|墨尔本|墨爾本|🇦🇺|(^|[^A-Za-z0-9])AUS?([^A-Za-z]|$)|Australia|Sydney|Melbourne|Brisbane|Perth|Adelaide)",
-            icon: flagIcon("au")
+            name: "新加坡",
+            regex: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)",
+            icon: flagIcon("sg")
         },
         {
-            name: "BD",
-            regex: "(?i)(孟加拉|孟加拉國|达卡|達卡|🇧🇩|(^|[^A-Za-z0-9])(BD|BGD)([^A-Za-z]|$)|Bangladesh|Dhaka)",
-            icon: flagIcon("bd")
+            name: "台湾",
+            regex: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)",
+            icon: flagIcon("tw")
         },
         {
-            name: "BR",
-            regex: "(?i)(巴西|圣保罗|聖保羅|里约|里約|🇧🇷|(^|[^A-Za-z0-9])BRA?([^A-Za-z]|$)|Brazil|Brasil|(Sao|São)[ -]?Paulo|Rio[ -]?de[ -]?Janeiro|(^|[^A-Za-z0-9])Rio([^A-Za-z]|$))",
-            icon: flagIcon("br")
+            name: "美国",
+            regex: "(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)",
+            icon: flagIcon("us")
         },
         {
-            name: "CA",
-            regex: "(?i)(加拿大|多伦多|多倫多|温哥华|溫哥華|蒙特利尔|蒙特利爾|🇨🇦|(^|[^A-Za-z0-9])CAN([^A-Za-z]|$)|Canada|Toronto|Vancouver|Montreal|Calgary)",
-            codeRegex: "(^|[^A-Za-z0-9])CA([^A-Za-z]|$)",
-            codeExclude: "(?i)(美国|美國|美西|美东|美東|加州|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|Silicon[ -]?Valley|Fremont|San[ -]?Francisco|Santa[ -]?Clara)",
-            icon: flagIcon("ca")
+            name: "韩国",
+            regex: "(?i)(韩国|韓國|南韩|南韓|首尔|首爾|釜山|仁川|🇰🇷|(^|[^A-Za-z0-9])(KR|KOR)([^A-Za-z]|$)|Korea|Seoul|Busan|Incheon|Chuncheon)",
+            icon: flagIcon("kr")
         },
         {
-            name: "DE",
+            name: "英国",
+            regex: "(?i)(英国|英國|伦敦|倫敦|曼彻斯特|曼徹斯特|🇬🇧|(^|[^A-Za-z0-9])(UK|GB|GBR)([^A-Za-z]|$)|United[ -]?Kingdom|England|London|Manchester|Edinburgh)",
+            icon: flagIcon("gb")
+        },
+        {
+            name: "德国",
             regex: "(?i)(德国|德國|法兰克福|法蘭克福|柏林|慕尼黑|🇩🇪|(^|[^A-Za-z0-9])DEU([^A-Za-z]|$)|Germany|Frankfurt|Berlin|Munich|Düsseldorf|Dusseldorf|Nuremberg)",
             codeRegex: "(^|[^A-Za-z0-9])DE([^A-Za-z]|$)",
             codeExclude: "(?i)Rio[ -]?de[ -]?Janeiro",
             icon: flagIcon("de")
         },
         {
-            name: "FR",
+            name: "荷兰",
+            regex: "(?i)(荷兰|荷蘭|阿姆斯特丹|鹿特丹|🇳🇱|(^|[^A-Za-z0-9])(NL|NLD)([^A-Za-z]|$)|Netherlands|Amsterdam|Rotterdam)",
+            icon: flagIcon("nl")
+        },
+        {
+            name: "法国",
             regex: "(?i)(法国|法國|巴黎|马赛|馬賽|里昂|🇫🇷|(^|[^A-Za-z0-9])FRA?([^A-Za-z]|$)|France|Paris|Marseille|Lyon)",
             icon: flagIcon("fr")
         },
         {
-            name: "GB",
-            regex: "(?i)(英国|英國|伦敦|倫敦|曼彻斯特|曼徹斯特|🇬🇧|(^|[^A-Za-z0-9])(UK|GB|GBR)([^A-Za-z]|$)|United[ -]?Kingdom|England|London|Manchester|Edinburgh)",
-            icon: flagIcon("gb")
+            name: "加拿大",
+            regex: "(?i)(加拿大|多伦多|多倫多|温哥华|溫哥華|蒙特利尔|蒙特利爾|🇨🇦|(^|[^A-Za-z0-9])CAN([^A-Za-z]|$)|Canada|Toronto|Vancouver|Montreal|Calgary)",
+            codeRegex: "(^|[^A-Za-z0-9])CA([^A-Za-z]|$)",
+            codeExclude: "(?i)(美国|美國|美西|美东|美東|加州|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|Silicon[ -]?Valley|Fremont|San[ -]?Francisco|Santa[ -]?Clara)",
+            icon: flagIcon("ca")
         },
         {
-            name: "HK",
-            regex: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)",
-            icon: flagIcon("hk")
+            name: "澳大利亚",
+            regex: "(?i)(澳大利亚|澳大利亞|澳洲|悉尼|雪梨|墨尔本|墨爾本|🇦🇺|(^|[^A-Za-z0-9])AUS?([^A-Za-z]|$)|Australia|Sydney|Melbourne|Brisbane|Perth|Adelaide)",
+            icon: flagIcon("au")
         },
         {
-            name: "ID",
+            name: "马来西亚",
+            regex: "(?i)(马来西亚|馬來西亞|吉隆坡|🇲🇾|(^|[^A-Za-z0-9])MYS([^A-Za-z]|$)|Malaysia|Kuala[ -]?Lumpur|Johor[ -]?Bahru|Cyberjaya)",
+            codeRegex: "(^|[^A-Za-z0-9])MY([^A-Za-z]|$)",
+            icon: flagIcon("my")
+        },
+        {
+            name: "泰国",
+            regex: "(?i)(泰国|泰國|曼谷|清迈|清邁|🇹🇭|Thailand|Bangkok|Pattaya|Chiang[ -]?Mai|(^|[^A-Za-z0-9])THA([^A-Za-z]|$))",
+            codeRegex: "(^|[^A-Za-z0-9])TH([^A-Za-z]|$)",
+            icon: flagIcon("th")
+        },
+        {
+            name: "越南",
+            regex: "(?i)(越南|河内|河內|胡志明|🇻🇳|(^|[^A-Za-z0-9])(VN|VNM)([^A-Za-z]|$)|Viet[ -]?Nam|Hanoi|Ho[ -]?Chi[ -]?Minh)",
+            icon: flagIcon("vn")
+        },
+        {
+            name: "菲律宾",
+            regex: "(?i)(菲律宾|菲律賓|马尼拉|馬尼拉|宿务|宿霧|🇵🇭|(^|[^A-Za-z0-9])PHL?([^A-Za-z]|$)|Philippines|Manila|Cebu)",
+            icon: flagIcon("ph")
+        },
+        {
+            name: "印度尼西亚",
             regex: "(?i)(印度尼西亚|印度尼西亞|印尼|雅加达|雅加達|🇮🇩|Indonesia|Jakarta|Surabaya|(^|[^A-Za-z0-9])IDN([^A-Za-z]|$))",
             codeRegex: "(^|[^A-Za-z0-9])ID([^A-Za-z:=：]|$)",
             codeExclude: "(?i)(Node|Server|Relay|Proxy|User|Client|Line|Group|Device|Account|Host)[ _-]+ID([^A-Za-z]|$)",
             icon: flagIcon("id")
         },
         {
-            name: "IN",
+            name: "印度",
             regex: "(?i)(印度([^尼]|$)|新德里|孟买|孟買|班加罗尔|班加羅爾|🇮🇳|(^|[^A-Za-z0-9])India([^A-Za-z]|$)|Mumbai|(New[ -]?)?Delhi|Bangalore|Chennai|Hyderabad|(^|[^A-Za-z0-9])IND([^A-Za-z]|$))",
             codeRegex: "(^|[^A-Za-z0-9])IN([^A-Za-z]|$)",
             codeExclude: "(?i)(Relay|Direct|Made|Server|Node|Proxy|Fast)[ _-]+IN([^A-Za-z]|$)",
             icon: flagIcon("in")
         },
         {
-            name: "JP",
-            regex: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)",
-            icon: flagIcon("jp")
-        },
-        {
-            name: "KR",
-            regex: "(?i)(韩国|韓國|南韩|南韓|首尔|首爾|釜山|仁川|🇰🇷|(^|[^A-Za-z0-9])(KR|KOR)([^A-Za-z]|$)|Korea|Seoul|Busan|Incheon|Chuncheon)",
-            icon: flagIcon("kr")
-        },
-        {
-            name: "MY",
-            regex: "(?i)(马来西亚|馬來西亞|吉隆坡|🇲🇾|(^|[^A-Za-z0-9])MYS([^A-Za-z]|$)|Malaysia|Kuala[ -]?Lumpur|Johor[ -]?Bahru|Cyberjaya)",
-            codeRegex: "(^|[^A-Za-z0-9])MY([^A-Za-z]|$)",
-            icon: flagIcon("my")
-        },
-        {
-            name: "NL",
-            regex: "(?i)(荷兰|荷蘭|阿姆斯特丹|鹿特丹|🇳🇱|(^|[^A-Za-z0-9])(NL|NLD)([^A-Za-z]|$)|Netherlands|Amsterdam|Rotterdam)",
-            icon: flagIcon("nl")
-        },
-        {
-            name: "PH",
-            regex: "(?i)(菲律宾|菲律賓|马尼拉|馬尼拉|宿务|宿霧|🇵🇭|(^|[^A-Za-z0-9])PHL?([^A-Za-z]|$)|Philippines|Manila|Cebu)",
-            icon: flagIcon("ph")
-        },
-        {
-            name: "SG",
-            regex: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)",
-            icon: flagIcon("sg")
-        },
-        {
-            name: "TH",
-            regex: "(?i)(泰国|泰國|曼谷|清迈|清邁|🇹🇭|Thailand|Bangkok|Pattaya|Chiang[ -]?Mai|(^|[^A-Za-z0-9])THA([^A-Za-z]|$))",
-            codeRegex: "(^|[^A-Za-z0-9])TH([^A-Za-z]|$)",
-            icon: flagIcon("th")
-        },
-        {
-            name: "TR",
+            name: "土耳其",
             regex: "(?i)(土耳其|伊斯坦布尔|伊斯坦布爾|安卡拉|🇹🇷|(^|[^A-Za-z0-9])TUR([^A-Za-z]|$)|Turkey|T[üu]rk[iİı]ye|[Iİ]stanbul|Ankara)",
             // 大小写敏感：仅匹配大写 TR，并排除易与英文词冲突的大写未入表 ISO-2 国码（PT 豁免 禁/止/持 前缀防误杀 禁止PT/支持PT）
             codeRegex: "^(?!.*(?:(?:^|[^A-Za-z0-9])(?:NO|AT|IT|IS|BE)(?:[^A-Za-z]|$)|(?:^|[^A-Za-z0-9禁止持])PT(?:[^A-Za-z]|$))).*(^|[^A-Za-z0-9])TR([^A-Za-z]|$)",
@@ -1060,24 +1034,29 @@ function main(params, profileName) {
             icon: flagIcon("tr")
         },
         {
-            name: "TW",
-            regex: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)",
-            icon: flagIcon("tw")
+            name: "阿联酋",
+            regex: "(?i)(阿联酋|阿聯酋|迪拜|杜拜|阿布扎比|阿布達比|🇦🇪|(^|[^A-Za-z])(UAE|AE)([^A-Za-z]|$)|Emirates|Dubai|Abu[ -]?Dhabi)",
+            icon: flagIcon("ae")
         },
         {
-            name: "US",
-            regex: "(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)",
-            icon: flagIcon("us")
+            name: "巴西",
+            regex: "(?i)(巴西|圣保罗|聖保羅|里约|里約|🇧🇷|(^|[^A-Za-z0-9])BRA?([^A-Za-z]|$)|Brazil|Brasil|(Sao|São)[ -]?Paulo|Rio[ -]?de[ -]?Janeiro|(^|[^A-Za-z0-9])Rio([^A-Za-z]|$))",
+            icon: flagIcon("br")
         },
         {
-            name: "VN",
-            regex: "(?i)(越南|河内|河內|胡志明|🇻🇳|(^|[^A-Za-z0-9])(VN|VNM)([^A-Za-z]|$)|Viet[ -]?Nam|Hanoi|Ho[ -]?Chi[ -]?Minh)",
-            icon: flagIcon("vn")
+            name: "阿根廷",
+            regex: "(?i)(阿根廷|布宜诺斯艾利斯|布宜諾斯艾利斯|🇦🇷|(^|[^A-Za-z0-9])ARG?([^A-Za-z]|$)|Argentina|Buenos[ -]?Aires)",
+            icon: flagIcon("ar")
+        },
+        {
+            name: "孟加拉",
+            regex: "(?i)(孟加拉|孟加拉國|达卡|達卡|🇧🇩|(^|[^A-Za-z0-9])(BD|BGD)([^A-Za-z]|$)|Bangladesh|Dhaka)",
+            icon: flagIcon("bd")
         }
     ];
 
     const apps = [
-        { name: "AI", icon: "ChatGPT.png", defaultSelected: "US" },
+        { name: "AI", icon: "ChatGPT.png", defaultSelected: "美国" },
         { name: "Apple", icon: "Apple.png", defaultSelected: "直连" },
         { name: "GitHub", icon: "GitHub.png" },
         { name: "Google", icon: "Google_Search.png" },
@@ -1094,7 +1073,6 @@ function main(params, profileName) {
 
     const OWN_GROUPS = [
         "主代理",
-        "静态",
         "直连",
         "兜底",
         ...apps.map(app => app.name)
@@ -2207,25 +2185,16 @@ function main(params, profileName) {
 
     const groups = [];
 
+    // 主代理：地区优选组 → 直连 → 全部有效节点；无可用地区组时节点置前避免默认落入直连，无可用节点时填充 REJECT 占位
     groups.push({
         name: "主代理",
         type: "select",
         icon: qureIcon("Proxy.png"),
         proxies: hasActiveRegions
-            ? [
-                  ...activeRegionNames,
-                  "静态",
-                  "直连"
-              ]
-            : ["静态", "直连"]
-    });
-
-    // 静态：收全部节点（排除 direct / reject 与信息类节点），无可用节点时填充 REJECT 占位避免空组报错
-    groups.push({
-        name: "静态",
-        type: "select",
-        icon: qureIcon("Static.png"),
-        proxies: usableNames.length > 0 ? usableNames : ["REJECT"],
+            ? [...activeRegionNames, "直连", ...usableNames]
+            : usableNames.length > 0
+              ? [...usableNames, "直连"]
+              : ["REJECT", "直连"],
         "empty-fallback": "REJECT"
     });
 
@@ -2258,7 +2227,7 @@ function main(params, profileName) {
         });
     });
 
-    // 地区组默认使用 Concord 原生 GROUP_T0 smart 组（支持失败重拨、1h 域名粘性与 tolerance/max-failed-times）
+    // 地区组默认使用 Concord 原生 smart 组，支持失败重拨与域名粘性
     const regionGroupType =
         REGION_GROUP_TYPE === "url-test" ? "url-test" : "smart";
     const smartPriority =
@@ -2272,7 +2241,6 @@ function main(params, profileName) {
         groups.push({
             name: region.name,
             type: regionGroupType,
-            hidden: true,
             icon: region.icon,
             proxies: regionNodeNames.get(region.name),
             "empty-fallback": "REJECT",
@@ -2295,10 +2263,10 @@ function main(params, profileName) {
         proxies: [...appProxiesList, ...usableNames]
     });
 
-    // 全部节点被 excludeFilter 过滤时「静态」已填充 REJECT 占位，转换期留一条告警便于排查
+    // 全部节点被 excludeFilter 过滤时「主代理」已填充 REJECT 占位，转换期留一条告警便于排查
     if (usableNames.length === 0) {
         warnLog(
-            "[ConcordRule.js] 订阅节点全部被 excludeFilter 过滤，「静态」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
+            "[ConcordRule.js] 订阅节点全部被 excludeFilter 过滤，「主代理」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
         );
     }
 

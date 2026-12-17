@@ -67,7 +67,7 @@
 - **最低版本**：iOS 3.2.5 (789)+ / macOS / tvOS。
 - **规则格式**：19 条远程规则统一使用本仓 `surge/*.list`，不依赖 `geoip-url` 或外部 MMDB 数据库，大陆直连由 `surge/cn.list` 与 `surge/cn-ip.list` 接管。
 - **去广告与 DNS**：开启 `domain-reject-mode = DNS` 与 `dns-reject-mode = NXDOMAIN`，命中广告域名时在 DNS 层直接返回空记录；加密 DNS 启用 `doh3-server` 与 2 路 `doh-server`，`system` 仅作失败回落。
-- **QUIC 与注意点**：在 `[Remote Proxy]` 订阅行启用 `block-quic=true`（仅拦截代理出站 QUIC）；本地 `[Rule]` 优先于 `[Remote Rule]`，不支持隐藏地区组。
+- **QUIC 与注意点**：在 `[Remote Proxy]` 订阅行启用 `block-quic=true`（仅拦截代理出站 QUIC）；本地 `[Rule]` 优先于 `[Remote Rule]`。
 
 ### Shadowrocket
 

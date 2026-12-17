@@ -1,10 +1,6 @@
 /**
- * 规则产物校验与安全熔断模块（零外部依赖）。
- *
- * 导出：
- *   - `validateCompiledOutput`：检查最小条目数（minCount）、各客户端语法兼容性、
- *     Quantumult X 严禁回环与 `no-resolve`、`.mrs` Zstd 魔数（28 b5 2f fd）、`.srs` 魔数（53 52 53）。
- *   - `checkSafetyGate`：对比上次构建条目数，任意规则集骤降 >50% 或归零立即熔断报错。
+ * 规则产物校验与安全熔断模块。
+ * 校验产物格式、条目下限与二进制魔数，条目骤降超阈值时中止发布。
  */
 
 import { normalizeDomain, parseCidr } from "./parsers.mjs";

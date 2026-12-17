@@ -117,8 +117,14 @@ check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、17 DOMAIN-SET +
     assert.ok(!surge.includes('policy-regex-filter="'), "Surge policy-regex-filter 不应带双引号");
     const unquotedFilters = surge.match(/policy-regex-filter=\(\?i\)/g) || [];
     assert.equal(unquotedFilters.length, 6, "Surge 应有 6 个未加引号的 policy-regex-filter");
-    const categoryTags = groupSection.match(/, category=(?:核心|常用服务|社媒影音),/g) || [];
-    assert.equal(categoryTags.length, 16, "Surge 16 个可见策略组应全部配置 category=");
+    assert.match(groupSection, /^订阅节点 = .*hidden=true/m, "Surge 订阅节点 隐藏载体组应配置 hidden=true");
+    for (const region of ["香港", "日本", "新加坡", "台湾", "美国"]) {
+        const regionLine = groupSection.split("\n").find(l => l.startsWith(`${region} = `));
+        assert.ok(regionLine && !regionLine.includes("hidden="), `Surge 地区组 ${region} 不应隐藏`);
+        assert.ok(regionLine.includes(", category=地区,"), `Surge 地区组 ${region} 应配置 category=地区`);
+    }
+    const categoryTags = groupSection.match(/, category=(?:核心|常用服务|社媒影音|地区),/g) || [];
+    assert.equal(categoryTags.length, 20, "Surge 20 个可见策略组应全部配置 category=");
 
     const ruleSection = sliceSection(surge, "\n[Rule]\n", null, "Surge [Rule]");
     assert.match(ruleSection, /^RULE-SET,SYSTEM,DIRECT$/m);
@@ -513,7 +519,7 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、本仓 .mrs（tv-domain/p
     const groupsBlock = sliceSection(stash, "\nproxy-groups:\n", "\nrule-providers:\n", "Stash proxy-groups:");
     assert.ok(!/^\s+url:/m.test(groupsBlock), "Stash url-test 组应由 provider benchmark-url 统一测速，不应冗余配置 url:");
     const selectBlocks = groupsBlock.match(/^  - name: .+\n    type: select\n    lazy: true$/gm) || [];
-    assert.equal(selectBlocks.length, 16, "Stash 全部 16 个 select 组均应开启 lazy: true 避免后台全量测速");
+    assert.equal(selectBlocks.length, 15, "Stash 全部 15 个 select 组均应开启 lazy: true 避免后台全量测速");
 
     const providersBlock = sliceSection(stash, "\nrule-providers:\n", "\nrules:\n", "Stash rule-providers:");
     assert.match(
@@ -580,7 +586,7 @@ check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、19 条本仓 egern/*.ya
 
     const groupsBlock = sliceSection(egern, "\npolicy_groups:\n", "\nrules:\n", "Egern policy_groups:");
     const businessGroups = groupsBlock.match(
-        /policies:\s*\[主代理, DIRECT, HK, JP, SG, TW, US\]\n\s+urls:\s*\*sub_urls\n\s+filter:\s*\*exclude_filter/g
+        /policies:\s*\[主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国\]\n\s+urls:\s*\*sub_urls\n\s+filter:\s*\*exclude_filter/g
     ) || [];
     assert.equal(businessGroups.length, 14, "Egern 13 业务组 + 兜底组应全部使用 policies + *sub_urls + *exclude_filter");
     assert.ok(groupsBlock.includes("urls: &sub_urls"), "Egern 应定义 &sub_urls 锚点");
@@ -784,7 +790,7 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
         }
 
         if (name === "clients/Egern/Egern.yaml") {
-            assert.equal(aliasCounts.get("sub_urls"), 14, "clients/Egern/Egern.yaml 应有 14 处 *sub_urls 引用");
+            assert.equal(aliasCounts.get("sub_urls"), 19, "clients/Egern/Egern.yaml 应有 19 处 *sub_urls 引用");
             assert.equal(aliasCounts.get("exclude_filter"), 14, "clients/Egern/Egern.yaml 应有 14 处 *exclude_filter 引用");
         }
     }
@@ -838,7 +844,15 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
             definedGroups.add(name);
             groupLines.push([name, line.slice(eq + 1).trim(), line]);
         }
-        assert.ok(definedGroups.has("主代理") && definedGroups.has("静态") && definedGroups.has("兜底"), `${client} 缺少核心策略组`);
+        assert.ok(definedGroups.has("主代理") && definedGroups.has("兜底"), `${client} 缺少核心策略组`);
+        assert.ok(!definedGroups.has("静态"), `${client} 不应再保留 静态 策略组`);
+        if (client === "Surge" || client === "Surfboard") {
+            assert.ok(definedGroups.has("订阅节点"), `${client} 缺少隐藏载体组 订阅节点`);
+        }
+        for (const region of ["香港", "日本", "新加坡", "台湾", "美国"]) {
+            const match = groupLines.find(([name]) => name === region);
+            assert.ok(match && !/\bhidden\s*=/.test(match[1]), `${client} 地区组 ${region} 不应配置 hidden`);
+        }
 
         // 校验 [Proxy Group] 成员引用与 include-other-group，同时构建 DAG 依赖图
         const groupEdges = new Map([...definedGroups].map(g => [g, []]));
@@ -1293,13 +1307,13 @@ const excludeSamples = {
 };
 
 check("regex-exclude: 9 端 excludeFilter 行为一致且全部重复行与规范主体完全一致", () => {
-    const surgeStatic = extractLineMatch(surge, /^静态 = .*?policy-regex-filter=([^,]+),/m, "Surge excludeFilter");
-    const surfboardStatic = extractLineMatch(surfboard, /^静态 = .*?policy-regex-filter="([^"]+)"/m, "Surfboard excludeFilter");
+    const surgeStatic = extractLineMatch(surge, /^订阅节点 = .*?policy-regex-filter=([^,]+),/m, "Surge excludeFilter");
+    const surfboardStatic = extractLineMatch(surfboard, /^订阅节点 = .*?policy-regex-filter="([^"]+)"/m, "Surfboard excludeFilter");
     const loonAll = extractLineMatch(loon, /^All = NameRegex, FilterKey = "(.+)"$/m, "Loon excludeFilter");
-    const srStatic = extractLineMatch(shadowrocket, /^静态 = select,policy-regex-filter=(.+)$/m, "Shadowrocket excludeFilter");
-    const qxStatic = extractLineMatch(qx, /^static = 静态, resource-tag-regex=\^All\$, server-tag-regex=([^,]+),/m, "QX excludeFilter");
+    const srStatic = extractLineMatch(shadowrocket, /^主代理 = select,.*?policy-regex-filter=(.+)$/m, "Shadowrocket excludeFilter");
+    const qxStatic = extractLineMatch(qx, /^static = 主代理, .*?resource-tag-regex=\^All\$, server-tag-regex=([^,]+),/m, "QX excludeFilter");
     const stashFilter = extractLineMatch(stash, /^\s{4}filter:\s*'(.+)'$/m, "Stash excludeFilter");
-    const egernFilterRaw = extractLineMatch(egern, /name: 静态[\s\S]*?\n\s+filter: &exclude_filter ("[^"]+")/m, "Egern excludeFilter");
+    const egernFilterRaw = extractLineMatch(egern, /name: 主代理[\s\S]*?\n\s+filter: &exclude_filter ("[^"]+")/m, "Egern excludeFilter");
     const egernFilter = JSON.parse(egernFilterRaw);
     const clashExcludeRaw = extractLineMatch(clashJs, /const excludeFilter =\s*\n\s*("[^"]+");/m, "Clash excludeFilter");
     const clashExclude = JSON.parse(clashExcludeRaw);
@@ -1359,6 +1373,12 @@ check("regex-exclude: 9 端 excludeFilter 行为一致且全部重复行与规�
     for (const f of loonAllFilters) {
         assert.ok(f.startsWith(expectedLookaheadPrefix), `Loon 存在偏离规范的 excludeFilter: ${f.slice(0, 60)}`);
     }
+
+    const egernSmartFilters = [...egern.matchAll(/- smart:[\s\S]*?\n\s+filter: ("[^"]+")/gm)].map(m => JSON.parse(m[1]));
+    assert.equal(egernSmartFilters.length, 5, "Egern 应提取到 5 条 smart 地区 filter");
+    for (const f of egernSmartFilters) {
+        assert.ok(f.startsWith(expectedLookaheadPrefix), `Egern smart 地区组存在偏离规范的 excludeFilter: ${f.slice(0, 60)}`);
+    }
 });
 
 const regionSamples = {
@@ -1381,31 +1401,32 @@ const regionNegativeSamples = [
     "HKBN 01", "01JPG", "Relax 01", "Galaxy 01", "Southeast Asia SEA 01"
 ];
 
-check("regex-regions: 9 端核心 5 地区（HK/JP/SG/TW/US）简繁/数字粘连正例与误杀反例一致", () => {
+check("regex-regions: 9 端核心 5 地区（香港/日本/新加坡/台湾/美国）简繁/数字粘连正例与误杀反例一致", () => {
+    const zhName = { HK: "香港", JP: "日本", SG: "新加坡", TW: "台湾", US: "美国" };
     const extractors = {
         Surge: code =>
-            extractLineMatch(surge, new RegExp(`^${code} = .*?policy-regex-filter=([^,]+),`, "m"), `Surge ${code}`),
+            extractLineMatch(surge, new RegExp(`^${zhName[code]} = .*?policy-regex-filter=([^,]+),`, "m"), `Surge ${zhName[code]}`),
         Surfboard: code =>
-            extractLineMatch(surfboard, new RegExp(`^${code} = .*?policy-regex-filter="([^"]+)"`, "m"), `Surfboard ${code}`),
+            extractLineMatch(surfboard, new RegExp(`^${zhName[code]} = .*?policy-regex-filter="([^"]+)"`, "m"), `Surfboard ${zhName[code]}`),
         Loon: code =>
             extractLineMatch(loon, new RegExp(`^${code}_Filter = NameRegex, FilterKey = "(.+)"$`, "m"), `Loon ${code}`),
         Shadowrocket: code =>
-            extractLineMatch(shadowrocket, new RegExp(`^${code} = url-test,policy-regex-filter=([^,]+),`, "m"), `SR ${code}`),
+            extractLineMatch(shadowrocket, new RegExp(`^${zhName[code]} = url-test,policy-regex-filter=([^,]+),`, "m"), `SR ${zhName[code]}`),
         QuantumultX: code =>
-            extractLineMatch(qx, new RegExp(`^url-latency-benchmark = ${code}, resource-tag-regex=\\^All\\$, server-tag-regex=([^,]+),`, "m"), `QX ${code}`),
+            extractLineMatch(qx, new RegExp(`^url-latency-benchmark = ${zhName[code]}, resource-tag-regex=\\^All\\$, server-tag-regex=([^,]+),`, "m"), `QX ${zhName[code]}`),
         Stash: code =>
-            extractLineMatch(stash, new RegExp(`name: ${code}\\n\\s+type: url-test[\\s\\S]*?\\n\\s+filter: '([^']+)'`, "m"), `Stash ${code}`),
+            extractLineMatch(stash, new RegExp(`name: ${zhName[code]}\\n\\s+type: url-test[\\s\\S]*?\\n\\s+filter: '([^']+)'`, "m"), `Stash ${zhName[code]}`),
         Egern: code =>
             JSON.parse(
-                extractLineMatch(egern, new RegExp(`name: ${code}\\n[\\s\\S]*?\\n\\s+filter: ("[^"]+")`, "m"), `Egern ${code}`)
+                extractLineMatch(egern, new RegExp(`name: ${zhName[code]}\\n[\\s\\S]*?\\n\\s+filter: ("[^"]+")`, "m"), `Egern ${zhName[code]}`)
             ),
         Clash: code =>
             JSON.parse(
-                extractLineMatch(clashJs, new RegExp(`name: "${code}",\\s*\\n\\s*regex: ("[^"]+")`, "m"), `Clash ${code}`)
+                extractLineMatch(clashJs, new RegExp(`name: "${zhName[code]}",\\s*\\n\\s*regex: ("[^"]+")`, "m"), `Clash ${zhName[code]}`)
             ),
         Concord: code =>
             JSON.parse(
-                extractLineMatch(concordJs, new RegExp(`name: "${code}",\\s*\\n\\s*regex: ("[^"]+")`, "m"), `Concord ${code}`)
+                extractLineMatch(concordJs, new RegExp(`name: "${zhName[code]}",\\s*\\n\\s*regex: ("[^"]+")`, "m"), `Concord ${zhName[code]}`)
             )
     };
 

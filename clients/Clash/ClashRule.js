@@ -118,112 +118,107 @@ function main(params, profileName) {
     // 地区表。regex、大小写敏感 codeRegex、大小写无关 codeExclude 及 excludeOtherRegions 仅在 JS 侧转换使用
     const regions = [
         {
-            name: "AE",
-            regex: "(?i)(阿联酋|阿聯酋|迪拜|杜拜|阿布扎比|阿布達比|🇦🇪|(^|[^A-Za-z])(UAE|AE)([^A-Za-z]|$)|Emirates|Dubai|Abu[ -]?Dhabi)",
-            icon: flagIcon("ae")
+            name: "香港",
+            regex: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)",
+            icon: flagIcon("hk")
         },
         {
-            name: "AR",
-            regex: "(?i)(阿根廷|布宜诺斯艾利斯|布宜諾斯艾利斯|🇦🇷|(^|[^A-Za-z0-9])ARG?([^A-Za-z]|$)|Argentina|Buenos[ -]?Aires)",
-            icon: flagIcon("ar")
+            name: "日本",
+            regex: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)",
+            icon: flagIcon("jp")
         },
         {
-            name: "AU",
-            regex: "(?i)(澳大利亚|澳大利亞|澳洲|悉尼|雪梨|墨尔本|墨爾本|🇦🇺|(^|[^A-Za-z0-9])AUS?([^A-Za-z]|$)|Australia|Sydney|Melbourne|Brisbane|Perth|Adelaide)",
-            icon: flagIcon("au")
+            name: "新加坡",
+            regex: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)",
+            icon: flagIcon("sg")
         },
         {
-            name: "BD",
-            regex: "(?i)(孟加拉|孟加拉國|达卡|達卡|🇧🇩|(^|[^A-Za-z0-9])(BD|BGD)([^A-Za-z]|$)|Bangladesh|Dhaka)",
-            icon: flagIcon("bd")
+            name: "台湾",
+            regex: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)",
+            icon: flagIcon("tw")
         },
         {
-            name: "BR",
-            regex: "(?i)(巴西|圣保罗|聖保羅|里约|里約|🇧🇷|(^|[^A-Za-z0-9])BRA?([^A-Za-z]|$)|Brazil|Brasil|(Sao|São)[ -]?Paulo|Rio[ -]?de[ -]?Janeiro|(^|[^A-Za-z0-9])Rio([^A-Za-z]|$))",
-            icon: flagIcon("br")
+            name: "美国",
+            regex: "(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)",
+            icon: flagIcon("us")
         },
         {
-            name: "CA",
-            regex: "(?i)(加拿大|多伦多|多倫多|温哥华|溫哥華|蒙特利尔|蒙特利爾|🇨🇦|(^|[^A-Za-z0-9])CAN([^A-Za-z]|$)|Canada|Toronto|Vancouver|Montreal|Calgary)",
-            codeRegex: "(^|[^A-Za-z0-9])CA([^A-Za-z]|$)",
-            codeExclude: "(?i)(美国|美國|美西|美东|美東|加州|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|Silicon[ -]?Valley|Fremont|San[ -]?Francisco|Santa[ -]?Clara)",
-            icon: flagIcon("ca")
+            name: "韩国",
+            regex: "(?i)(韩国|韓國|南韩|南韓|首尔|首爾|釜山|仁川|🇰🇷|(^|[^A-Za-z0-9])(KR|KOR)([^A-Za-z]|$)|Korea|Seoul|Busan|Incheon|Chuncheon)",
+            icon: flagIcon("kr")
         },
         {
-            name: "DE",
+            name: "英国",
+            regex: "(?i)(英国|英國|伦敦|倫敦|曼彻斯特|曼徹斯特|🇬🇧|(^|[^A-Za-z0-9])(UK|GB|GBR)([^A-Za-z]|$)|United[ -]?Kingdom|England|London|Manchester|Edinburgh)",
+            icon: flagIcon("gb")
+        },
+        {
+            name: "德国",
             regex: "(?i)(德国|德國|法兰克福|法蘭克福|柏林|慕尼黑|🇩🇪|(^|[^A-Za-z0-9])DEU([^A-Za-z]|$)|Germany|Frankfurt|Berlin|Munich|Düsseldorf|Dusseldorf|Nuremberg)",
             codeRegex: "(^|[^A-Za-z0-9])DE([^A-Za-z]|$)",
             codeExclude: "(?i)Rio[ -]?de[ -]?Janeiro",
             icon: flagIcon("de")
         },
         {
-            name: "FR",
+            name: "荷兰",
+            regex: "(?i)(荷兰|荷蘭|阿姆斯特丹|鹿特丹|🇳🇱|(^|[^A-Za-z0-9])(NL|NLD)([^A-Za-z]|$)|Netherlands|Amsterdam|Rotterdam)",
+            icon: flagIcon("nl")
+        },
+        {
+            name: "法国",
             regex: "(?i)(法国|法國|巴黎|马赛|馬賽|里昂|🇫🇷|(^|[^A-Za-z0-9])FRA?([^A-Za-z]|$)|France|Paris|Marseille|Lyon)",
             icon: flagIcon("fr")
         },
         {
-            name: "GB",
-            regex: "(?i)(英国|英國|伦敦|倫敦|曼彻斯特|曼徹斯特|🇬🇧|(^|[^A-Za-z0-9])(UK|GB|GBR)([^A-Za-z]|$)|United[ -]?Kingdom|England|London|Manchester|Edinburgh)",
-            icon: flagIcon("gb")
+            name: "加拿大",
+            regex: "(?i)(加拿大|多伦多|多倫多|温哥华|溫哥華|蒙特利尔|蒙特利爾|🇨🇦|(^|[^A-Za-z0-9])CAN([^A-Za-z]|$)|Canada|Toronto|Vancouver|Montreal|Calgary)",
+            codeRegex: "(^|[^A-Za-z0-9])CA([^A-Za-z]|$)",
+            codeExclude: "(?i)(美国|美國|美西|美东|美東|加州|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|Silicon[ -]?Valley|Fremont|San[ -]?Francisco|Santa[ -]?Clara)",
+            icon: flagIcon("ca")
         },
         {
-            name: "HK",
-            regex: "(?i)(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)",
-            icon: flagIcon("hk")
+            name: "澳大利亚",
+            regex: "(?i)(澳大利亚|澳大利亞|澳洲|悉尼|雪梨|墨尔本|墨爾本|🇦🇺|(^|[^A-Za-z0-9])AUS?([^A-Za-z]|$)|Australia|Sydney|Melbourne|Brisbane|Perth|Adelaide)",
+            icon: flagIcon("au")
         },
         {
-            name: "ID",
+            name: "马来西亚",
+            regex: "(?i)(马来西亚|馬來西亞|吉隆坡|🇲🇾|(^|[^A-Za-z0-9])MYS([^A-Za-z]|$)|Malaysia|Kuala[ -]?Lumpur|Johor[ -]?Bahru|Cyberjaya)",
+            codeRegex: "(^|[^A-Za-z0-9])MY([^A-Za-z]|$)",
+            icon: flagIcon("my")
+        },
+        {
+            name: "泰国",
+            regex: "(?i)(泰国|泰國|曼谷|清迈|清邁|🇹🇭|Thailand|Bangkok|Pattaya|Chiang[ -]?Mai|(^|[^A-Za-z0-9])THA([^A-Za-z]|$))",
+            codeRegex: "(^|[^A-Za-z0-9])TH([^A-Za-z]|$)",
+            icon: flagIcon("th")
+        },
+        {
+            name: "越南",
+            regex: "(?i)(越南|河内|河內|胡志明|🇻🇳|(^|[^A-Za-z0-9])(VN|VNM)([^A-Za-z]|$)|Viet[ -]?Nam|Hanoi|Ho[ -]?Chi[ -]?Minh)",
+            icon: flagIcon("vn")
+        },
+        {
+            name: "菲律宾",
+            regex: "(?i)(菲律宾|菲律賓|马尼拉|馬尼拉|宿务|宿霧|🇵🇭|(^|[^A-Za-z0-9])PHL?([^A-Za-z]|$)|Philippines|Manila|Cebu)",
+            icon: flagIcon("ph")
+        },
+        {
+            name: "印度尼西亚",
             regex: "(?i)(印度尼西亚|印度尼西亞|印尼|雅加达|雅加達|🇮🇩|Indonesia|Jakarta|Surabaya|(^|[^A-Za-z0-9])IDN([^A-Za-z]|$))",
             codeRegex: "(^|[^A-Za-z0-9])ID([^A-Za-z:=：]|$)",
             codeExclude: "(?i)(Node|Server|Relay|Proxy|User|Client|Line|Group|Device|Account|Host)[ _-]+ID([^A-Za-z]|$)",
             icon: flagIcon("id")
         },
         {
-            name: "IN",
+            name: "印度",
             regex: "(?i)(印度([^尼]|$)|新德里|孟买|孟買|班加罗尔|班加羅爾|🇮🇳|(^|[^A-Za-z0-9])India([^A-Za-z]|$)|Mumbai|(New[ -]?)?Delhi|Bangalore|Chennai|Hyderabad|(^|[^A-Za-z0-9])IND([^A-Za-z]|$))",
             codeRegex: "(^|[^A-Za-z0-9])IN([^A-Za-z]|$)",
             codeExclude: "(?i)(Relay|Direct|Made|Server|Node|Proxy|Fast)[ _-]+IN([^A-Za-z]|$)",
             icon: flagIcon("in")
         },
         {
-            name: "JP",
-            regex: "(?i)(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)",
-            icon: flagIcon("jp")
-        },
-        {
-            name: "KR",
-            regex: "(?i)(韩国|韓國|南韩|南韓|首尔|首爾|釜山|仁川|🇰🇷|(^|[^A-Za-z0-9])(KR|KOR)([^A-Za-z]|$)|Korea|Seoul|Busan|Incheon|Chuncheon)",
-            icon: flagIcon("kr")
-        },
-        {
-            name: "MY",
-            regex: "(?i)(马来西亚|馬來西亞|吉隆坡|🇲🇾|(^|[^A-Za-z0-9])MYS([^A-Za-z]|$)|Malaysia|Kuala[ -]?Lumpur|Johor[ -]?Bahru|Cyberjaya)",
-            codeRegex: "(^|[^A-Za-z0-9])MY([^A-Za-z]|$)",
-            icon: flagIcon("my")
-        },
-        {
-            name: "NL",
-            regex: "(?i)(荷兰|荷蘭|阿姆斯特丹|鹿特丹|🇳🇱|(^|[^A-Za-z0-9])(NL|NLD)([^A-Za-z]|$)|Netherlands|Amsterdam|Rotterdam)",
-            icon: flagIcon("nl")
-        },
-        {
-            name: "PH",
-            regex: "(?i)(菲律宾|菲律賓|马尼拉|馬尼拉|宿务|宿霧|🇵🇭|(^|[^A-Za-z0-9])PHL?([^A-Za-z]|$)|Philippines|Manila|Cebu)",
-            icon: flagIcon("ph")
-        },
-        {
-            name: "SG",
-            regex: "(?i)(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)",
-            icon: flagIcon("sg")
-        },
-        {
-            name: "TH",
-            regex: "(?i)(泰国|泰國|曼谷|清迈|清邁|🇹🇭|Thailand|Bangkok|Pattaya|Chiang[ -]?Mai|(^|[^A-Za-z0-9])THA([^A-Za-z]|$))",
-            codeRegex: "(^|[^A-Za-z0-9])TH([^A-Za-z]|$)",
-            icon: flagIcon("th")
-        },
-        {
-            name: "TR",
+            name: "土耳其",
             regex: "(?i)(土耳其|伊斯坦布尔|伊斯坦布爾|安卡拉|🇹🇷|(^|[^A-Za-z0-9])TUR([^A-Za-z]|$)|Turkey|T[üu]rk[iİı]ye|[Iİ]stanbul|Ankara)",
             // 大小写敏感：仅匹配大写 TR，并排除易与英文词冲突的大写未入表 ISO-2 国码（PT 豁免 禁/止/持 前缀防误杀 禁止PT/支持PT）
             codeRegex: "^(?!.*(?:(?:^|[^A-Za-z0-9])(?:NO|AT|IT|IS|BE)(?:[^A-Za-z]|$)|(?:^|[^A-Za-z0-9禁止持])PT(?:[^A-Za-z]|$))).*(^|[^A-Za-z0-9])TR([^A-Za-z]|$)",
@@ -233,24 +228,29 @@ function main(params, profileName) {
             icon: flagIcon("tr")
         },
         {
-            name: "TW",
-            regex: "(?i)(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)",
-            icon: flagIcon("tw")
+            name: "阿联酋",
+            regex: "(?i)(阿联酋|阿聯酋|迪拜|杜拜|阿布扎比|阿布達比|🇦🇪|(^|[^A-Za-z])(UAE|AE)([^A-Za-z]|$)|Emirates|Dubai|Abu[ -]?Dhabi)",
+            icon: flagIcon("ae")
         },
         {
-            name: "US",
-            regex: "(?i)(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark)",
-            icon: flagIcon("us")
+            name: "巴西",
+            regex: "(?i)(巴西|圣保罗|聖保羅|里约|里約|🇧🇷|(^|[^A-Za-z0-9])BRA?([^A-Za-z]|$)|Brazil|Brasil|(Sao|São)[ -]?Paulo|Rio[ -]?de[ -]?Janeiro|(^|[^A-Za-z0-9])Rio([^A-Za-z]|$))",
+            icon: flagIcon("br")
         },
         {
-            name: "VN",
-            regex: "(?i)(越南|河内|河內|胡志明|🇻🇳|(^|[^A-Za-z0-9])(VN|VNM)([^A-Za-z]|$)|Viet[ -]?Nam|Hanoi|Ho[ -]?Chi[ -]?Minh)",
-            icon: flagIcon("vn")
+            name: "阿根廷",
+            regex: "(?i)(阿根廷|布宜诺斯艾利斯|布宜諾斯艾利斯|🇦🇷|(^|[^A-Za-z0-9])ARG?([^A-Za-z]|$)|Argentina|Buenos[ -]?Aires)",
+            icon: flagIcon("ar")
+        },
+        {
+            name: "孟加拉",
+            regex: "(?i)(孟加拉|孟加拉國|达卡|達卡|🇧🇩|(^|[^A-Za-z0-9])(BD|BGD)([^A-Za-z]|$)|Bangladesh|Dhaka)",
+            icon: flagIcon("bd")
         }
     ];
 
     const apps = [
-        { name: "AI", icon: "ChatGPT.png", defaultSelected: "US" },
+        { name: "AI", icon: "ChatGPT.png", defaultSelected: "美国" },
         { name: "Apple", icon: "Apple.png", defaultSelected: "直连" },
         { name: "GitHub", icon: "GitHub.png" },
         { name: "Google", icon: "Google_Search.png" },
@@ -267,7 +267,6 @@ function main(params, profileName) {
 
     const OWN_GROUPS = [
         "主代理",
-        "静态",
         "直连",
         "兜底",
         ...apps.map(app => app.name)
@@ -535,7 +534,7 @@ function main(params, profileName) {
             .filter(Boolean);
     };
 
-    // 校验域名模式是否能通过 mihomo v1.19.30+ DomainTrie ValidAndSplitDomain（component/trie/domain.go）：
+    // 校验域名模式合法性，过滤非法通配、空标签与尾随点：
     // 拒绝尾部点、空白、空标签（首个 "." 除外）、局部通配（time*.com / *a.com）、非首段 "+" 及裸通吃项
     const isValidDomainPattern = (pattern, allowStar = false) => {
         if (typeof pattern !== "string" || pattern.length === 0) return false;
@@ -883,7 +882,7 @@ function main(params, profileName) {
 
         // ── 清洗 proxy-server-nameserver-policy ──
         // 键：按逗号分段解析；geosite:/geoip: 与非法 DomainTrie 丢弃；rule-set: 仅在订阅原始 rule-providers 有定义时保留并搬运；
-        // 混合键拆分输出（域名段与 rule-set: 段独立），允许 "*"，拒绝 mihomo v1.19.30+ 硬报错的 "+" / "+." / 局部通配；空服务器列表直接丢弃
+        // 混合键拆分输出（域名段与 rule-set: 段独立），允许 "*"，拒绝内核硬报错的 "+" / "+." / 局部通配；空服务器列表直接丢弃
         const rawPSNPolicy = asPlainObject(
             subDNS["proxy-server-nameserver-policy"]
         );
@@ -1411,25 +1410,16 @@ function main(params, profileName) {
 
     const groups = [];
 
+    // 主代理：地区优选组 → 直连 → 全部有效节点；无可用地区组时节点置前避免默认落入直连，无可用节点时填充 REJECT 占位
     groups.push({
         name: "主代理",
         type: "select",
         icon: qureIcon("Proxy.png"),
         proxies: hasActiveRegions
-            ? [
-                  ...activeRegionNames,
-                  "静态",
-                  "直连"
-              ]
-            : ["静态", "直连"]
-    });
-
-    // 静态：收全部节点（排除 direct / reject 与信息类节点），无可用节点时填充 REJECT 占位避免空组报错
-    groups.push({
-        name: "静态",
-        type: "select",
-        icon: qureIcon("Static.png"),
-        proxies: usableNames.length > 0 ? usableNames : ["REJECT"],
+            ? [...activeRegionNames, "直连", ...usableNames]
+            : usableNames.length > 0
+              ? [...usableNames, "直连"]
+              : ["REJECT", "直连"],
         "empty-fallback": "REJECT"
     });
 
@@ -1466,7 +1456,6 @@ function main(params, profileName) {
         groups.push({
             name: region.name,
             type: "url-test",
-            hidden: true,
             icon: region.icon,
             proxies: regionNodeNames.get(region.name),
             "empty-fallback": "REJECT",
@@ -1488,10 +1477,10 @@ function main(params, profileName) {
         proxies: [...appProxiesList, ...usableNames]
     });
 
-    // 全部节点被 excludeFilter 过滤时「静态」已填充 REJECT 占位，转换期留一条告警便于排查
+    // 全部节点被 excludeFilter 过滤时「主代理」已填充 REJECT 占位，转换期留一条告警便于排查
     if (usableNames.length === 0) {
         warnLog(
-            "[ClashRule.js] 订阅节点全部被 excludeFilter 过滤，「静态」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
+            "[ClashRule.js] 订阅节点全部被 excludeFilter 过滤，「主代理」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
         );
     }
 

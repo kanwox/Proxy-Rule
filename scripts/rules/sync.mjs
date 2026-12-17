@@ -32,7 +32,7 @@ import {
 import { checkSafetyGate, validateCompiledOutput } from "./validate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const USER_AGENT = "Proxy-Rule-Builder/2.0 (+https://github.com/kanwox/Proxy-Rule)";
+const USER_AGENT = "Proxy-Rule-Builder (+https://github.com/kanwox/Proxy-Rule)";
 const HTML_BODY_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<title\b)/i;
 
 function parseArgs(argv) {
@@ -523,7 +523,6 @@ async function main() {
     const totalRules = Object.values(rulesetsMetadata).reduce((acc, item) => acc + item.count, 0);
 
     const metadata = {
-        schemaVersion: 1,
         generatedAt: new Date().toISOString(),
         binaryCompiled: !args.skipBinary,
         contentHash,

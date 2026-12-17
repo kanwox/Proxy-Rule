@@ -34,7 +34,6 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
 ## 注意事项
 
 - **Clash 格式订阅**：默认不加载外部解析脚本；如果机场仅提供 Clash YAML 订阅，请先在 `[General]` 配置解析器，再将订阅行的 `parser-enabled=false` 改为 `true`。
-- **地区组显示**：Loon 不支持隐藏策略组，HK / JP / SG / TW / US 五个地区测速组会直接显示在主界面，属正常现象。
 
 <details>
 <summary>进阶配置与可调参数</summary>

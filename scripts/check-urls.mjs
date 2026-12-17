@@ -50,7 +50,7 @@ const ASSET_EXT_RE = /\.(?:list|ya?ml|mrs|srs|mmdb|js|conf|png|jpe?g|webp|ico|sv
 const HTML_BODY_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<title\b)/i;
 const WAF_BODY_RE = /(?:just a moment\.\.\.|attention required!\s*\|\s*cloudflare|access denied|cf-browser-verification|缺首页鸭)/i;
 const DOH_QUERY = "AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB"; // RFC 8484: www.example.com A
-const USER_AGENT = "Proxy-Rule-URL-Checker/4.0 (+https://github.com/kanwox/Proxy-Rule)";
+const USER_AGENT = "Proxy-Rule-URL-Checker (+https://github.com/kanwox/Proxy-Rule)";
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
