@@ -2,7 +2,7 @@
 
 # Stash
 
-适用于 Stash 客户端，最低支持 `iOS 3.6+`、`iPadOS 3.6+`、`macOS 4.3+`、`tvOS 3.6+`（`5.0+` 支持覆写参数与 `pre-matching`，`5.1+` 支持 `smart` 智能组）。
+适用于 Stash 客户端，最低支持 `iOS 3.6+`、`iPadOS 3.6+`、`macOS 4.3+`、`tvOS 3.6+`（`5.0+` 支持覆写参数与 `pre-matching`，`5.1+` 支持 `smart` 智能组与 `REJECT` 重试风暴自动升级）。
 
 ## 导入链接
 

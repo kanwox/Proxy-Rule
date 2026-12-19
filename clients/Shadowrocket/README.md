@@ -2,7 +2,7 @@
 
 # Shadowrocket
 
-适用于 Shadowrocket 客户端（最低 iOS 2.2.73+ 支持 `DOMAIN-SET` `pre-matching` 预匹配，推荐 2.2.83+ 以获稳定 QUIC 阻断，同时支持 macOS / tvOS）。
+适用于 Shadowrocket 客户端（最低 iOS 2.2.80+ 支持 `DOMAIN-SET` `pre-matching` 预匹配，推荐 2.2.93+，同时支持 macOS / tvOS）。
 
 ## 导入链接
 

@@ -204,7 +204,7 @@ const concordJs = readUtf8("clients/Concord/ConcordRule.js");
 const FLAG_COMMIT_SHA = "645795fc97c0e90b57fd2796653b79428e2a5cec";
 const FLAG_ICON_BASE =
     `https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@${FLAG_COMMIT_SHA}/circle/128`;
-const QX_PARSER_SHA = "c89e7dc772d1dae4197a3991a33da16877a4045c";
+const QX_PARSER_SHA = "d360c3ad28f11686f13ae9fe3d377a84c76bc08f";
 const CORE_FLAG_CODES = ["hk", "jp", "sg", "tw", "us"];
 const CORE_REGION_NAMES = { HK: "香港", JP: "日本", SG: "新加坡", TW: "台湾", US: "美国" };
 const REGION_ORDER = [

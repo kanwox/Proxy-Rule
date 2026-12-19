@@ -148,7 +148,7 @@ const CONCORD_SS_CIPHER_OK = new Set([
 ]);
 
 // Concord 不支持的 DNS 上游协议（剔除后若对应 policy 键为空则一并删除，避免形成 REFUSED 黑洞）
-const CONCORD_DNS_SCHEME_DROP = /^(et|easytier|ts|tailscale):\/\//i;
+const CONCORD_DNS_SCHEME_DROP = /^(ts|tailscale):\/\//i;
 
 // snell 合法 obfs-opts.mode 白名单（内核仅认严格小写）
 const CONCORD_SNELL_OBFS_OK = new Set(["", "tls", "http", "shadow-tls", "jls"]);

@@ -29,7 +29,7 @@ main 分支（源码、配置与文档）
 
 rules 分支（每日自动发布的编译产物）
 ├── mrs/{domain,ip}/*.mrs            # Clash（mihomo 内核）/ Concord / Stash
-├── sing-box/{domain,ip}/*.srs       # sing-box 1.8+
+├── sing-box/{domain,ip}/*.srs       # sing-box 1.10+
 ├── domain-set/*.list                # Surge / Surfboard / Shadowrocket 纯域名集
 ├── surge/*.list                     # Loon 与各端 IP 规则（含 cn-ip-no-resolve.list）
 ├── quantumult-x/*.list              # Quantumult X 原生规则（全量 opt-parser=false）

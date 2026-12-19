@@ -178,15 +178,14 @@ check("surfboard: DoH3+DoH、17 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve �
         assert.ok(hostSection.includes(`${pat} = server:system`), `Surfboard [Host] 缺少 ${pat}`);
     }
     assert.ok(
-        hostSection.includes(`DOMAIN-SET:${DOMAIN_SET_BASE}/ads.list = 0.0.0.0`),
-        "Surfboard [Host] 应通过 DOMAIN-SET 将广告域名映射为 0.0.0.0"
+        !hostSection.includes(`DOMAIN-SET:${DOMAIN_SET_BASE}/ads.list = 0.0.0.0`),
+        "Surfboard [Host] 不应将 DOMAIN-SET 映射为 0.0.0.0"
     );
 
     const groupSection = sliceSection(surfboard, "\n[Proxy Group]\n", "\n[Rule]\n", "Surfboard [Proxy Group]");
     const httpUrlTests = groupSection.match(/url=http:\/\/www\.gstatic\.com\/generate_204/g) || [];
     assert.equal(httpUrlTests.length, 5, "Surfboard 5 个地区 url-test 组均应使用 http:// 测速地址");
-    const noAlerts = groupSection.match(/,\s*no-alert=true$/gm) || [];
-    assert.equal(noAlerts.length, 5, "Surfboard 5 个地区 url-test 组均应开启 no-alert=true");
+    assert.ok(!/,\s*no-alert=true\b/.test(groupSection), "Surfboard url-test 组不应包含 no-alert=true");
 
     const ruleSection = sliceSection(surfboard, "\n[Rule]\n", null, "Surfboard [Rule]");
     assertNoLegacyThirdPartySources(surfboard, "Surfboard");
@@ -259,9 +258,9 @@ check("loon: 零 MMDB（无 geoip-url/FILTER_REGION）、19 条自托管远程�
     assert.match(loon, /^doh3-server = h3:\/\/223\.5\.5\.5\/dns-query$/m);
     assert.match(loon, /^ip-mode = dual$/m);
     assert.match(loon, /^ipv6-vif = auto$/m);
-    assert.match(loon, /^sni-sniffing = true$/m);
+    assert.ok(!/^sni-sniffing\s*=/m.test(loon), "Loon 不应包含未文档化的 sni-sniffing");
     assert.match(loon, /^hijack-dns = \*:53$/m);
-    assert.match(loon, /^disconnect-on-policy-change = true$/m);
+    assert.ok(!/^disconnect-on-policy-change\s*=/m.test(loon), "Loon 不应包含未文档化的 disconnect-on-policy-change");
     assert.match(loon, /^proxy-test-url = http:\/\/www\.gstatic\.com\/generate_204$/m);
     assert.ok(!/geoip-url/i.test(loon), "Loon 应彻底删除 geoip-url（零 MMDB 依赖）");
     assert.ok(!/ipasn-url/i.test(loon), "Loon 应彻底删除 ipasn-url 注释");
