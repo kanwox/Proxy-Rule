@@ -1,0 +1,27 @@
+# Proxy-Rule: netflix
+# Description: Netflix
+# Total: 24
+HOST-SUFFIX,fast.com,netflix
+HOST-SUFFIX,netflix.ca,netflix
+HOST-SUFFIX,netflix.com,netflix
+HOST-SUFFIX,netflix.com.edgesuite.net,netflix
+HOST-SUFFIX,netflix.net,netflix
+HOST-SUFFIX,netflixdnstest0.com,netflix
+HOST-SUFFIX,netflixdnstest1.com,netflix
+HOST-SUFFIX,netflixdnstest10.com,netflix
+HOST-SUFFIX,netflixdnstest2.com,netflix
+HOST-SUFFIX,netflixdnstest3.com,netflix
+HOST-SUFFIX,netflixdnstest4.com,netflix
+HOST-SUFFIX,netflixdnstest5.com,netflix
+HOST-SUFFIX,netflixdnstest6.com,netflix
+HOST-SUFFIX,netflixdnstest7.com,netflix
+HOST-SUFFIX,netflixdnstest8.com,netflix
+HOST-SUFFIX,netflixdnstest9.com,netflix
+HOST-SUFFIX,netflixinvestor.com,netflix
+HOST-SUFFIX,netflixtechblog.com,netflix
+HOST-SUFFIX,nflxext.com,netflix
+HOST-SUFFIX,nflximg.com,netflix
+HOST-SUFFIX,nflximg.net,netflix
+HOST-SUFFIX,nflxsearch.net,netflix
+HOST-SUFFIX,nflxso.net,netflix
+HOST-SUFFIX,nflxvideo.net,netflix

@@ -1,0 +1,27 @@
+# Proxy-Rule: twitter
+# Description: X / Twitter
+# Total: 24
+HOST-SUFFIX,ads-twitter.com,twitter
+HOST-SUFFIX,cms-twdigitalassets.com,twitter
+HOST-SUFFIX,periscope.tv,twitter
+HOST-SUFFIX,pscp.tv,twitter
+HOST-SUFFIX,t.co,twitter
+HOST-SUFFIX,tellapart.com,twitter
+HOST-SUFFIX,tweetdeck.com,twitter
+HOST-SUFFIX,twimg.com,twitter
+HOST-SUFFIX,twitpic.com,twitter
+HOST-SUFFIX,twitter.biz,twitter
+HOST-SUFFIX,twitter.com,twitter
+HOST-SUFFIX,twitter.jp,twitter
+HOST-SUFFIX,twitter.map.fastly.net,twitter
+HOST-SUFFIX,twittercommunity.com,twitter
+HOST-SUFFIX,twitterflightschool.com,twitter
+HOST-SUFFIX,twitterinc.com,twitter
+HOST-SUFFIX,twitteroauth.com,twitter
+HOST-SUFFIX,twitterstat.us,twitter
+HOST-SUFFIX,twtrdns.net,twitter
+HOST-SUFFIX,twttr.com,twitter
+HOST-SUFFIX,twttr.net,twitter
+HOST-SUFFIX,twvid.com,twitter
+HOST-SUFFIX,vine.co,twitter
+HOST-SUFFIX,x.com,twitter
