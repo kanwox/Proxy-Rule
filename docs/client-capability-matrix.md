@@ -13,7 +13,7 @@
 | **Stash** | iOS 3.6+ / macOS 4.3+ | `.mrs` | DNS + 规则 | 仅拦截代理 |
 | **Egern** | 全 Apple 平台 | Egern YAML | DNS + 规则 | TCP 拦 / UDP 放 |
 | **Surge** | iOS 5.14.6+ | `DOMAIN-SET` | 预匹配拒答 | S5 拦截 / S6 自适应 |
-| **Surfboard** | Android 2.36.0+ | `DOMAIN-SET` | 规则层拦截 | 规则层阻断 |
+| **Surfboard** | Android 2.36.0+ | `DOMAIN-SET` | DNS 黑洞 + 规则 | 规则层阻断 |
 | **Loon** | iOS 3.2.5+ | Surge list | DNS + 规则 | 仅拦截代理 |
 | **Shadowrocket** | iOS 2.2.80+ | `DOMAIN-SET` | 预匹配拒答 | 仅拦截代理 |
 | **Quantumult X** | 1.5.2+（推 1.5.6+） | QX 原生 list | DNS + 规则 | 全局阻断（可关） |
@@ -59,7 +59,7 @@
 
 - **最低版本**：Android 2.36.0+（`update-interval` 始于 2.35.0，`encrypted-dns-server` 始于 2.36.0，`#!include` 始于 2.37.0）。
 - **规则格式**：17 个域名集全部使用原生 `DOMAIN-SET`（本仓 `domain-set/*.list`），IP 规则使用本仓 `surge/telegram-ip.list` 与带 `no-resolve` 的 `surge/cn-ip-no-resolve.list`（取代 `GEOIP,CN`）。
-- **去广告与 DNS**：无原生 `NXDOMAIN` 与 `pre-matching`，广告由规则层纯域名 `DOMAIN-SET` 拦截（24 小时更新）；加密 DNS 启用 `h3://` 与 DoH，局域网与门户域名定向 `server:system`。
+- **去广告与 DNS**：`[Host]` 使用 `DOMAIN-SET` 映射 `0.0.0.0` 做 DNS 层黑洞（无原生 `NXDOMAIN` 与 `pre-matching`），配合规则层纯域名 `DOMAIN-SET` 拦截（24 小时更新）；加密 DNS 启用 `h3://` 与 DoH，局域网与门户域名定向 `server:system`。
 - **QUIC 与注意点**：规则层阻断 YouTube 与兜底流量的 QUIC 迫使回落 TCP；不支持图标、`extended-matching`、`pre-matching` 与 `FINAL dns-failed`。
 
 ### Loon
