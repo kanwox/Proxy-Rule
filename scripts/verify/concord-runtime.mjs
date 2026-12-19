@@ -91,7 +91,7 @@ check("concord-contract: 不兼容告警源静默清除（含 ts://、ECH、chro
         tls: { certificate: "a" },
         "geox-url": { geoip: "geoip.dat", mmdb: "geo.mmdb" },
         dns: {
-            nameserver: ["dhcp://en0", "ts://ts-node", "tailscale://ts-node", "et://bad", "223.5.5.5"]
+            nameserver: ["dhcp://en0", "ts://ts-node", "tailscale://ts-node", "et://office", "easytier://office", "223.5.5.5"]
         }
     });
     const names = out.proxies.map(p => p.name);
@@ -144,7 +144,8 @@ check("concord-contract: 不兼容告警源静默清除（含 ts://、ECH、chro
     assert.equal(out.tls.certificate, undefined);
     assert.ok(out.dns.nameserver.includes("system://"), "dhcp:// 应改写为 system://");
     assert.ok(!out.dns.nameserver.some(s => /^(ts|tailscale):\/\//i.test(s)), "ts:// 与 tailscale:// DNS 应丢弃");
-    assert.ok(!out.dns.nameserver.some(s => s.startsWith("et://")), "et:// 应丢弃");
+    assert.ok(out.dns.nameserver.includes("et://office"), "et:// DNS 应保留");
+    assert.ok(out.dns.nameserver.includes("easytier://office"), "easytier:// DNS 应保留");
     assert.ok(out.dns.nameserver.includes("223.5.5.5"), "开启 INHERIT_SUB_DNS 后合法订阅上游应继承");
     assert.equal(warnings.length, 0, "清洗不应产生日志: " + warnings.join("; "));
 });
