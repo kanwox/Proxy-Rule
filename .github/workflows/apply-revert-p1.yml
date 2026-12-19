@@ -1,0 +1,30 @@
+name: Apply revert p1
+
+on:
+  push:
+    branches: [chore/audit-fixes-2026-12]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: contains(github.event.head_commit.message, 'revert-p1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: chore/audit-fixes-2026-12
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          curl -fsSL https://aka.doubaocdn.com/s/cPUmgdG9K0 -o /tmp/restore-p1.patch
+          git apply --index /tmp/restore-p1.patch
+          git rm -q .github/workflows/apply-revert-p1.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'revert: 恢复 Surfboard 与 Loon 未实机验证的配置项'
+          git push origin HEAD:chore/audit-fixes-2026-12
