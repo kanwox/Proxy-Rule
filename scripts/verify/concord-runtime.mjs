@@ -772,4 +772,197 @@ check("concord-contract: 应用组 default-selected 生效且保持 proxies 顺�
     assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Apple")["default-selected"], "直连");
     assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Microsoft")["default-selected"], "直连");
 });
+
+check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #target 与前置协议清洗", () => {
+    const { main } = loadConcord();
+    const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
+    const { main: mainInherit } = loadConcord(patchedInherit);
+    const concordExtraBuiltins = [
+        "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-IMG", "REJECT-DICT", "REJECT-ARRAY", "REJECT-200", "REJECT-VIDEO"
+    ];
+
+    // 1) 自指源 dns.listen（如 127.0.0.1:7874）：展开为源直连 nameserver（自建 DoH），同时 nameserver 锁定海外代理 DoH
+    const outSelfDirect = main({
+        proxies: [C_OK],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:7874"],
+            nameserver: [
+                "https://doh-a.example:44443/dns-query/token",
+                "https://doh-b.example:443/dns-query/token"
+            ]
+        }
+    });
+    assert.deepEqual(
+        outSelfDirect.dns["proxy-server-nameserver"],
+        [
+            "https://doh-a.example:44443/dns-query/token",
+            "https://doh-b.example:443/dns-query/token"
+        ],
+        "自指源 dns.listen 时应语义展开为源直连 nameserver"
+    );
+    assert.deepEqual(
+        outSelfDirect.dns.nameserver,
+        ["https://1.1.1.1/dns-query#主代理", "https://8.8.8.8/dns-query#主代理"]
+    );
+    assertScriptCrossReferences(outSelfDirect, "Concord", concordExtraBuiltins);
+
+    // 2) 通配监听 0.0.0.0:53 + 省略默认端口 127.0.0.1：仅展开原本直连项，不把 #Proxy 剥代理，且同步低优先并入直连 subPolicy
+    const outSelfMixed = main({
+        proxies: [C_OK],
+        dns: {
+            listen: "0.0.0.0:53",
+            "proxy-server-nameserver": ["127.0.0.1"],
+            nameserver: [
+                "https://223.5.5.5/dns-query",
+                "https://1.1.1.1/dns-query#主代理",
+                "rcode://name_error"
+            ],
+            "nameserver-policy": {
+                "+.node.example": ["223.5.5.5"],
+                "+.ad.example": ["rcode://name_error"],
+                "+.overseas.example": ["https://8.8.8.8/dns-query#主代理"]
+            }
+        }
+    });
+    assert.deepEqual(outSelfMixed.dns["proxy-server-nameserver"], ["https://223.5.5.5/dns-query"]);
+    assert.deepEqual(outSelfMixed.dns["proxy-server-nameserver-policy"], {
+        "+.node.example": ["223.5.5.5"]
+    });
+    assertScriptCrossReferences(outSelfMixed, "Concord", concordExtraBuiltins);
+
+    // 3) 自指但源 nameserver 全带 #Proxy / 开启 respect-rules / 含 fallback 时，安全回退 CN_DNS_DOH
+    const outSelfProxyOnly = main({
+        proxies: [C_OK],
+        dns: {
+            listen: "[::]:53",
+            "proxy-server-nameserver": ["tcp://[::1]:53"],
+            nameserver: ["https://1.1.1.1/dns-query#OldGroup"]
+        }
+    });
+    assert.deepEqual(
+        outSelfProxyOnly.dns["proxy-server-nameserver"],
+        ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"],
+        "自指且源 nameserver 全走代理时应安全回退国内 DoH"
+    );
+
+    const outSelfFallback = main({
+        proxies: [C_OK],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:7874"],
+            nameserver: ["223.5.5.5"],
+            fallback: ["https://1.1.1.1/dns-query"]
+        }
+    });
+    assert.deepEqual(
+        outSelfFallback.dns["proxy-server-nameserver"],
+        ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"],
+        "存在 fallback 时自指应保守回退国内 DoH"
+    );
+
+    // 4) 指向最终 127.0.0.1:1053 的自指在全部列表均被拦断；本机其他端口（如 5335）绝不误杀
+    const outLoop1053 = mainInherit({
+        proxies: [C_OK],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:1053", "localhost:1053"],
+            nameserver: ["udp://127.0.0.1:1053", "udp://127.0.0.1:7874", "https://9.9.9.9/dns-query#主代理"],
+            "nameserver-policy": {
+                "dead.example": ["127.0.0.1:1053"],
+                "alive.example": ["127.0.0.1:5335"]
+            }
+        }
+    });
+    assert.deepEqual(
+        outLoop1053.dns["proxy-server-nameserver"],
+        ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
+    );
+    assert.deepEqual(outLoop1053.dns.nameserver, ["https://9.9.9.9/dns-query#主代理"]);
+    assert.equal(outLoop1053.dns["nameserver-policy"]["dead.example"], undefined);
+    assert.deepEqual(outLoop1053.dns["nameserver-policy"]["alive.example"], ["127.0.0.1:5335"]);
+    assertScriptCrossReferences(outLoop1053, "Concord", concordExtraBuiltins);
+
+    const outLocalExternal = main({
+        proxies: [C_OK],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:5335"]
+        }
+    });
+    assert.deepEqual(
+        outLocalExternal.dns["proxy-server-nameserver"],
+        ["udp://127.0.0.1:5335"],
+        "非监听端口的本地 DNS（如 5335）不应被误杀"
+    );
+    assertScriptCrossReferences(outLocalExternal, "Concord", concordExtraBuiltins);
+
+    // 5) nameserver-policy 5 段隔离序 + 未设 subPSN 时仅迁移直连非 rcode:// 策略
+    const outPolicyOrder = main({
+        proxies: [C_OK],
+        dns: {
+            "nameserver-policy": {
+                "+.cn": ["223.5.5.5"],
+                "+.com": ["119.29.29.29"],
+                "captive.apple.com": ["8.8.8.8"],
+                "Captive.Apple.Com": ["8.8.4.4"],
+                "captive.apple.com,custom.example": ["1.1.1.1"],
+                "0.pool.ntp.org": ["8.8.8.8"],
+                "+.ad.sub": ["rcode://name_error"],
+                "+.overseas.sub": ["https://1.1.1.1/dns-query#GoneGroup"],
+                "+.direct.sub": ["https://223.5.5.5/dns-query"]
+            }
+        }
+    });
+    assert.deepEqual(outPolicyOrder.dns["nameserver-policy"]["captive.apple.com"], ["system://"]);
+    assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.ad.sub"], undefined, "rcode:// 不应迁入节点解析策略");
+    assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.overseas.sub"], undefined, "原本走代理的策略不应剥代理迁入节点解析");
+    assert.deepEqual(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.direct.sub"], ["https://223.5.5.5/dns-query"]);
+    assertScriptCrossReferences(outPolicyOrder, "Concord", concordExtraBuiltins);
+
+    // 6) 非法 DNS #target（Concord 禁 GLOBAL / PASS / PASS-RULE / REJECT*）与 ts:// 前置清洗不留幽灵 provider
+    const outTargetsAndPreClean = mainInherit({
+        proxies: [C_OK],
+        "rule-providers": {
+            "sub-nodes": { type: "http", behavior: "domain", url: "https://example.com/nodes.yaml", path: "./nodes.yaml" }
+        },
+        dns: {
+            nameserver: [
+                "https://1.1.1.1/dns-query#GLOBAL",
+                "https://8.8.8.8/dns-query#PASS",
+                "https://9.9.9.9/dns-query#REJECT-DROP",
+                "https://1.0.0.1/dns-query#DIRECT"
+            ],
+            "proxy-server-nameserver": ["ts://ts-node", "tailscale://ts-node"],
+            "proxy-server-nameserver-policy": {
+                "rule-set:sub-nodes": ["ts://ts-node"]
+            },
+            "nameserver-policy": {
+                "+.corp.example": ["223.5.5.5"]
+            }
+        }
+    });
+    assert.deepEqual(
+        outTargetsAndPreClean.dns.nameserver,
+        [
+            "https://1.1.1.1/dns-query#RULES",
+            "https://8.8.8.8/dns-query#RULES",
+            "https://9.9.9.9/dns-query#RULES",
+            "https://1.0.0.1/dns-query#DIRECT"
+        ],
+        "Concord DNS #GLOBAL / #PASS / #REJECT-DROP 应改写为 #RULES，#DIRECT 保留"
+    );
+    assert.deepEqual(
+        outTargetsAndPreClean.dns["proxy-server-nameserver"],
+        ["https://1.0.0.1/dns-query"],
+        "纯 ts:// proxy-server-nameserver 前置清空后，INHERIT_SUB_DNS=true 应仅继承原本直连的 #DIRECT 条目"
+    );
+    assert.equal(outTargetsAndPreClean["rule-providers"]["sub-nodes"], undefined, "前置清洗后不应残留幽灵 carriedRuleProviders");
+    assert.deepEqual(
+        outTargetsAndPreClean.dns["proxy-server-nameserver-policy"],
+        { "+.corp.example": ["223.5.5.5"] },
+        "纯 ts:// proxy-server-nameserver 清空后应回退迁移直连 nameserver-policy"
+    );
+    assertScriptCrossReferences(outTargetsAndPreClean, "Concord", concordExtraBuiltins);
+});
 }

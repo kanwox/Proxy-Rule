@@ -378,6 +378,134 @@ function assertScriptCrossReferences(out, label, extraBuiltins = []) {
             }
         }
     }
+
+    // 通用 DNS 不变量校验：防自指监听端口、防节点解析污染、保 nameserver-policy 5 段隔离序、禁非法 #target
+    const listenText = String(out.dns.listen || "").trim();
+    const listenPortMatch = /:(\d+)$/.exec(listenText);
+    const listenPort = listenPortMatch ? Number(listenPortMatch[1]) : null;
+    const isLoopbackSelfListen = entry => {
+        if (!listenPort) return false;
+        const base = String(entry).split("#")[0].trim();
+        let rest = base;
+        const idx = base.indexOf("://");
+        if (idx !== -1) {
+            const scheme = base.slice(0, idx).toLowerCase();
+            if (scheme !== "udp" && scheme !== "tcp") return false;
+            rest = base.slice(idx + 3);
+        }
+        rest = rest.replace(/\/+$/, "").trim();
+        const m = /^(127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0|\[::\]):(\d+)$/i.exec(rest);
+        return Boolean(m && Number(m[2]) === listenPort);
+    };
+
+    const allDnsLists = [
+        ["nameserver", out.dns.nameserver || []],
+        ["proxy-server-nameserver", out.dns["proxy-server-nameserver"] || []],
+        ["default-nameserver", out.dns["default-nameserver"] || []],
+        ["direct-nameserver", out.dns["direct-nameserver"] || []]
+    ];
+    for (const field of ["nameserver-policy", "proxy-server-nameserver-policy"]) {
+        const policy = out.dns[field];
+        if (!policy) continue;
+        for (const [k, servers] of Object.entries(policy)) {
+            allDnsLists.push([`${field}[${k}]`, Array.isArray(servers) ? servers : [servers]]);
+        }
+    }
+    for (const [where, servers] of allDnsLists) {
+        for (const s of servers) {
+            assert.ok(
+                !isLoopbackSelfListen(s),
+                `${label} ${where} 不得指向最终 dns.listen (${listenText}): ${s}`
+            );
+        }
+    }
+
+    const psn = out.dns["proxy-server-nameserver"];
+    assert.ok(Array.isArray(psn) && psn.length > 0, `${label} proxy-server-nameserver 不可为空`);
+    for (const s of psn) {
+        const str = String(s).trim();
+        assert.ok(!/^rcode:\/\//i.test(str), `${label} proxy-server-nameserver 不得包含 rcode://: ${str}`);
+        const hash = str.indexOf("#");
+        if (hash !== -1) {
+            for (const seg of str.slice(hash + 1).split("&").map(p => p.trim()).filter(Boolean)) {
+                const decoded = (() => {
+                    try {
+                        return decodeURIComponent(seg);
+                    } catch {
+                        return seg;
+                    }
+                })();
+                if (decoded.includes("=")) continue;
+                assert.ok(
+                    !groups.has(decoded) &&
+                        !proxies.has(decoded) &&
+                        !builtins.has(decoded) &&
+                        decoded.toLowerCase() !== "respect-rules" &&
+                        decoded !== "RULES",
+                    `${label} proxy-server-nameserver 不得包含代理/策略组/路由引用: ${str}`
+                );
+            }
+        }
+    }
+
+    const forbiddenDnsTargets = new Set(["PASS", "PASS-RULE", ...(label === "Concord" ? ["GLOBAL"] : [])]);
+    const checkDnsTargets = (where, servers) => {
+        for (const s of servers) {
+            const str = String(s).trim();
+            const hash = str.indexOf("#");
+            if (hash === -1) continue;
+            for (const seg of str.slice(hash + 1).split("&").map(p => p.trim()).filter(Boolean)) {
+                const decoded = (() => {
+                    try {
+                        return decodeURIComponent(seg);
+                    } catch {
+                        return seg;
+                    }
+                })();
+                if (decoded.includes("=")) continue;
+                assert.ok(
+                    !forbiddenDnsTargets.has(decoded) && !decoded.startsWith("REJECT"),
+                    `${label} ${where} 不得包含非法 DNS #target (${decoded}): ${str}`
+                );
+            }
+        }
+    };
+    checkDnsTargets("nameserver", out.dns.nameserver || []);
+    for (const [k, servers] of Object.entries(out.dns["nameserver-policy"] || {})) {
+        checkDnsTargets(`nameserver-policy[${k}]`, Array.isArray(servers) ? servers : [servers]);
+    }
+
+    const nspKeys = Object.keys(out.dns["nameserver-policy"] || {});
+    assert.equal(nspKeys[0], "rule-set:ads-domain", `${label} nameserver-policy 首位必须为 rule-set:ads-domain`);
+    assert.equal(nspKeys[nspKeys.length - 1], "rule-set:cn-domain", `${label} nameserver-policy 末位必须为 rule-set:cn-domain`);
+    const privIdx = nspKeys.indexOf("rule-set:private-domain");
+    assert.ok(privIdx > 0, `${label} nameserver-policy 应包含 rule-set:private-domain 隔离段`);
+    const builtinInvariantKeys = new Set([
+        "+.home",
+        "captive.apple.com",
+        "+.msftconnecttest.com",
+        "+.msftncsi.com",
+        "lancache.steamcontent.com",
+        "+.ntp.org",
+        "time.windows.com",
+        "time.apple.com",
+        "time.asia.apple.com",
+        "time.android.com",
+        "time.nist.gov",
+        "ntp.aliyun.com",
+        "ntp.tencent.com",
+        "ntp.ntsc.ac.cn"
+    ]);
+    for (const key of builtinInvariantKeys) {
+        const idx = nspKeys.indexOf(key);
+        assert.ok(idx > 0 && idx < privIdx, `${label} nameserver-policy 内置强不变量键 ${key} 须位于 ads-domain 与 private-domain 之间`);
+    }
+    for (let i = 1; i < privIdx; i++) {
+        assert.ok(
+            builtinInvariantKeys.has(nspKeys[i]),
+            `${label} nameserver-policy 订阅键 ${nspKeys[i]} 不得排在 rule-set:private-domain 之前`
+        );
+    }
 }
 
 // 通用：23 地区边界与两轮互斥匹配正反回归用例

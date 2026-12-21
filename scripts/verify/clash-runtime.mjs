@@ -563,5 +563,168 @@ check("clash-runtime: 应用组 default-selected 生效且保持 proxies 顺序�
     assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Microsoft")["default-selected"], "直连");
 });
 
+check("clash-runtime: DNS 自指监听展开、5 段隔离序、非法 #target 与直连策略迁移净化", () => {
+    const { main } = loadClashMain();
+    const patchedInherit = clashJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
+    const { main: mainInherit } = loadClashMain(patchedInherit);
+    const okNode = { name: "HK 01", type: "ss", server: "1.1.1.1", port: 443 };
+
+    // 1) 自指源 dns.listen（如 127.0.0.1:7874）：展开为源直连 nameserver
+    const outSelfDirect = main({
+        proxies: [okNode],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:7874"],
+            nameserver: [
+                "https://doh-a.example:44443/dns-query/token",
+                "https://doh-b.example:443/dns-query/token"
+            ]
+        }
+    });
+    assert.deepEqual(
+        outSelfDirect.dns["proxy-server-nameserver"],
+        [
+            "https://doh-a.example:44443/dns-query/token",
+            "https://doh-b.example:443/dns-query/token"
+        ]
+    );
+    assertScriptCrossReferences(outSelfDirect, "Clash");
+
+    // 2) 通配监听 0.0.0.0:53 + 127.0.0.1：仅展开原本直连项，并低优先合并直连 subPolicy
+    const outSelfMixed = main({
+        proxies: [okNode],
+        dns: {
+            listen: "0.0.0.0:53",
+            "proxy-server-nameserver": ["127.0.0.1"],
+            nameserver: [
+                "https://223.5.5.5/dns-query",
+                "https://1.1.1.1/dns-query#主代理",
+                "rcode://name_error"
+            ],
+            "nameserver-policy": {
+                "+.node.example": ["223.5.5.5"],
+                "+.ad.example": ["rcode://name_error"],
+                "+.overseas.example": ["https://8.8.8.8/dns-query#主代理"]
+            }
+        }
+    });
+    assert.deepEqual(outSelfMixed.dns["proxy-server-nameserver"], ["https://223.5.5.5/dns-query"]);
+    assert.deepEqual(outSelfMixed.dns["proxy-server-nameserver-policy"], {
+        "+.node.example": ["223.5.5.5"]
+    });
+    assertScriptCrossReferences(outSelfMixed, "Clash");
+
+    // 3) 自指但源 nameserver 全走代理 / 存在 fallback 时，安全回退 CN_DNS_DOH
+    const outSelfProxyOnly = main({
+        proxies: [okNode],
+        dns: {
+            listen: "[::]:53",
+            "proxy-server-nameserver": ["tcp://[::1]:53"],
+            nameserver: ["https://1.1.1.1/dns-query#OldGroup"]
+        }
+    });
+    assert.deepEqual(
+        outSelfProxyOnly.dns["proxy-server-nameserver"],
+        ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
+    );
+
+    const outSelfFallback = main({
+        proxies: [okNode],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:7874"],
+            nameserver: ["223.5.5.5"],
+            fallback: ["https://1.1.1.1/dns-query"]
+        }
+    });
+    assert.deepEqual(
+        outSelfFallback.dns["proxy-server-nameserver"],
+        ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
+    );
+
+    // 4) 指向最终 127.0.0.1:1053 的自指拦截；本机其他端口（如 5335）不误杀
+    const outLoop1053 = mainInherit({
+        proxies: [okNode],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:1053", "localhost:1053"],
+            nameserver: ["udp://127.0.0.1:1053", "udp://127.0.0.1:7874", "https://9.9.9.9/dns-query#主代理"],
+            "nameserver-policy": {
+                "dead.example": ["127.0.0.1:1053"],
+                "alive.example": ["127.0.0.1:5335"]
+            }
+        }
+    });
+    assert.deepEqual(
+        outLoop1053.dns["proxy-server-nameserver"],
+        ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
+    );
+    assert.deepEqual(outLoop1053.dns.nameserver, ["https://9.9.9.9/dns-query#主代理"]);
+    assert.equal(outLoop1053.dns["nameserver-policy"]["dead.example"], undefined);
+    assert.deepEqual(outLoop1053.dns["nameserver-policy"]["alive.example"], ["127.0.0.1:5335"]);
+    assertScriptCrossReferences(outLoop1053, "Clash");
+
+    const outLocalExternal = main({
+        proxies: [okNode],
+        dns: {
+            listen: "127.0.0.1:7874",
+            "proxy-server-nameserver": ["udp://127.0.0.1:5335"]
+        }
+    });
+    assert.deepEqual(outLocalExternal.dns["proxy-server-nameserver"], ["udp://127.0.0.1:5335"]);
+    assertScriptCrossReferences(outLocalExternal, "Clash");
+
+    // 5) nameserver-policy 5 段隔离序 + 未设 subPSN 时仅迁移直连非 rcode:// 策略
+    const outPolicyOrder = main({
+        proxies: [okNode],
+        dns: {
+            "nameserver-policy": {
+                "+.cn": ["223.5.5.5"],
+                "+.com": ["119.29.29.29"],
+                "captive.apple.com": ["8.8.8.8"],
+                "Captive.Apple.Com": ["8.8.4.4"],
+                "captive.apple.com,custom.example": ["1.1.1.1"],
+                "0.pool.ntp.org": ["8.8.8.8"],
+                "+.ad.sub": ["rcode://name_error"],
+                "+.overseas.sub": ["https://1.1.1.1/dns-query#GoneGroup"],
+                "+.direct.sub": ["https://223.5.5.5/dns-query"]
+            }
+        }
+    });
+    assert.deepEqual(outPolicyOrder.dns["nameserver-policy"]["captive.apple.com"], ["system://"]);
+    assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.ad.sub"], undefined);
+    assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.overseas.sub"], undefined);
+    assert.deepEqual(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.direct.sub"], ["https://223.5.5.5/dns-query"]);
+    assertScriptCrossReferences(outPolicyOrder, "Clash");
+
+    // 6) DNS #target 校验：Clash 保留 #GLOBAL 与 #DIRECT，拒绝 #PASS / #REJECT-DROP（改写为 #RULES）
+    const outTargets = mainInherit({
+        proxies: [okNode],
+        dns: {
+            nameserver: [
+                "https://1.1.1.1/dns-query#GLOBAL",
+                "https://8.8.8.8/dns-query#PASS",
+                "https://9.9.9.9/dns-query#REJECT-DROP",
+                "https://1.0.0.1/dns-query#DIRECT"
+            ]
+        }
+    });
+    assert.deepEqual(
+        outTargets.dns.nameserver,
+        [
+            "https://1.1.1.1/dns-query#GLOBAL",
+            "https://8.8.8.8/dns-query#RULES",
+            "https://9.9.9.9/dns-query#RULES",
+            "https://1.0.0.1/dns-query#DIRECT"
+        ]
+    );
+    assert.deepEqual(
+        outTargets.dns["proxy-server-nameserver"],
+        ["https://1.0.0.1/dns-query"],
+        "INHERIT_SUB_DNS=true 且未设 subPSN 时仅继承原本直连的 #DIRECT 条目，不把 #GLOBAL 剥离为直连"
+    );
+    assertScriptCrossReferences(outTargets, "Clash");
+});
+
 
 }

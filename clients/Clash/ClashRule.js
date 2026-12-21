@@ -476,9 +476,11 @@ function main(params, profileName) {
         name !== "PASS-RULE" &&
         !name.startsWith("REJECT");
 
-    // 校验 DNS 条目尾部 "#目标"：合法整条保留，指向已删除对象则剥掉并补 #RULES
+    // 校验 DNS 条目尾部 "#目标"：仅放行真实出站内建名（DIRECT / COMPATIBLE / GLOBAL，排除 PASS / REJECT*）与 RULES；
+    // 指向已删除对象则剥掉并补 #RULES
     const refValid = ref =>
-        BUILTIN_POLICIES.has(ref) ||
+        isOutboundBuiltin(ref) ||
+        ref === "RULES" ||
         OWN_GROUPS.indexOf(ref) !== -1 ||
         REGION_NAMES.has(ref) ||
         PROXY_NAMES.has(ref);
@@ -807,17 +809,185 @@ function main(params, profileName) {
             : s.slice(0, hash);
     };
 
-    const stripProxyRefsPolicy = policy => {
-        const out = {};
+    // 固定回环 + 非特权端口：供 params.dns.listen 与自指上游检测共用
+    const DNS_LISTEN = "127.0.0.1:1053";
 
-        for (const key of Object.keys(policy)) {
-            const servers = stringList(policy[key]).map(stripProxyRefs);
-            if (servers.length > 0) {
-                out[key] = [...new Set(servers)];
+    const normalizeDnsHost = rawHost => {
+        const h = String(rawHost || "").trim().toLowerCase();
+        if (h === "") return "wildcard-any";
+        if (h === "0.0.0.0") return "wildcard-v4";
+        if (
+            h === "::" ||
+            /^(?:0{1,4}:){7}0{1,4}$/.test(h) ||
+            (h.includes("::") &&
+                h.split("::").length === 2 &&
+                h
+                    .split(":")
+                    .filter(Boolean)
+                    .every(seg => /^0{1,4}$/.test(seg)))
+        ) {
+            return "wildcard-any";
+        }
+        if (
+            h === "127.0.0.1" ||
+            /^(?:0{1,4}:){5}ffff:127\.0\.0\.1$|^::ffff:127\.0\.0\.1$|^0{1,4}::ffff:127\.0\.0\.1$/.test(
+                h
+            )
+        ) {
+            return "loopback-v4";
+        }
+        if (
+            h === "::1" ||
+            /^(?:0{1,4}:){7}0{0,3}1$/.test(h) ||
+            /^::0{0,3}1$/.test(h) ||
+            (h.includes("::") &&
+                h.split("::").length === 2 &&
+                /^0{0,3}1$/.test(h.split(":").pop()) &&
+                h
+                    .split(":")
+                    .slice(0, -1)
+                    .filter(Boolean)
+                    .every(seg => /^0{1,4}$/.test(seg)))
+        ) {
+            return "loopback-v6";
+        }
+        if (h === "localhost") return "loopback-any";
+        return h;
+    };
+
+    const parsePortNumber = rawPort => {
+        if (!/^\d{1,5}$/.test(rawPort)) return null;
+        const port = Number(rawPort);
+        return port >= 1 && port <= 65535 ? port : null;
+    };
+
+    const parseListenEndpoint = raw => {
+        if (typeof raw !== "string") return null;
+        const s = raw.trim();
+        if (!s) return null;
+        if (s.startsWith("[")) {
+            const close = s.indexOf("]");
+            if (close === -1) return null;
+            const tail = s.slice(close + 1);
+            if (!tail.startsWith(":")) return null;
+            const port = parsePortNumber(tail.slice(1));
+            if (port === null) return null;
+            return { host: normalizeDnsHost(s.slice(1, close)), port };
+        }
+        const colon = s.lastIndexOf(":");
+        if (colon === -1 || s.indexOf(":") !== colon) return null;
+        const port = parsePortNumber(s.slice(colon + 1));
+        if (port === null) return null;
+        return { host: normalizeDnsHost(s.slice(0, colon)), port };
+    };
+
+    // 仅匹配明文 UDP/TCP（或无 scheme）DNS 上游端点；不触碰 DoH / DoT / DoQ / system / dhcp / rcode 等协议
+    const parsePlainDnsEndpoint = entry => {
+        const raw = String(entry || "").trim();
+        if (!raw) return null;
+        const withoutFrag = raw.split("#")[0].trim();
+        if (!withoutFrag || withoutFrag.toLowerCase() === "system") return null;
+        let rest = withoutFrag;
+        const schemeIdx = withoutFrag.indexOf("://");
+        if (schemeIdx !== -1) {
+            const scheme = withoutFrag.slice(0, schemeIdx).toLowerCase();
+            if (scheme !== "udp" && scheme !== "tcp") return null;
+            rest = withoutFrag.slice(schemeIdx + 3);
+        }
+        rest = rest.replace(/\/+$/, "").trim();
+        if (!rest || /[/?\s]/.test(rest)) return null;
+        if (rest.startsWith("[")) {
+            const close = rest.indexOf("]");
+            if (close === -1) return null;
+            const host = rest.slice(1, close);
+            const tail = rest.slice(close + 1);
+            if (tail === "") return { host: normalizeDnsHost(host), port: 53 };
+            if (!tail.startsWith(":")) return null;
+            const port = parsePortNumber(tail.slice(1));
+            return port === null ? null : { host: normalizeDnsHost(host), port };
+        }
+        const firstColon = rest.indexOf(":");
+        const lastColon = rest.lastIndexOf(":");
+        if (firstColon === -1) {
+            return { host: normalizeDnsHost(rest), port: 53 };
+        }
+        if (firstColon !== lastColon) {
+            return { host: normalizeDnsHost(rest), port: 53 };
+        }
+        const hostPart = rest.slice(0, lastColon);
+        if (!hostPart) return null;
+        const port = parsePortNumber(rest.slice(lastColon + 1));
+        return port === null ? null : { host: normalizeDnsHost(hostPart), port };
+    };
+
+    const listenMatchesUpstream = (listenEp, upstreamEp) => {
+        if (!listenEp || !upstreamEp || listenEp.port !== upstreamEp.port) {
+            return false;
+        }
+        const lh = listenEp.host;
+        const uh = upstreamEp.host;
+        if (lh === uh) return true;
+        const isLoopback = h =>
+            h === "loopback-v4" || h === "loopback-v6" || h === "loopback-any";
+        if (lh === "wildcard-any") {
+            return isLoopback(uh) || uh === "wildcard-v4" || uh === "wildcard-any";
+        }
+        if (lh === "wildcard-v4") {
+            return (
+                uh === "loopback-v4" ||
+                uh === "loopback-any" ||
+                uh === "wildcard-v4"
+            );
+        }
+        if (lh === "loopback-any") return isLoopback(uh);
+        if (uh === "loopback-any") {
+            return lh === "loopback-v4" || lh === "loopback-v6";
+        }
+        return false;
+    };
+
+    const isRcodeDns = entry =>
+        /^rcode:\/\//i.test(String(entry || "").split("#")[0].trim());
+
+    // 判断原始订阅 DNS 上游是否原本就走直连且适合借道/迁移至节点解析（排除 rcode://、自指与代理/规则路由项）
+    const isOriginallyDirectDns = (rawEntry, respectRules, isSelfListen) => {
+        const s = String(rawEntry || "").trim();
+        if (!s) return false;
+        const hash = s.indexOf("#");
+        const base = (hash === -1 ? s : s.slice(0, hash)).trim();
+        if (!base || isRcodeDns(base) || isSelfListen(s)) return false;
+        if (isSpecialDnsScheme(base)) return true;
+        if (hash === -1) return !respectRules;
+
+        const parts = s
+            .slice(hash + 1)
+            .split("&")
+            .map(part => part.trim())
+            .filter(Boolean);
+
+        let hasDirectTarget = false;
+        let hasNonDirectTarget = false;
+        let hasRespectRulesFlag = false;
+
+        for (const part of parts) {
+            const decoded = safeDecode(part);
+            if (decoded.includes("=")) continue;
+            if (isDnsBareFlag(decoded)) {
+                if (decoded.toLowerCase() === "respect-rules") {
+                    hasRespectRulesFlag = true;
+                }
+                continue;
+            }
+            if (decoded === "DIRECT" || isInterfaceBinding(decoded)) {
+                hasDirectTarget = true;
+            } else {
+                hasNonDirectTarget = true;
             }
         }
 
-        return out;
+        if (hasNonDirectTarget || hasRespectRulesFlag) return false;
+        if (hasDirectTarget) return true;
+        return !respectRules;
     };
 
     // ── 读取订阅 DNS ──
@@ -829,19 +999,49 @@ function main(params, profileName) {
             subDNS.fallback !== undefined ||
             subDNS["fallback-filter"] !== undefined;
 
+        // 检测指向源 dns.listen（覆写后已无监听）或最终 DNS_LISTEN（会与 #主代理 成环）的明文自指上游；
+        // 不匹配本机其他端口（如 127.0.0.1:5335 本地 DNS），避免误杀
+        const subListenEp = parseListenEndpoint(subDNS.listen);
+        const targetListenEp = parseListenEndpoint(DNS_LISTEN);
+        const isSelfListen = entry => {
+            const up = parsePlainDnsEndpoint(entry);
+            if (!up) return false;
+            return (
+                listenMatchesUpstream(subListenEp, up) ||
+                listenMatchesUpstream(targetListenEp, up)
+            );
+        };
+
         const cleanWithRules = item =>
             stripDanglingRef(item, subRespectRules);
 
-        const subPSN = stringList(
-            subDNS["proxy-server-nameserver"]
-        ).map(stripProxyRefs);
+        const rawSubNS = stringList(subDNS.nameserver);
+        const rawSubPSN = stringList(subDNS["proxy-server-nameserver"]);
 
-        const subNS = stringList(subDNS.nameserver).map(
-            cleanWithRules
-        );
+        const subNS = rawSubNS
+            .filter(item => !isSelfListen(item))
+            .map(cleanWithRules);
+
+        // 源 nameserver 中原本直连、非自指、非 rcode:// 的上游（存在 fallback 时保守不展开）
+        const directSubNS = hasFallbackComplexity
+            ? []
+            : [
+                  ...new Set(
+                      rawSubNS
+                          .filter(item =>
+                              isOriginallyDirectDns(
+                                  item,
+                                  subRespectRules,
+                                  isSelfListen
+                              )
+                          )
+                          .map(stripProxyRefs)
+                  )
+              ];
 
         const rawPolicy = asPlainObject(subDNS["nameserver-policy"]);
         const subPolicy = {};
+        const directSubPolicy = {};
 
         // 统一输出 fake-ip-filter-mode: rule；
         // 订阅为缺省/blacklist 时逐项转换为 rule 条目，已为 rule 时清洗并保留合法条目，whitelist 语义相反直接跳过
@@ -862,10 +1062,13 @@ function main(params, profileName) {
                         .filter(Boolean)
                   : [];
 
-        // 逐键按逗号分段清洗：丢弃通吃段、非法 DomainTrie 模式、rule-set:/geosite:/geoip: 段及空服务器列表；值同步清洗悬空引用
+        // 逐键按逗号分段清洗：丢弃通吃段、非法 DomainTrie 模式、rule-set:/geosite:/geoip: 段、自指上游与空服务器列表；
+        // 另提取原本直连且非 rcode:// 的子集 directSubPolicy 供节点解析借道/迁移
         for (const key of Object.keys(rawPolicy)) {
-            const servers = stringList(rawPolicy[key]).map(cleanWithRules);
-            if (servers.length === 0) continue;
+            const rawServers = stringList(rawPolicy[key]).filter(
+                item => !isSelfListen(item)
+            );
+            if (rawServers.length === 0) continue;
 
             const safeDomains = parsePolicyKey(key)
                 .filter(
@@ -877,8 +1080,47 @@ function main(params, profileName) {
 
             if (safeDomains.length === 0) continue;
 
-            mergePolicyEntry(subPolicy, safeDomains.join(","), servers);
+            const normKey = safeDomains.join(",");
+            mergePolicyEntry(
+                subPolicy,
+                normKey,
+                rawServers.map(cleanWithRules)
+            );
+
+            if (!hasFallbackComplexity) {
+                const directServers = rawServers
+                    .filter(item =>
+                        isOriginallyDirectDns(
+                            item,
+                            subRespectRules,
+                            isSelfListen
+                        )
+                    )
+                    .map(stripProxyRefs);
+                if (directServers.length > 0) {
+                    mergePolicyEntry(directSubPolicy, normKey, directServers);
+                }
+            }
         }
+
+        // 展开节点解析服务器列表：自指项按源直连 nameserver 语义展开（避免指向死端口或成环）
+        const expandPsnServers = (rawList, dropRcode = false) => {
+            const expanded = [];
+            let hadSelfListen = false;
+            for (const item of rawList) {
+                if (isSelfListen(item)) {
+                    hadSelfListen = true;
+                    expanded.push(...directSubNS);
+                    continue;
+                }
+                if (dropRcode && isRcodeDns(item)) continue;
+                expanded.push(stripProxyRefs(item));
+            }
+            return {
+                servers: [...new Set(expanded)],
+                hadSelfListen
+            };
+        };
 
         // ── 清洗 proxy-server-nameserver-policy ──
         // 键：按逗号分段解析；geosite:/geoip: 与非法 DomainTrie 丢弃；rule-set: 仅在订阅原始 rule-providers 有定义时保留并搬运；
@@ -891,7 +1133,10 @@ function main(params, profileName) {
         const carriedRuleProviders = {};
 
         for (const key of Object.keys(rawPSNPolicy)) {
-            const servers = stringList(rawPSNPolicy[key]).map(stripProxyRefs);
+            const { servers } = expandPsnServers(
+                stringList(rawPSNPolicy[key]),
+                false
+            );
             if (servers.length === 0) continue;
 
             const segments = parsePolicyKey(key);
@@ -930,37 +1175,56 @@ function main(params, profileName) {
             }
         }
 
+        const mergeWithDirectSubPolicy = basePolicy => {
+            const merged = Object.assign({}, basePolicy);
+            for (const key of Object.keys(directSubPolicy)) {
+                if (!hasOwn(merged, key)) {
+                    merged[key] = directSubPolicy[key];
+                }
+            }
+            return Object.keys(merged).length > 0 ? merged : undefined;
+        };
+
+        const psnExpanded = expandPsnServers(rawSubPSN, true);
+
         let proxyServerNameserver;
         let proxyServerNameserverPolicy;
 
-        if (subPSN.length > 0) {
-            // 机场显式设置节点 DNS 时独占使用，不混入公共 DNS
-            proxyServerNameserver = [...new Set(subPSN)];
-            proxyServerNameserverPolicy = subPSNPolicy;
+        if (psnExpanded.servers.length > 0) {
+            // 机场显式设置节点 DNS（或自指成功展开为源直连 nameserver）时独占使用，不混入公共 DNS
+            proxyServerNameserver = psnExpanded.servers;
+            proxyServerNameserverPolicy = psnExpanded.hadSelfListen
+                ? mergeWithDirectSubPolicy(subPSNPolicy)
+                : subPSNPolicy;
+        } else if (psnExpanded.hadSelfListen) {
+            // 源节点 DNS 全部为自指且无可用直连 nameserver 展开：安全回退国内 DoH，保留合法节点 policy 并低优先并入直连 subPolicy
+            proxyServerNameserver = [...CN_DNS_DOH];
+            proxyServerNameserverPolicy =
+                mergeWithDirectSubPolicy(subPSNPolicy);
         } else {
             // 节点 policy 视为未设置：收集的旧 rule-set 依赖一并放弃，否则并入的 provider 无人引用、凭空下载
             for (const key of Object.keys(carriedRuleProviders)) {
                 delete carriedRuleProviders[key];
             }
 
-            // 未显式设置节点 DNS 时，以普通解析策略为迁移来源
+            // 未显式设置节点 DNS 时，以源直连解析策略为迁移来源
             if (hasFallbackComplexity) {
                 // fallback 无法在单一列表等价表达，忽略；节点解析直接用国内 DoH
                 proxyServerNameserver = [...CN_DNS_DOH];
                 proxyServerNameserverPolicy = undefined;
             } else if (
-                subNS.length > 0 ||
-                Object.keys(subPolicy).length > 0
+                directSubNS.length > 0 ||
+                Object.keys(directSubPolicy).length > 0
             ) {
-                // 按原优先关系迁入（policy 优先于 nameserver；默认不继承订阅 nameserver，仅 INHERIT_SUB_DNS 开启时继承）
+                // 仅迁移原本直连且非 rcode:// 的条目，避免将代理海外 DoH 剥代理变为墙内直连或引入广告拒答
                 proxyServerNameserver =
-                    INHERIT_SUB_DNS && subNS.length > 0
-                        ? [...new Set(subNS.map(stripProxyRefs))]
+                    INHERIT_SUB_DNS && directSubNS.length > 0
+                        ? [...directSubNS]
                         : [...CN_DNS_DOH];
 
                 proxyServerNameserverPolicy =
-                    Object.keys(subPolicy).length > 0
-                        ? stripProxyRefsPolicy(subPolicy)
+                    Object.keys(directSubPolicy).length > 0
+                        ? directSubPolicy
                         : undefined;
             } else {
                 // 无可继承信息，用默认公共 DNS
@@ -1021,11 +1285,23 @@ function main(params, profileName) {
     // DNS 层 IPv6：顶层关闭 IPv6 时同步关闭（避免 ipv6: false 与 dns.ipv6: true / fake-ip-range6 冲突）；否则订阅显式关闭则尊重
     const dnsIPv6 = ipv6Enabled && subDNS.ipv6 !== false;
 
+    // 5 段隔离序合并助手：head（ads-domain → 内置强不变量域名 Trie → private-domain）
+    // → middle（订阅 subPolicy 独立 Trie，跳过已存在于 head/tail 的同名键）→ tail（cn-domain）
+    const mergeOrderedPolicy = (head, middle, tail) => {
+        const out = Object.assign({}, head);
+        for (const key of Object.keys(middle)) {
+            if (!hasOwn(out, key) && !hasOwn(tail, key)) {
+                out[key] = middle[key];
+            }
+        }
+        return Object.assign(out, tail);
+    };
+
     params.dns = {
         enable: true,
         // 固定回环 + 非特权端口：订阅常见 0.0.0.0:53，被系统 DNS 占住会导致内核启动失败；
-        // 要给局域网设备当 DNS 用时改这一行并自行确认端口与防火墙
-        listen: "127.0.0.1:1053",
+        // 要给局域网设备当 DNS 用时改上方 DNS_LISTEN 并自行确认端口与防火墙
+        listen: DNS_LISTEN,
         ipv6: dnsIPv6,
         "prefer-h3": PREFER_H3,
         "enhanced-mode": "fake-ip",
@@ -1116,27 +1392,32 @@ function main(params, profileName) {
         "direct-nameserver": [...CN_DNS_PLAIN],
         // true：DIRECT 命中域名先走 nameserver-policy，未被覆盖才落到 direct-nameserver
         "direct-nameserver-follow-policy": true,
-        // subPolicy 放前：不同名键保留，同名键被下方脚本策略覆盖；
-        // 顺序：广告拒答 → 本地/Portal/LANCache 走 system:// → 国内外 NTP 走明文 IP（防时钟偏移 TLS 死锁）→ 国内域名走 IP-DoH
-        "nameserver-policy": Object.assign({}, subPolicy, {
-            "rule-set:ads-domain": ["rcode://name_error"],
-            "rule-set:private-domain": ["system://"],
-            "+.home": ["system://"],
-            "captive.apple.com": ["system://"],
-            "+.msftconnecttest.com": ["system://"],
-            "+.msftncsi.com": ["system://"],
-            "lancache.steamcontent.com": ["system://"],
-            "+.ntp.org": [...CN_DNS_PLAIN],
-            "time.windows.com": [...CN_DNS_PLAIN],
-            "time.apple.com": [...CN_DNS_PLAIN],
-            "time.asia.apple.com": [...CN_DNS_PLAIN],
-            "time.android.com": [...CN_DNS_PLAIN],
-            "time.nist.gov": [...CN_DNS_PLAIN],
-            "ntp.aliyun.com": [...CN_DNS_PLAIN],
-            "ntp.tencent.com": [...CN_DNS_PLAIN],
-            "ntp.ntsc.ac.cn": [...CN_DNS_PLAIN],
-            "rule-set:cn-domain": [...CN_DNS_DOH]
-        })
+        // 5 段隔离序（匹配 mihomo dns/resolver.go makePolicy 连续 Domain 打包成单个 DomainTrie、遇 rule-set 切段的语义）：
+        // 广告拒答 → 本地/Portal/LANCache/NTP 独立 Trie → private-domain 隔离段 → 订阅 subPolicy 独立 Trie → 国内域名 IP-DoH
+        "nameserver-policy": mergeOrderedPolicy(
+            {
+                "rule-set:ads-domain": ["rcode://name_error"],
+                "+.home": ["system://"],
+                "captive.apple.com": ["system://"],
+                "+.msftconnecttest.com": ["system://"],
+                "+.msftncsi.com": ["system://"],
+                "lancache.steamcontent.com": ["system://"],
+                "+.ntp.org": [...CN_DNS_PLAIN],
+                "time.windows.com": [...CN_DNS_PLAIN],
+                "time.apple.com": [...CN_DNS_PLAIN],
+                "time.asia.apple.com": [...CN_DNS_PLAIN],
+                "time.android.com": [...CN_DNS_PLAIN],
+                "time.nist.gov": [...CN_DNS_PLAIN],
+                "ntp.aliyun.com": [...CN_DNS_PLAIN],
+                "ntp.tencent.com": [...CN_DNS_PLAIN],
+                "ntp.ntsc.ac.cn": [...CN_DNS_PLAIN],
+                "rule-set:private-domain": ["system://"]
+            },
+            subPolicy,
+            {
+                "rule-set:cn-domain": [...CN_DNS_DOH]
+            }
+        )
     };
 
     // mihomo 的 hosts 位于顶层而非 dns 下；若订阅误放在 dns.hosts，迁回顶层（顶层已有同名键优先）
