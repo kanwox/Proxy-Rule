@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { ROOT, check, readUtf8 } from "./shared.mjs";
 import {
@@ -326,6 +327,31 @@ export async function runRulesPipelineChecks() {
             () => checkSafetyGate({ cn: 0 }, { cn: 100 }, { maxDropRatio: 0.5 }),
             /安全熔断/
         );
+    });
+
+    check("rules-custom-patches: rules/custom/{extra,exclude}/*.txt 命名合法且可被无误解析", () => {
+        const manifest = JSON.parse(readUtf8("rules/manifest.json"));
+        const rulesetById = new Map(manifest.rulesets.map(rs => [rs.id, rs]));
+        const customDir = path.resolve(ROOT, manifest.customDir || "rules/custom");
+
+        for (const subDir of ["extra", "exclude"]) {
+            const dirPath = path.join(customDir, subDir);
+            if (!fs.existsSync(dirPath)) continue;
+            for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+                if (!entry.isFile() || !entry.name.endsWith(".txt")) continue;
+                // extra/custom.txt 为文档示例模板，不对应具体规则集
+                if (subDir === "extra" && entry.name === "custom.txt") continue;
+                const id = entry.name.slice(0, -4);
+                const rs = rulesetById.get(id);
+                assert.ok(
+                    rs,
+                    `自定义补丁 rules/custom/${subDir}/${entry.name} 未匹配 manifest.json 中的任何规则集 id`
+                );
+                const relPath = `rules/custom/${subDir}/${entry.name}`;
+                const text = readUtf8(relPath);
+                parseCustomPatch(text, rs.type, relPath);
+            }
+        }
     });
 
     check("rules-syntax: scripts/rules/*.mjs 全部通过 node --check 语法校验", () => {

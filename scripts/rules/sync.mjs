@@ -74,6 +74,15 @@ function parseArgs(argv) {
     }
 
     args.out = path.resolve(process.cwd(), args.out);
+    const dangerousOutPaths = new Set([
+        path.parse(args.out).root,
+        ROOT,
+        process.cwd(),
+        os.homedir()
+    ]);
+    if (dangerousOutPaths.has(args.out)) {
+        throw new Error(`拒绝使用危险输出目录（将被清空）：${args.out}`);
+    }
     args.manifest = path.resolve(process.cwd(), args.manifest);
     if (args.prevMetadata) {
         args.prevMetadata = path.resolve(process.cwd(), args.prevMetadata);
