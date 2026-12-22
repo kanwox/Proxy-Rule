@@ -24,6 +24,17 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule
 2. 将该脚本绑定到你的节点订阅并保存。
 3. 刷新订阅，首次启动后在日志中确认规则集下载完成即可。
 
+## 静态 YAML 配置（可选）
+
+如果客户端不支持 JS 覆写，或希望直接通过命令行 `mihomo -f ClashRule.yaml` 启动，可使用由脚本单一事实源自动生成的静态配置 [ClashRule.yaml](./ClashRule.yaml)（内置香港 / 日本 / 新加坡 / 台湾 / 美国五区 `url-test` 与信息节点过滤）：
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.yaml
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.yaml
+```
+
+下载后将 `proxy-providers.All.url` 中的 `订阅链接填写处` 替换为真实订阅链接即可使用。
+
 ## 主要特点
 
 - **按地区自动测速**：识别 23 个常见国家/地区，同地区达到 2 个节点时自动生成原生 `url-test` 测速组，同时过滤流量、到期等提示节点。

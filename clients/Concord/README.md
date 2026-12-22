@@ -24,6 +24,17 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/Concord
 2. 粘贴上方远程导入链接，或复制 [ConcordRule.js](./ConcordRule.js) 全部内容到本地脚本。
 3. 保存并刷新订阅，首次启动后在日志确认规则集下载完成即可。
 
+## 静态 YAML 配置（可选）
+
+如果客户端不支持 JS 覆写，或希望直接通过命令行 `concord -c ConcordRule.yaml` 启动，可使用由脚本单一事实源自动生成的静态配置 [ConcordRule.yaml](./ConcordRule.yaml)（内置香港 / 日本 / 新加坡 / 台湾 / 美国五区原生 `smart` 组与信息节点过滤）：
+
+```text
+https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Concord/ConcordRule.yaml
+https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/ConcordRule.yaml
+```
+
+下载后将 `proxy-providers.All.url` 中的 `订阅链接填写处` 替换为真实订阅链接即可使用。
+
 ## 主要特点
 
 - **原生 `smart` 智能地区组**：自动识别 23 个常见国家/地区并创建 Concord 原生 `smart` 组，支持失败自动换节点重拨与 1 小时域名粘性，也可随时切回 `url-test`。

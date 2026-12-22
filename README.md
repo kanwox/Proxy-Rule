@@ -98,6 +98,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/surge/ai.list
 
 ```bash
 node scripts/verify.mjs
+node scripts/build-yaml.mjs --check
 node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary
 node scripts/check-urls.mjs
 ```

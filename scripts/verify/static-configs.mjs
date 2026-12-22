@@ -37,6 +37,13 @@ import {
     assertMrsRuleSets,
     assertAIBeforeGithub
 } from "./shared.mjs";
+import {
+    YAML_TARGETS,
+    CORE_REGIONS,
+    PLACEHOLDER_SUB_URL,
+    buildStaticConfigObject,
+    renderStaticYaml
+} from "../build-yaml.mjs";
 
 function escapeRegExp(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -671,9 +678,11 @@ check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与 egern/c
     assert.ok(!/match: "\*"\n\s+value: china/.test(dnsBlock), "不应把全部域名转发到国内上游");
 });
 
-// 2b. YAML 基础结构校验（Stash.yaml / Egern.yaml / workflows）
+// 2b. YAML 基础结构校验（ClashRule.yaml / ConcordRule.yaml / Stash.yaml / Egern.yaml / workflows）
 check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合引号、无作用域重复键且锚点/别名有效", () => {
     const yamlTargets = [
+        ["clients/Clash/ClashRule.yaml", readUtf8("clients/Clash/ClashRule.yaml")],
+        ["clients/Concord/ConcordRule.yaml", readUtf8("clients/Concord/ConcordRule.yaml")],
         ["clients/Stash/Stash.yaml", stash],
         ["clients/Egern/Egern.yaml", egern],
         [".github/workflows/verify.yml", readUtf8(".github/workflows/verify.yml")],
@@ -1438,6 +1447,146 @@ check("regex-regions: 9 端核心 5 地区（香港/日本/新加坡/台湾/美�
             }
             for (const neg of regionNegativeSamples) {
                 assert.equal(re.test(neg), false, `${client} ${code} 误匹配反例: ${neg}`);
+            }
+        }
+    }
+});
+
+check("generated-yaml: ClashRule.yaml 与 ConcordRule.yaml 单一事实源防漂移、引用完整、MATCH 后置 UDP 拒接与 Concord 合规", () => {
+    execFileSync(process.execPath, ["--check", path.join(ROOT, "scripts/build-yaml.mjs")], {
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"]
+    });
+
+    const allowedTopKeys = new Set([
+        "mixed-port",
+        "allow-lan",
+        "mode",
+        "log-level",
+        "ipv6",
+        "unified-delay",
+        "tcp-concurrent",
+        "find-process-mode",
+        "geo-auto-update",
+        "keep-alive-idle",
+        "keep-alive-interval",
+        "profile",
+        "sniffer",
+        "dns",
+        "proxy-providers",
+        "proxy-groups",
+        "rule-providers",
+        "rules"
+    ]);
+    const concordForbiddenKeys = [
+        "external-controller",
+        "external-controller-tls",
+        "external-controller-unix",
+        "external-controller-pipe",
+        "external-ui",
+        "external-ui-url",
+        "external-ui-name",
+        "global-client-fingerprint",
+        "auto-redirect",
+        "bbr3",
+        "sub-rules"
+    ];
+    const builtins = new Set(["DIRECT", "REJECT", "REJECT-DROP"]);
+
+    for (const target of YAML_TARGETS) {
+        const disk = readUtf8(target.outputRel);
+        const expected = renderStaticYaml(target);
+        assert.equal(
+            disk,
+            expected,
+            `${target.outputRel} 与 ${target.sourceRel} 存在漂移，请运行 node scripts/build-yaml.mjs 重新生成`
+        );
+        assertNoLegacyThirdPartySources(disk, target.outputRel);
+
+        const cfg = buildStaticConfigObject(target);
+        for (const key of Object.keys(cfg)) {
+            assert.ok(allowedTopKeys.has(key), `${target.outputRel} 包含未预期顶层键: ${key}`);
+        }
+
+        const provider = cfg["proxy-providers"]?.All;
+        assert.ok(provider, `${target.outputRel} 缺少 proxy-providers.All`);
+        assert.equal(provider.type, "http", `${target.outputRel} All.type 应为 http`);
+        assert.equal(provider.url, PLACEHOLDER_SUB_URL, `${target.outputRel} All.url 应为占位符`);
+        assert.equal(provider.override?.["ip-version"], "dual", `${target.outputRel} All.override.ip-version 应为 dual`);
+        assert.equal(provider["health-check"]?.enable, true, `${target.outputRel} 应启用 health-check`);
+        const excludeRe = toJsRegex(provider["exclude-filter"]);
+        for (const sample of excludeSamples.shouldExclude) {
+            assert.equal(excludeRe.test(sample), true, `${target.outputRel} exclude-filter 未过滤: ${sample}`);
+        }
+        for (const sample of excludeSamples.shouldKeep) {
+            assert.equal(excludeRe.test(sample), false, `${target.outputRel} exclude-filter 误杀: ${sample}`);
+        }
+
+        const groupNames = new Set();
+        const groupEdges = new Map();
+        for (const g of cfg["proxy-groups"]) {
+            assert.ok(!groupNames.has(g.name), `${target.outputRel} 存在重复策略组: ${g.name}`);
+            groupNames.add(g.name);
+            groupEdges.set(g.name, []);
+        }
+        for (const g of cfg["proxy-groups"]) {
+            for (const member of g.proxies || []) {
+                assert.ok(
+                    groupNames.has(member) || builtins.has(member),
+                    `${target.outputRel} 组 ${g.name} 引用了不存在成员: ${member}`
+                );
+                if (groupNames.has(member)) groupEdges.get(g.name).push(member);
+            }
+        }
+        assertNoPolicyGroupCycle(groupEdges, target.outputRel);
+
+        for (const region of CORE_REGIONS) {
+            const g = cfg["proxy-groups"].find(item => item.name === region);
+            assert.ok(g, `${target.outputRel} 缺少核心地区组: ${region}`);
+            assert.equal(g.type, target.expectedRegionType, `${target.outputRel} 地区组 ${region} 应为 ${target.expectedRegionType}`);
+            assert.equal(g["include-all"], true, `${target.outputRel} 地区组 ${region} 应启用 include-all`);
+            assert.ok(typeof g.filter === "string" && g.filter.length > 0, `${target.outputRel} 地区组 ${region} 缺少 filter 正则`);
+        }
+
+        const ruleProviders = new Set(Object.keys(cfg["rule-providers"]));
+        assertMrsRuleSets(ruleProviders, cfg.rules, target.outputRel);
+        assertAIBeforeGithub(cfg.rules, target.outputRel);
+        assert.equal(cfg["rule-providers"]["ads-domain"].interval, 86400, `${target.outputRel} ads-domain 更新间隔应为 86400`);
+
+        assert.equal(cfg.rules[cfg.rules.length - 2], "MATCH,兜底", `${target.outputRel} 倒数第二条规则应为 MATCH,兜底`);
+        assert.equal(cfg.rules[cfg.rules.length - 1], "NETWORK,UDP,REJECT", `${target.outputRel} 末条规则应为 NETWORK,UDP,REJECT`);
+
+        for (const rule of cfg.rules) {
+            const parts = rule.split(",");
+            const rsIdx = parts.indexOf("RULE-SET");
+            if (rsIdx !== -1) {
+                assert.ok(ruleProviders.has(parts[rsIdx + 1]), `${target.outputRel} rules 规则集缺失: ${parts[rsIdx + 1]}`);
+            }
+            const tail = parts.filter(part => part !== "no-resolve" && part !== "src");
+            const policy = tail[tail.length - 1];
+            assert.ok(groupNames.has(policy) || builtins.has(policy), `${target.outputRel} 规则目标缺失: ${policy} (${rule})`);
+        }
+
+        for (const item of cfg.dns["fake-ip-filter"] || []) {
+            const m = /^RULE-SET,([^,]+),(real-ip|fake-ip)$/i.exec(item);
+            if (m) {
+                assert.ok(ruleProviders.has(m[1].trim()), `${target.outputRel} fake-ip-filter 规则集缺失: ${item}`);
+            }
+        }
+        for (const key of Object.keys(cfg.dns["nameserver-policy"] || {})) {
+            if (key.startsWith("rule-set:")) {
+                for (const name of key.slice("rule-set:".length).split(",")) {
+                    assert.ok(ruleProviders.has(name.trim()), `${target.outputRel} nameserver-policy 规则集缺失: ${name}`);
+                }
+            }
+        }
+
+        if (target.id === "concord") {
+            for (const bad of concordForbiddenKeys) {
+                assert.ok(
+                    !new RegExp(`(^|\\s)${escapeRegExp(bad)}\\b`, "m").test(disk),
+                    `${target.outputRel} 不应包含 Concord 告警/禁用项: ${bad}`
+                );
             }
         }
     }
