@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * 基于单一事实源（ClashRule.js / ConcordRule.js）自动生成静态完整 YAML 配置（零外部依赖）。
+ * 根据 ClashRule.js / ConcordRule.js 同步并校验 ClashRule.yaml 与 ConcordRule.yaml。
  *
  * 用法：
- *   node scripts/build-yaml.mjs          # 生成并写入 ClashRule.yaml 与 ConcordRule.yaml
- *   node scripts/build-yaml.mjs --check  # 仅校验磁盘产物与脚本单一事实源完全一致（防漂移）
+ *   node scripts/build-yaml.mjs          # 同步写入 ClashRule.yaml 与 ConcordRule.yaml
+ *   node scripts/build-yaml.mjs --check  # 校验 YAML 配置与脚本一致
  */
 
 import fs from "node:fs";
@@ -23,7 +23,6 @@ export const YAML_TARGETS = [
         label: "Clash",
         sourceRel: "clients/Clash/ClashRule.js",
         outputRel: "clients/Clash/ClashRule.yaml",
-        usageHint: "mihomo -f ClashRule.yaml 或不支持 JS 覆写脚本的客户端（核心 5 区静态配置）",
         expectedRegionType: "url-test"
     },
     {
@@ -31,7 +30,6 @@ export const YAML_TARGETS = [
         label: "Concord",
         sourceRel: "clients/Concord/ConcordRule.js",
         outputRel: "clients/Concord/ConcordRule.yaml",
-        usageHint: "concord -c ConcordRule.yaml 或不支持 JS 覆写脚本的客户端（核心 5 区静态配置，原生 smart 组）",
         expectedRegionType: "smart"
     }
 ];
@@ -99,7 +97,7 @@ function extractCoreRegionRegexes(sourceCode, filename) {
 const YAML_RESERVED_RE =
     /^(?:y|yes|n|no|true|false|on|off|null|~|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|0x[0-9a-f]+|0o[0-7]+)$/i;
 const YAML_UNSAFE_PLAIN_RE =
-    /^[\s\-?:,\[\]{}#&*!|>'"%@`+.]|\s$|:\s|[\r\n\t#{}\[\],&*?|<>=!%@`'"\\]/;
+    /^[\s\-?:,\[\]{}#&*!|>'"%@`+.]|\s$|:\s|:$|[\r\n\t#{}\[\],&*?|<>=!%@`'"\\]/;
 const YAML_SIMPLE_KEY_RE = /^[A-Za-z0-9_-]+$/;
 
 function formatYamlKey(key) {
@@ -158,9 +156,28 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
                 const firstKey = keys[0];
                 const firstVal = item[firstKey];
                 const firstFormattedKey = formatYamlKey(firstKey);
-                if (isPlainObject(firstVal) || Array.isArray(firstVal)) {
-                    lines.push(`${pad}- ${firstFormattedKey}:`);
-                    serializeYamlValue(firstVal, indent + 4, lines, { inlineArraysForKeys, keyName: firstKey });
+                if (Array.isArray(firstVal)) {
+                    if (firstVal.length === 0) {
+                        lines.push(`${pad}- ${firstFormattedKey}: []`);
+                    } else if (
+                        inlineArraysForKeys.has(firstKey) &&
+                        firstVal.every(
+                            el => typeof el === "string" || typeof el === "number" || typeof el === "boolean"
+                        )
+                    ) {
+                        lines.push(`${pad}- ${firstFormattedKey}: ${formatInlineStringArray(firstVal)}`);
+                    } else {
+                        lines.push(`${pad}- ${firstFormattedKey}:`);
+                        serializeYamlValue(firstVal, indent + 4, lines, { inlineArraysForKeys, keyName: firstKey });
+                    }
+                } else if (isPlainObject(firstVal)) {
+                    const subKeys = Object.keys(firstVal).filter(k => firstVal[k] !== undefined);
+                    if (subKeys.length === 0) {
+                        lines.push(`${pad}- ${firstFormattedKey}: {}`);
+                    } else {
+                        lines.push(`${pad}- ${firstFormattedKey}:`);
+                        serializeYamlValue(firstVal, indent + 4, lines, { inlineArraysForKeys, keyName: firstKey });
+                    }
                 } else {
                     lines.push(`${pad}- ${firstFormattedKey}: ${formatYamlScalar(firstVal)}`);
                 }
@@ -170,8 +187,12 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
                     writeKeyValue(k, v, indent + 2, lines, { inlineArraysForKeys });
                 }
             } else if (Array.isArray(item)) {
-                lines.push(`${pad}-`);
-                serializeYamlValue(item, indent + 2, lines, { inlineArraysForKeys });
+                if (item.length === 0) {
+                    lines.push(`${pad}- []`);
+                } else {
+                    lines.push(`${pad}-`);
+                    serializeYamlValue(item, indent + 2, lines, { inlineArraysForKeys });
+                }
             } else {
                 lines.push(`${pad}- ${formatYamlScalar(item)}`);
             }
@@ -181,6 +202,10 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
 
     if (isPlainObject(value)) {
         const keys = Object.keys(value).filter(k => value[k] !== undefined);
+        if (keys.length === 0) {
+            lines.push(`${pad}{}`);
+            return;
+        }
         for (const k of keys) {
             writeKeyValue(k, value[k], indent, lines, { inlineArraysForKeys });
         }
@@ -299,6 +324,7 @@ export function buildStaticConfigObject(target) {
         "geo-auto-update": out["geo-auto-update"],
         "keep-alive-idle": out["keep-alive-idle"],
         "keep-alive-interval": out["keep-alive-interval"],
+        ...(target.id === "clash" ? { "global-client-fingerprint": "chrome" } : {}),
         profile: out.profile,
         sniffer: out.sniffer,
         dns: out.dns,
@@ -331,14 +357,12 @@ export function buildStaticConfigObject(target) {
 export function renderStaticYaml(target) {
     const config = buildStaticConfigObject(target);
     const lines = [
-        `# 本文件由 scripts/build-yaml.mjs 基于 ${target.sourceRel} 自动生成，请勿直接手改。`,
-        `# 使用说明：将 proxy-providers.All.url 中的「${PLACEHOLDER_SUB_URL}」替换为真实订阅链接。`,
-        `# 适用场景：${target.usageHint}。`
+        `# 使用说明：将 proxy-providers.All.url 中的「${PLACEHOLDER_SUB_URL}」替换为真实订阅链接。`
     ];
 
     const inlineArraysForKeys = new Set(["proxies", "ports"]);
     const sectionOrder = [
-        ["mixed-port", "allow-lan", "mode", "log-level", "ipv6", "unified-delay", "tcp-concurrent", "find-process-mode", "geo-auto-update", "keep-alive-idle", "keep-alive-interval"],
+        ["mixed-port", "allow-lan", "mode", "log-level", "ipv6", "unified-delay", "tcp-concurrent", "find-process-mode", "geo-auto-update", "keep-alive-idle", "keep-alive-interval", "global-client-fingerprint"],
         ["profile"],
         ["sniffer"],
         ["dns"],

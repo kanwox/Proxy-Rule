@@ -106,6 +106,34 @@ dns:
     - domain_suffix:
         match: home
         value: system
+    # NTP 对时域名走 bootstrap（纯 UDP 直连），避免时钟偏差时加密 DNS 证书校验失败
+    - domain_suffix:
+        match: ntp.org
+        value: bootstrap
+    - domain:
+        match: time.apple.com
+        value: bootstrap
+    - domain:
+        match: time.asia.apple.com
+        value: bootstrap
+    - domain:
+        match: time.windows.com
+        value: bootstrap
+    - domain:
+        match: time.android.com
+        value: bootstrap
+    - domain:
+        match: time.nist.gov
+        value: bootstrap
+    - domain:
+        match: ntp.aliyun.com
+        value: bootstrap
+    - domain:
+        match: ntp.tencent.com
+        value: bootstrap
+    - domain:
+        match: ntp.ntsc.ac.cn
+        value: bootstrap
     # 国内域名走国内 DoH（先覆盖未收录 .cn 后缀，再按 cn.yaml 细分）
     - domain_suffix:
         match: cn
@@ -221,7 +249,7 @@ policy_groups:
       filter: *exclude_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/YouTube.png
-  # 地区智能选优组（可按需配置 priorities 调整节点权重，详见同目录 README）
+  # 地区智能选优组（可按需配置 priorities 调整节点权重）
   - smart:
       name: 香港
       urls: *sub_urls
@@ -290,6 +318,18 @@ rules:
       policy: DIRECT
   - domain_suffix:
       match: home.arpa
+      policy: DIRECT
+  - domain:
+      match: captive.apple.com
+      policy: DIRECT
+  - domain_suffix:
+      match: msftconnecttest.com
+      policy: DIRECT
+  - domain_suffix:
+      match: msftncsi.com
+      policy: DIRECT
+  - domain:
+      match: lancache.steamcontent.com
       policy: DIRECT
   - ip_cidr:
       match: 0.0.0.0/8

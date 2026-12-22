@@ -1,7 +1,6 @@
-// ClashRule.js
-// 需较新的 mihomo 内核（最低 ≥ 1.19.27，推荐 ≥ 1.19.35）；首次启动联网下载规则集，在日志确认全部下载成功。
+// 需较新的 mihomo 内核（最低 ≥ 1.19.28，推荐 ≥ 1.19.35）；首次启动联网下载规则集，在日志确认全部下载成功。
 
-// ── 可调参数（集中维护） ──
+// ── 可调参数 ──
 const CDN_PREFIX = "https://cdn.jsdmirror.com/gh"; // 规则集与图标镜像前缀（遇突发限流 403 可改用其他 GitHub 镜像）
 const DEFAULT_IP_VERSION = "dual"; // 双栈偏好：dual(并发择优) / ipv6-prefer / ipv4-prefer
 const REGION_MIN_NODES = 2;        // 达到该值才建组
@@ -65,7 +64,7 @@ function main(params, profileName) {
         "tcp-concurrent": true,
         // 不匹配进程名：省掉每条连接的进程查找
         "find-process-mode": "off",
-        // 全量规则均使用 .mrs rule-providers，关闭订阅可能残留的 Geo 数据库后台自动更新
+        // 全量规则均使用 .mrs rule-providers，关闭 Geo 数据库后台自动更新
         "geo-auto-update": false,
         // TCP 保活（秒）：平衡移动端电量与 NAT 会话活性，避免被中间网关静默重置
         "keep-alive-idle": 300,
@@ -101,10 +100,23 @@ function main(params, profileName) {
             // 跳过米家非标准 SNI 与 Apple 推送长连
             "Mijia Cloud",
             "+.push.apple.com"
+        ],
+        // 跳过回环与局域网私网段（不含 fake-ip 使用的 198.18.0.0/15 与 fc00::/7），避免覆写目标绕过私网与回环规则
+        "skip-dst-address": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "100.64.0.0/10",
+            "169.254.0.0/16",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "224.0.0.0/4",
+            "::1/128",
+            "fe80::/10",
+            "ff00::/8"
         ]
     };
 
-    // 节点名里的信息类关键词（剩余流量、到期时间、群链接等），这些不该单独成为可选节点
+    // 过滤节点名中的信息类条目（剩余流量、到期时间、群链接等）
     const excludeFilter =
         "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*(MB|GB|TB)|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*/\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$))";
 
@@ -115,7 +127,7 @@ function main(params, profileName) {
         `${CDN_PREFIX}/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128`;
     const flagIcon = code => `${FLAG_ICON_BASE}/${code}.png`;
 
-    // 地区表。regex、大小写敏感 codeRegex、大小写无关 codeExclude 及 excludeOtherRegions 仅在 JS 侧转换使用
+    // 地区匹配表：regex（不区分大小写）、codeRegex（区分大小写）、codeExclude（排除词）
     const regions = [
         {
             name: "香港",
@@ -615,7 +627,7 @@ function main(params, profileName) {
             .map(seg => seg.value);
 
     // 将传统 blacklist 模式的 fake-ip-filter 域名模式转为 rule 模式条目数组；
-    // 先按 mihomo ValidAndSplitDomain 校验域名模式，再展开为合法 DOMAIN / DOMAIN-SUFFIX / DOMAIN-WILDCARD 规则
+    // 校验域名模式后展开为 DOMAIN / DOMAIN-SUFFIX / DOMAIN-WILDCARD 规则
     const toRealIpRules = pattern => {
         const s = String(pattern).trim();
         if (!s || s.includes(",") || /^(rule-set|geosite|geoip):/i.test(s)) {
@@ -1202,7 +1214,7 @@ function main(params, profileName) {
             proxyServerNameserverPolicy =
                 mergeWithDirectSubPolicy(subPSNPolicy);
         } else {
-            // 节点 policy 视为未设置：收集的旧 rule-set 依赖一并放弃，否则并入的 provider 无人引用、凭空下载
+            // 节点 policy 视为未设置：放弃已收集的订阅 rule-set 依赖，避免无引用的 provider 凭空下载
             for (const key of Object.keys(carriedRuleProviders)) {
                 delete carriedRuleProviders[key];
             }
@@ -1306,7 +1318,7 @@ function main(params, profileName) {
         "prefer-h3": PREFER_H3,
         "enhanced-mode": "fake-ip",
         "fake-ip-range": "198.18.0.1/16",
-        // IPv6 fake-ip 段（仅 DNS 启用 IPv6 时输出）：沿用官方文档与多数客户端 TUN 兼容的 ULA 默认段（属 fc00::/7 内固定高熵前缀，避免与常见局域网 ULA 冲突）
+        // IPv6 fake-ip 段（仅 DNS 启用 IPv6 时输出），使用 ULA 私有前缀避免与常见局域网冲突
         ...(dnsIPv6
             ? { "fake-ip-range6": "fdfe:dcba:9876::/64" }
             : {}),
@@ -1392,7 +1404,7 @@ function main(params, profileName) {
         "direct-nameserver": [...CN_DNS_PLAIN],
         // true：DIRECT 命中域名先走 nameserver-policy，未被覆盖才落到 direct-nameserver
         "direct-nameserver-follow-policy": true,
-        // 5 段隔离序（匹配 mihomo dns/resolver.go makePolicy 连续 Domain 打包成单个 DomainTrie、遇 rule-set 切段的语义）：
+        // 按 5 段顺序构造（连续域名合并为单个 DomainTrie，遇 rule-set 切段）：
         // 广告拒答 → 本地/Portal/LANCache/NTP 独立 Trie → private-domain 隔离段 → 订阅 subPolicy 独立 Trie → 国内域名 IP-DoH
         "nameserver-policy": mergeOrderedPolicy(
             {
@@ -1477,14 +1489,14 @@ function main(params, profileName) {
         "cn-ip": "cn-ip"
     };
 
-    // 清空重建；必要的旧依赖由下方 carriedRuleProviders 搬运
+    // 重建 rule-providers；订阅节点解析引用的 provider 由 carriedRuleProviders 迁入
     params["rule-providers"] = {};
 
     Object.keys(DOMAIN_SETS).forEach(key => {
         params["rule-providers"][key] = domainProvider(DOMAIN_SETS[key]);
     });
 
-    // 广告拦截：AWAvenue 秋风广告规则（经本仓每日同步编译，低误杀、兼顾国内与国际应用广告 SDK）
+    // 广告规则集（每日更新）
     params["rule-providers"]["ads-domain"] = domainProvider("ads", ADS_INTERVAL);
 
     Object.keys(IP_SETS).forEach(key => {
@@ -1493,7 +1505,7 @@ function main(params, profileName) {
 
     const renamedRS = {};
 
-    // 并入必要的旧 rule-set 依赖；与自建同名时改名 sub-<原名>（冲突加序号），并同步改写 policy 键
+    // 并入订阅节点解析引用的 rule-set；与自建同名时改名 sub-<原名>（冲突加序号），并同步改写 policy 键
     // type: file 指向订阅方本地文件，搬运会令内核启动报错，连同 policy 中的引用一并丢弃
     const droppedCarriedRS = new Set();
 
@@ -1704,7 +1716,7 @@ function main(params, profileName) {
         "empty-fallback": "REJECT"
     });
 
-    // 隐藏直连组：仅供内部选择引用；与内建 DIRECT 区分——这是名为"直连"的策略组，成员才是 DIRECT
+    // 隐藏直连组，供策略组统一引用
     groups.push({
         name: "直连",
         type: "select",
@@ -1719,7 +1731,7 @@ function main(params, profileName) {
         ...activeRegionNames
     ];
 
-    // App 策略组：proxies 前列为切换目标，后列订阅节点本身，两者缺一不可
+    // 业务策略组：策略目标在前，有效节点在后
     apps.forEach(app => {
         const appProxies = [...appProxiesList, ...usableNames];
         groups.push({
@@ -1765,9 +1777,8 @@ function main(params, profileName) {
         );
     }
 
-    // dialer-proxy 在连接时按名字查找前置代理：优先按 proxyRenames 同步重定向，
-    // 排除非出站内建名与悬空引用，断开节点间成环及经自动组/策略组默认首项形成的直接或间接自环，
-    // 同时保留非地区落地节点经 主代理 链式代理的合法用法；并同步校正 ntp.dialer-proxy
+    // dialer-proxy 引用校验：优先按 proxyRenames 同步重定向，排除非出站内建名与悬空引用，
+    // 断开节点间成环及经策略组直接成员或默认路由（含 default-selected）形成的自环；并同步校正 ntp.dialer-proxy
     const fixDialerProxies = (proxies, groupList) => {
         const known = new Set([
             ...proxies.map(proxy => proxy.name),
@@ -1809,6 +1820,14 @@ function main(params, profileName) {
         const groupByName = new Map(
             groupList.map(group => [group.name, group])
         );
+        const selectTargetOf = group => {
+            const members = group.proxies || [];
+            const def = group["default-selected"];
+            if (typeof def === "string" && members.includes(def)) {
+                return def;
+            }
+            return members.length > 0 ? members[0] : null;
+        };
         const groupReachesAny = (startGroupName, targets) => {
             const start = groupByName.get(startGroupName);
             if (!start) return false;
@@ -1818,8 +1837,9 @@ function main(params, profileName) {
             const visited = new Set([startGroupName]);
             if (start.type === "url-test" || start.type === "smart") {
                 queue.push(...direct);
-            } else if (direct.length > 0) {
-                queue.push(direct[0]);
+            } else {
+                const chosen = selectTargetOf(start);
+                if (chosen !== null) queue.push(chosen);
             }
             while (queue.length > 0) {
                 const item = queue.shift();
@@ -1830,8 +1850,9 @@ function main(params, profileName) {
                 const subMembers = sub.proxies || [];
                 if (sub.type === "url-test" || sub.type === "smart") {
                     queue.push(...subMembers);
-                } else if (subMembers.length > 0) {
-                    queue.push(subMembers[0]);
+                } else {
+                    const chosen = selectTargetOf(sub);
+                    if (chosen !== null) queue.push(chosen);
                 }
             }
             return false;

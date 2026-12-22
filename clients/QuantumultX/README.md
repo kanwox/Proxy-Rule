@@ -29,21 +29,22 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/Qua
 
 ## 主要特点
 
-- **全原生规则免转译**：全部 19 条远程规则集均直接编译为 Quantumult X 原生格式并设为 `opt-parser=false`（含去广告规则），无需脚本转译，更新更快更稳定。
-- **开箱兼容主流订阅**：已锁定版本配置 `resource_parser_url`，可直接导入常见订阅格式；地区测速组与 13 个业务组均已预置完毕。
-- **完整国内外分流**：内置群晖直连、聚合流媒体 `TV`、`AI`（位于 GitHub 之前）及本仓完整的国内域名与 IP 规则，本地规则剔除回环地址避免误判。
-- **加密 DNS 与双栈支持**：默认开启 IPv6、`prefer-doh3` 与污染响应过滤，局域网、认证门户和运营商一键登录均已做直连兼容。
+- **原生规则直读**：全部 19 条远程规则集均编译为 Quantumult X 原生格式并设为 `opt-parser=false`（含去广告规则），直接读取，不经外部脚本转译。
+- **兼容常见订阅**：锁定 Commit SHA 配置 `resource_parser_url`，支持常见订阅格式；预置地区测速组与 13 个业务组。
+- **国内外分流**：内置群晖直连、聚合流媒体 `TV`、`AI` 及本仓国内域名与 IP 规则，本地规则不含回环地址。
+- **加密 DNS 与双栈支持**：默认开启 IPv6、`prefer-doh3` 与污染响应过滤，局域网、认证门户与运营商一键登录均配置直连兼容。
 
 ## 注意事项
 
-- **全局阻断 QUIC**：默认配置 `udp_drop_list = QUIC` 会阻断整条隧道的 QUIC（含国内直连）并自动回退 TCP；如节点对 UDP 支持良好或希望保留国内 QUIC，可注释该行。
-- **多订阅标签筛选**：策略组默认只匹配 `tag=All` 的订阅；若新增了其他标签订阅，请按下方折叠说明调整筛选规则。
+- **开启分流匹配优化**：建议在客户端设置中开启「分流匹配优化」，避免 `[filter_local]` 与 `[filter_remote]` 中的 IP 规则抢先触发域名本地 DNS 解析。
+- **全局阻断 QUIC**：默认配置 `udp_drop_list = QUIC` 会阻断整条隧道的 QUIC（含国内直连）并回退 TCP；如节点对 UDP 支持良好或希望保留国内 QUIC，可注释该行。
+- **多订阅标签筛选**：策略组默认只匹配 `tag=All` 的订阅；若新增其他标签订阅，请按下方说明调整筛选规则。
 
 <details>
 <summary>进阶配置与排障说明</summary>
 
 - **接入多个订阅**：在 `[policy]` 中将 `resource-tag-regex=^All$` 改为 `resource-tag-regex=.*`（匹配全部订阅）或 `resource-tag-regex=^(All|Sub2)$`（按需指定标签）。
 - **原生 QX 订阅**：若机场直接提供 Quantumult X 格式订阅，可将 `[server_remote]` 中的 `opt-parser=true` 改为 `false`。
-- **规则拉取偶发 403**：首次并发刷新触发 CDN 镜像限流时，稍后分批刷新或将规则前缀换为 `https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/` 即可。
+- **规则拉取偶发 403**：首次并发刷新触发 CDN 镜像限流时，稍后分批刷新或将规则前缀换为 `https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/`。
 
 </details>

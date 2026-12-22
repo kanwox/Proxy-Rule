@@ -1,11 +1,10 @@
-// ConcordRule.js
 // 适用于 Concord 内核的节点平铺订阅覆写脚本；首次启动联网下载规则集，在日志确认全部下载成功。
 
-// ── 可调参数（集中维护） ──
+// ── 可调参数 ──
 const CDN_PREFIX = "https://cdn.jsdmirror.com/gh"; // 规则集与图标镜像前缀（遇突发限流 403 可改用其他 GitHub 镜像）
 const DEFAULT_IP_VERSION = "dual"; // 双栈偏好：dual(并发择优) / ipv6-prefer / ipv4-prefer
 const REGION_GROUP_TYPE = "smart"; // 地区组类型：smart(Concord 原生智能组：支持失败自动换节点重拨与 1h 域名粘性) / url-test
-const SMART_POLICY_PRIORITY = "";  // 可选 smart 组权重（分号分隔，如 "IPLC|IEPL:1.5;x3|3x:0.5"；Concord 因子 >1 表示优先，与 Surge 相反；留空不输出）
+const SMART_POLICY_PRIORITY = "";  // 可选 smart 组权重（分号分隔，如 "IPLC|IEPL:1.5;x3|3x:0.5"；因子 >1 表示优先；留空不输出）
 const REGION_MIN_NODES = 2;        // 达到该值才建组
 const RS_INTERVAL = 604800;        // 常规规则集更新周期：一周
 const ADS_INTERVAL = 86400;        // 广告规则集更新周期：一天
@@ -81,7 +80,7 @@ const BUILTIN_POLICIES = new Set([
 ]);
 
 // 可作为出站（dialer-proxy / rule-provider.proxy）的内建策略名：
-// Concord profile.rs Names::initial 将 GLOBAL 从 names.known 中排除（未显式定义 GLOBAL 组时引用 GLOBAL 会触发拒载），一并排除
+// 未显式定义 GLOBAL 组时引用 GLOBAL 会导致内核拒载，一并排除
 const isOutboundBuiltin = name =>
     BUILTIN_POLICIES.has(name) &&
     name !== "RULES" &&
@@ -90,9 +89,9 @@ const isOutboundBuiltin = name =>
     name !== "PASS-RULE" &&
     !name.startsWith("REJECT");
 
-// 客户端配置段中 Concord 不生效的冗余键，静默删除以消除启动告警
+// Concord 不支持的客户端配置段键
 
-// tun 不生效键
+// tun 不支持键
 const CONCORD_TUN_DROP = [
     "dns-mode", "inet6-address",
     "iproute2-table-index", "iproute2-rule-index", "auto-redirect",
@@ -112,7 +111,7 @@ const CONCORD_TLS_DROP = [
     "client-auth-cert", "ech-key"
 ];
 
-// amnezia-wg-option v3 中 Concord 不生效的子键，静默删除以消除告警
+// amnezia-wg-option v3 中 Concord 不支持的子键
 const CONCORD_AMNEZIA_DROP = [
     "content-padding-addition", "rekey-after-time", "rekey-timeout",
     "reject-after-time", "keepalive-timeout", "max-handshake-attempts",
@@ -187,8 +186,7 @@ const isIp = value => {
     return halves.length === 2 ? units <= 7 : units === 8;
 };
 
-// 对齐 Concord proxy/warn.rs wireguard_dns：仅放行 IP 字面量（可带端口）与严格小写 udp:// / tcp://（或无 scheme），
-// 拒绝域名（dns.test）、大写 scheme（UDP:// / TCP://）与加密协议，消除 remote-dns-resolve 跳过告警
+// 仅允许 IP 字面量（可带端口）与小写 udp:// / tcp://（或无 scheme），过滤域名与加密协议
 const isUdpOrTcpDns = entry => {
     const raw = String(entry).trim();
     if (!raw) return false;
@@ -224,7 +222,7 @@ const concordNodeSupported = proxy => {
         return false;
     }
 
-    // download-settings 嵌套在 xhttp-opts 下（parse.rs xhttp_download），顶层并无此键
+    // download-settings 位于 xhttp-opts 下
     const xhttp = isPlainObject(proxy["xhttp-opts"])
         ? proxy["xhttp-opts"]
         : {};
@@ -252,7 +250,7 @@ const concordNodeSupported = proxy => {
     }
 
     // REALITY 以 public-key 非空为启用；内核仅允许 tcp/grpc/h2/http/xhttp，
-    // ws 与 httpupgrade 构建时拒绝（proxy/src/link.rs）；空壳 reality-opts 不影响节点
+    // ws 与 httpupgrade 构建时拒绝；空壳 reality-opts 不影响节点
     const reality = isPlainObject(proxy["reality-opts"])
         ? proxy["reality-opts"]
         : {};
@@ -361,7 +359,7 @@ const concordNodeSupported = proxy => {
     return true;
 };
 
-// 折叠映射键名：ASCII 小写并将 "_" 转为 "-"（对齐 Concord lenient.rs Fields 折叠规则）
+// 折叠映射键名：ASCII 小写并将 "_" 转为 "-"
 const foldKeys = obj => {
     if (!isPlainObject(obj)) return;
     Object.keys(obj).forEach(key => {
@@ -374,9 +372,9 @@ const foldKeys = obj => {
     });
 };
 
-// 节点字段规范化：废弃字段迁移为等价新写法，Concord 忽略的字段删除
+// 节点字段规范化：转换兼容字段，移除 Concord 不支持的字段
 const concordNormalizeNode = proxy => {
-    // 变体键归一：Concord 解析节点时折叠大写与 "_" -> "-"（lenient.rs），但脚本后续检查按连字符小写作匹配；
+    // 变体键归一：Concord 解析节点时折叠大写与 "_" -> "-"，脚本后续按连字符小写匹配；
     // 先归一顶层及常见选项子对象键，避免 ws_path / client_fingerprint / reality_opts 等漏检
     foldKeys(proxy);
     [
@@ -402,7 +400,7 @@ const concordNormalizeNode = proxy => {
     if (typeof proxy.plugin === "string") {
         proxy.plugin = proxy.plugin.toLowerCase();
     }
-    // Concord ss/crypto.rs parse_method 区分大小写（仅认小写），大写加密名会导致节点被隔离
+    // Concord 校验 ss 加密算法区分大小写，统一转为小写
     if (proxy.type === "ss" && typeof proxy.cipher === "string") {
         proxy.cipher = proxy.cipher.toLowerCase();
     }
@@ -414,7 +412,7 @@ const concordNormalizeNode = proxy => {
         proxy["ss-opts"].method = proxy["ss-opts"].method.toLowerCase();
     }
 
-    // ws-path/ws-headers 为 mihomo 已废弃的字段：迁移为 ws-opts，保留功能
+    // 将 ws-path / ws-headers 规范化为 ws-opts
     if (
         proxy["ws-path"] !== undefined ||
         proxy["ws-headers"] !== undefined
@@ -439,7 +437,7 @@ const concordNormalizeNode = proxy => {
     // 非 map 的 smux 无效，删除
     if ("smux" in proxy && !isPlainObject(proxy.smux)) delete proxy.smux;
 
-    // 仅废弃的 chrome_* 下划线变体与 randomized 需规范化；chrome120 为 Concord 有效指纹，保留不动
+    // 规范化 chrome_* 下划线变体与 randomized；chrome120 为 Concord 有效指纹，保留不动
     const normalizeFpField = target => {
         if (!isPlainObject(target)) return;
         const fp = target["client-fingerprint"];
@@ -451,8 +449,7 @@ const concordNormalizeNode = proxy => {
     };
     normalizeFpField(proxy);
 
-    // xhttp download-settings 内的指纹同样参与废弃名告警（proxy/warn.rs）；
-    // ss 节点由顶层 client-fingerprint 控制（已在上方 normalizeFpField(proxy) 处理），plugin-opts 不含该字段
+    // 同步规范化 xhttp download-settings 内的 client-fingerprint
     const xhttpOpts = isPlainObject(proxy["xhttp-opts"])
         ? proxy["xhttp-opts"]
         : {};
@@ -460,7 +457,7 @@ const concordNormalizeNode = proxy => {
         normalizeFpField(xhttpOpts["download-settings"]);
     }
 
-    // shadowquic：Concord 不恢复 JLS 会话，zero-rtt 触发忽略告警，静默删除
+    // shadowquic：Concord 不支持 zero-rtt，移除该字段
     if (proxy.type === "shadowquic") {
         delete proxy["zero-rtt"];
     }
@@ -481,8 +478,8 @@ const concordNormalizeNode = proxy => {
         }
     }
 
-    // wireguard / masque / openvpn：ip-stack.congestion-controller: bbr3 回退 bbr（Concord 原生支持 bbr，不识别 bbr3），
-    // 且 remote-dns-resolve 仅支持 UDP/TCP DNS，净化非 UDP/TCP 条目消除 proxy_option 告警
+    // wireguard / masque / openvpn：ip-stack.congestion-controller 为 bbr3 时回退为 bbr；
+    // remote-dns-resolve 仅支持 UDP/TCP DNS，过滤不支持的上游条目
     if (CONCORD_TUN_PROXY_TYPES.has(proxy.type)) {
         const ipStack = proxy["ip-stack"];
         if (
@@ -512,7 +509,7 @@ const concordNormalizeNode = proxy => {
 
 // dialer-proxy 引用校验：先按改名表同步重定向，排除非出站内建名（含 GLOBAL）与悬空引用；
 // 仅在 mesh.tailscale.enable === true 时放行 TAILSCALE；同步校正 ntp.dialer-proxy 与 mesh.tailscale.dialer-proxy（禁止指向 TAILSCALE）；
-// 断开节点间成环及经自动组/策略组默认首项形成的直接或间接自环，保留非地区落地节点经 主代理 链式代理的合法用法
+// 断开节点间成环及经策略组直接成员或默认路由（含 default-selected）形成的自环
 const concordFixDialers = (
     params,
     groups,
@@ -573,6 +570,14 @@ const concordFixDialers = (
 
     const byName = new Map(proxies.map(proxy => [proxy.name, proxy]));
     const groupByName = new Map(groups.map(group => [group.name, group]));
+    const selectTargetOf = group => {
+        const members = group.proxies || [];
+        const def = group["default-selected"];
+        if (typeof def === "string" && members.includes(def)) {
+            return def;
+        }
+        return members.length > 0 ? members[0] : null;
+    };
     const groupReachesAny = (startGroupName, targets) => {
         const start = groupByName.get(startGroupName);
         if (!start) return false;
@@ -582,8 +587,9 @@ const concordFixDialers = (
         const visited = new Set([startGroupName]);
         if (start.type === "url-test" || start.type === "smart") {
             queue.push(...direct);
-        } else if (direct.length > 0) {
-            queue.push(direct[0]);
+        } else {
+            const chosen = selectTargetOf(start);
+            if (chosen !== null) queue.push(chosen);
         }
         while (queue.length > 0) {
             const item = queue.shift();
@@ -594,8 +600,9 @@ const concordFixDialers = (
             const subMembers = sub.proxies || [];
             if (sub.type === "url-test" || sub.type === "smart") {
                 queue.push(...subMembers);
-            } else if (subMembers.length > 0) {
-                queue.push(subMembers[0]);
+            } else {
+                const chosen = selectTargetOf(sub);
+                if (chosen !== null) queue.push(chosen);
             }
         }
         return false;
@@ -765,7 +772,7 @@ const concordCleanHosts = hosts => {
         }
     });
 
-    // 模拟 Concord hosts.rs 的 DomainTrie 查找顺序：精确匹配 → 单级 * 通配（精确段多者优先）→ 最长 +. 后缀通配
+    // 模拟 Concord DomainTrie 查找顺序：精确匹配 → 单级 * 通配（精确段多者优先）→ 最长 +. 后缀通配
     const lookupHostKey = target => {
         if (activeKeys.has(target)) return target;
         const tLabels = target.split(".");
@@ -855,7 +862,7 @@ function main(params, profileName) {
         );
     }
 
-    // 记住面板手动选择与 fake-ip 缓存；订阅已设置的项以订阅为准，删除 Concord 不支持的 profile T2 死键
+    // 记住面板手动选择与 fake-ip 缓存；订阅已设置的项以订阅为准，移除 Concord 不支持的 smart-collector-size
     params.profile = Object.assign(
         { "store-selected": true, "store-fake-ip": true },
         isPlainObject(params.profile) ? params.profile : {}
@@ -872,7 +879,7 @@ function main(params, profileName) {
         "tcp-concurrent": true,
         // 不匹配进程名：省掉每条连接的进程查找
         "find-process-mode": "off",
-        // 全量规则均使用 .mrs rule-providers，显式关闭订阅可能开启的 Geo 数据库后台自动更新（Concord 无本地文件时也会调度下载）
+        // 全量规则均使用 .mrs rule-providers，关闭 Geo 数据库后台自动更新（Concord 无本地文件时也会调度下载）
         "geo-auto-update": false,
         // TCP 保活（秒）：平衡移动端电量与 NAT 会话活性，避免被中间网关静默重置
         "keep-alive-idle": 300,
@@ -882,7 +889,7 @@ function main(params, profileName) {
     const ipv6Enabled = params.ipv6 !== false;
     params.ipv6 = ipv6Enabled;
     Object.assign(params, basicOptions);
-    // 删除不受支持的全局指纹字段，消除告警并在节点级按协议补全
+    // 清除全局指纹字段，改在节点级按协议补全 client-fingerprint
     delete params["global-client-fingerprint"];
 
     params.sniffer = {
@@ -907,10 +914,23 @@ function main(params, profileName) {
             // 保留该条目以与 Clash 配置保持兼容
             "Mijia Cloud",
             "+.push.apple.com"
+        ],
+        // 跳过回环与局域网私网段（不含 fake-ip 使用的 198.18.0.0/15 与 fc00::/7），避免覆写目标绕过私网与回环规则
+        "skip-dst-address": [
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "100.64.0.0/10",
+            "169.254.0.0/16",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "224.0.0.0/4",
+            "::1/128",
+            "fe80::/10",
+            "ff00::/8"
         ]
     };
 
-    // 节点名里的信息类关键词（剩余流量、到期时间、群链接等），这些不该单独成为可选节点
+    // 过滤节点名中的信息类条目（剩余流量、到期时间、群链接等）
     const excludeFilter =
         "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*(MB|GB|TB)|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*/\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$))";
 
@@ -921,7 +941,7 @@ function main(params, profileName) {
         `${CDN_PREFIX}/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128`;
     const flagIcon = code => `${FLAG_ICON_BASE}/${code}.png`;
 
-    // 地区表。regex、大小写敏感 codeRegex、大小写无关 codeExclude 及 excludeOtherRegions 仅在 JS 侧转换使用
+    // 地区匹配表：regex（不区分大小写）、codeRegex（区分大小写）、codeExclude（排除词）
     const regions = [
         {
             name: "香港",
@@ -1078,7 +1098,7 @@ function main(params, profileName) {
         ...apps.map(app => app.name)
     ];
 
-    // mesh.tailscale 仅在显式 enable: true 时才注册内建 TAILSCALE 出站（profile.rs:158）
+    // mesh.tailscale 仅在显式 enable: true 时注册内建 TAILSCALE 出站
     const tailscaleEnabled =
         isPlainObject(params.mesh) &&
         isPlainObject(params.mesh.tailscale) &&
@@ -1369,7 +1389,7 @@ function main(params, profileName) {
         }
     };
 
-    // 校验域名模式是否能通过 Concord DomainTrie::split_domain（crates/dns/src/trie.rs）：
+    // 校验域名模式合法性：
     // 拒绝尾部点、空白、空标签（首个 "." 除外）、局部通配（time*.com / *a.com）、非首段 "+" 及裸通吃项
     const isValidConcordDomainPattern = (pattern, allowStar = false) => {
         if (typeof pattern !== "string" || pattern.length === 0) return false;
@@ -1997,7 +2017,7 @@ function main(params, profileName) {
             proxyServerNameserverPolicy =
                 mergeWithDirectSubPolicy(subPSNPolicy);
         } else {
-            // 节点 policy 视为未设置：收集的旧 rule-set 依赖一并放弃，否则并入的 provider 无人引用、凭空下载
+            // 节点 policy 视为未设置：放弃已收集的订阅 rule-set 依赖，避免无引用的 provider 凭空下载
             for (const key of Object.keys(carriedRuleProviders)) {
                 delete carriedRuleProviders[key];
             }
@@ -2104,8 +2124,7 @@ function main(params, profileName) {
         "prefer-h3": PREFER_H3,
         "enhanced-mode": "fake-ip",
         "fake-ip-range": "198.18.0.1/16",
-        // IPv6 fake-ip 段（仅 DNS 启用 IPv6 时输出）：沿用官方文档示例的 RFC 4193 ULA 私有子网（低碰撞随机前缀），
-        // 避免与常见局域网 ULA 网段冲突
+        // IPv6 fake-ip 段（仅 DNS 启用 IPv6 时输出），使用 ULA 私有前缀避免与常见局域网冲突
         ...(dnsIPv6
             ? { "fake-ip-range6": "fdfe:dcba:9876::/64" }
             : {}),
@@ -2192,7 +2211,7 @@ function main(params, profileName) {
         "direct-nameserver": [...CN_DNS_PLAIN],
         // true：DIRECT 命中域名先走 nameserver-policy，未被覆盖才落到 direct-nameserver
         "direct-nameserver-follow-policy": true,
-        // 5 段隔离序（匹配 Concord build.rs 连续 Domain 打包成单个 DomainTrie、遇 rule-set 切段的语义）：
+        // 按 5 段顺序构造（连续域名合并为单个 DomainTrie，遇 rule-set 切段）：
         // 广告拒答 → 本地/Portal/LANCache/NTP 独立 Trie → private-domain 隔离段 → 订阅 subPolicy 独立 Trie → 国内域名 IP-DoH
         "nameserver-policy": mergeOrderedPolicy(
             {
@@ -2277,14 +2296,14 @@ function main(params, profileName) {
         "cn-ip": "cn-ip"
     };
 
-    // 清空重建；必要的旧依赖由下方 carriedRuleProviders 搬运
+    // 重建 rule-providers；订阅节点解析引用的 provider 由 carriedRuleProviders 迁入
     params["rule-providers"] = {};
 
     Object.keys(DOMAIN_SETS).forEach(key => {
         params["rule-providers"][key] = domainProvider(DOMAIN_SETS[key]);
     });
 
-    // 广告域名拦截规则（AWAvenue 秋风广告规则，经本仓每日同步编译，低误杀、轻量 .mrs）
+    // 广告规则集（每日更新）
     params["rule-providers"]["ads-domain"] = domainProvider("ads", ADS_INTERVAL);
 
     Object.keys(IP_SETS).forEach(key => {
@@ -2293,7 +2312,7 @@ function main(params, profileName) {
 
     const renamedRS = {};
 
-    // 并入必要的旧 rule-set 依赖；与自建同名时改名 sub-<原名>（冲突加序号），并同步改写 policy 键
+    // 并入订阅节点解析引用的 rule-set；与自建同名时改名 sub-<原名>（冲突加序号），并同步改写 policy 键
     // type: file 指向订阅方本地文件，搬运会令内核启动报错，连同 policy 中的引用一并丢弃
     const droppedCarriedRS = new Set();
 
@@ -2491,7 +2510,7 @@ function main(params, profileName) {
         "empty-fallback": "REJECT"
     });
 
-    // 隐藏直连组：仅供内部选择引用；与内建 DIRECT 区分——这是名为"直连"的策略组，成员才是 DIRECT
+    // 隐藏直连组，供策略组统一引用
     groups.push({
         name: "直连",
         type: "select",
@@ -2506,7 +2525,7 @@ function main(params, profileName) {
         ...activeRegionNames
     ];
 
-    // App 策略组：proxies 前列为切换目标，后列订阅节点本身，两者缺一不可
+    // 业务策略组：策略目标在前，有效节点在后
     apps.forEach(app => {
         const appProxies = [...appProxiesList, ...usableNames];
         groups.push({
@@ -2629,8 +2648,7 @@ function main(params, profileName) {
     // 订阅 sub-rules 引用原组/规则集，重建后必然悬空；脚本不生成 SUB-RULE 规则，整段丢弃
     delete params["sub-rules"];
 
-    // 2) 客户端设置段落中的死键：只删 Concord 不应用的键，生效设置与 INERT 静默键不动；
-    //    tun.congestion-controller: bbr3 回退 bbr（Concord 原生支持 bbr，不识别 bbr3），tun.gso: false 删除以消除 offload 告警
+    // 2) 清理 tun / tls 中 Concord 不支持的配置项，将 bbr3 回退为 bbr，并移除 tun.gso: false
     if (isPlainObject(params.tun)) {
         CONCORD_TUN_DROP.forEach(key => {
             delete params.tun[key];

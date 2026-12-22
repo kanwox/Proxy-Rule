@@ -10,6 +10,7 @@ import {
     check,
     clashJs,
     assertNoLegacyThirdPartySources,
+    assertSnifferSkipDstAddress,
     assertScriptCrossReferences,
     assertRegionFixtures
 } from "./shared.mjs";
@@ -32,7 +33,7 @@ export function loadClashMain(sourceOverride = clashJs) {
 }
 
 export function runClashRuntimeChecks() {
-check("clash-runtime: 正常订阅、城市识别、本仓 .mrs（tv-domain / ads 86400s）、rule 模式 fake-ip 与交叉引用", () => {
+check("clash-runtime: 正常订阅、城市识别、本仓 .mrs（tv-domain / ads 86400s）、sniffer、rule 模式 fake-ip 与交叉引用", () => {
     const { main, warnings } = loadClashMain();
     const out = main({
         proxies: [
@@ -51,7 +52,7 @@ check("clash-runtime: 正常订阅、城市识别、本仓 .mrs（tv-domain / ad
     });
     assert.equal(warnings.length, 0, `不应触发告警: ${warnings.join("; ")}`);
 
-    assert.equal(out["proxy-groups"].find(g => g.name === "静态"), undefined, "不应再保留 静态 策略组");
+    assert.equal(out["proxy-groups"].find(g => g.name === "静态"), undefined, "不应包含 静态 策略组");
     const mainGroup = out["proxy-groups"].find(g => g.name === "主代理");
     assert.ok(mainGroup.proxies.includes("法罗群岛 01"), "法罗群岛不应被过滤，应平铺至主代理");
     assert.ok(!mainGroup.proxies.includes("剩余流量：10GB"), "信息节点应被过滤");
@@ -72,9 +73,10 @@ check("clash-runtime: 正常订阅、城市识别、本仓 .mrs（tv-domain / ad
     assert.equal(out["rule-providers"]["tv-domain"].url, `${MRS_DOMAIN_BASE}/tv.mrs`, "Clash tv-domain 应指向本仓聚合 tv.mrs");
     assert.ok(out.rules.includes("RULE-SET,tv-domain,TV"), "Clash rules 应包含聚合 RULE-SET,tv-domain,TV");
     assertNoLegacyThirdPartySources(clashJs, "Clash");
-    assert.equal(out["rule-providers"]["fakeip-filter"], undefined, "不应再引用第三方 wwqgtxx fakeip-filter provider");
-    assert.ok(!clashJs.includes("wwqgtxx"), "clients/Clash/ClashRule.js 不应残留 wwqgtxx 依赖");
+    assert.equal(out["rule-providers"]["fakeip-filter"], undefined, "不应包含第三方 wwqgtxx fakeip-filter provider");
+    assert.ok(!clashJs.includes("wwqgtxx"), "clients/Clash/ClashRule.js 不应引用 wwqgtxx");
     assert.deepEqual(out.sniffer["skip-domain"], ["Mijia Cloud", "+.push.apple.com"]);
+    assertSnifferSkipDstAddress(out.sniffer, "Clash");
     assert.equal(out.sniffer.sniff.HTTP["override-destination"], undefined);
 
     assert.equal(out.dns["fake-ip-filter-mode"], "rule");
@@ -393,6 +395,10 @@ check("clash-runtime: dialer-proxy（改名映射/间接自环/ntp.dialer-proxy/
             { name: "香港", type: "ss", server: "1.1.1.6", port: 443 },
             { name: "HK 02", type: "ss", server: "1.1.1.13", port: 443, "dialer-proxy": "香港" },
             { name: "HK 03", type: "ss", server: "1.1.1.14", port: 443, "dialer-proxy": "主代理" },
+            { name: "Tokyo 01", type: "ss", server: "1.1.1.17", port: 443 },
+            { name: "Osaka 02", type: "ss", server: "1.1.1.18", port: 443 },
+            { name: "US 01", type: "ss", server: "1.1.1.15", port: 443, "dialer-proxy": "AI" },
+            { name: "US 02", type: "ss", server: "1.1.1.16", port: 443, "dialer-proxy": "日本" },
             { name: "Z", type: "ss", server: "1.1.1.7", port: 443, "dialer-proxy": "香港" }
         ]
     });
@@ -403,9 +409,11 @@ check("clash-runtime: dialer-proxy（改名映射/间接自环/ntp.dialer-proxy/
     assert.equal(byName.get("B")["dialer-proxy"], undefined, "A↔B 环应断开");
     assert.equal(byName.get("D")["dialer-proxy"], undefined, "悬空引用应删除");
     assert.equal(byName.get("E")["dialer-proxy"], "A", "有效引用应保留");
-    assert.equal(byName.get("G")["dialer-proxy"], undefined, "主代理直接平铺全部节点后，G -> 主代理 -> G 自环应断开");
+    assert.equal(byName.get("G")["dialer-proxy"], undefined, "G -> 主代理 -> G 自环应断开");
     assert.equal(byName.get("HK 03")["dialer-proxy"], undefined, "HK 03 -> 主代理 -> 香港 -> HK 03 间接自环应断开");
-    assert.equal(byName.get("SelfStatic")["dialer-proxy"], undefined, "已移除 静态 组的悬空引用应清除");
+    assert.equal(byName.get("US 01")["dialer-proxy"], undefined, "US 01 -> AI (default-selected: 美国) -> US 01 成环应断开");
+    assert.equal(byName.get("US 02")["dialer-proxy"], "日本", "跨地区 US 02 -> 日本 不成环应保留");
+    assert.equal(byName.get("SelfStatic")["dialer-proxy"], undefined, "指向不存在策略组的悬空引用应清除");
     assert.equal(byName.get("NonOutRules")["dialer-proxy"], undefined, "非出站内建名 RULES 应剔除");
     assert.equal(byName.get("NonOutReject")["dialer-proxy"], undefined, "非出站内建名 REJECT-DROP 应剔除");
     assert.equal(byName.get("NonOutPass")["dialer-proxy"], undefined, "非出站内建名 PASS 应剔除");
@@ -510,7 +518,7 @@ check("clash-runtime: 23 地区扩展城市、circle/128 与 Qure 图标及边�
     assert.deepEqual(byRegion.get("韩国"), ["Seoul 01"]);
     assert.deepEqual(byRegion.get("马来西亚"), ["Kuala Lumpur 01"]);
     assert.deepEqual(byRegion.get("巴西"), ["São Paulo 01"]);
-    assert.ok(!clashJs.includes("circle-flags"), "clients/Clash/ClashRule.js 不应残留 circle-flags");
+    assert.ok(!clashJs.includes("circle-flags"), "clients/Clash/ClashRule.js 不应引用 circle-flags");
     for (const g of out["proxy-groups"]) {
         if (g.type === "url-test") {
             assert.equal(
@@ -522,7 +530,7 @@ check("clash-runtime: 23 地区扩展城市、circle/128 与 Qure 图标及边�
             assert.ok(
                 g.icon.startsWith("https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/") &&
                     g.icon.endsWith(".png"),
-                `Clash 非地区组 ${g.name} 应保留 Qure PNG 图标`
+                `Clash 非地区组 ${g.name} 应使用 Qure PNG 图标`
             );
         }
     }

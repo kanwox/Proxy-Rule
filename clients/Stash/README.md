@@ -26,10 +26,10 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yam
 
 ## 主要特点
 
-- **5 大地区测速与低功耗**：内置 香港 / 日本 / 新加坡 / 台湾 / 美国 五个地区测速组与 13 个常用业务组，全部策略组开启 `lazy: true` 减少后台无谓测速。
-- **规则全自托管**：全部 `.mrs` 二进制规则集由本仓每日自动同步编译，流媒体已整合为 `tv-domain`，广告规则每日更新，其余规则每周更新。
-- **双路加密 DNS 与去广告**：采用 2 路跨厂商加密 DNS 并发（支持 HTTP/3 自动回退），广告域名在 DNS 层直接拒答并在规则层兜底拦截。
-- **默认优化 QUIC 与内置嗅探**：依赖 Stash 原生域名嗅探，默认仅拦截经代理转发的 QUIC 流量以提升稳定性，国内直连 QUIC 保持放行。
+- **5 大地区测速与低功耗**：内置香港 / 日本 / 新加坡 / 台湾 / 美国五个地区测速组与 13 个业务组，全部策略组开启 `lazy: true` 减少后台测速开销。
+- **自托管规则集**：全部 `.mrs` 二进制规则集由本仓每日编译更新，流媒体使用聚合规则集 `tv-domain`，广告规则每日更新，其余规则每周更新。
+- **双路加密 DNS 与去广告**：采用 2 路跨厂商加密 DNS 并发（支持 HTTP/3 自动回退），广告域名在 DNS 层拒答并在规则层兜底拦截。
+- **代理 QUIC 拦截与内置嗅探**：依赖 Stash 原生域名嗅探，默认仅拦截经代理转发的 QUIC 流量，国内直连 QUIC 保持放行。
 
 ## 注意事项
 
@@ -45,9 +45,9 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yam
     All:
       url: "你的真实订阅链接"
   ```
-- **切换为 `smart` 智能组（5.1+）**：`iOS / tvOS / macOS 5.1+` 可参考配置文件中地区组旁的注释示例，将 `type: url-test` 改为 `type: smart`。
-- **提前拦截广告（5.0+）**：规则层默认使用 `RULE-SET,ads-domain,REJECT,no-track`（立即拒绝避免首次 TCP 超时，并内置高频重试自动升级静默丢弃），`5.0+` 可在末尾按需追加 `,pre-matching`；也可配合 [带参数覆写（`.stoverride`）](https://stash.wiki/configuration/override) 在线跟随配置更新。
+- **切换为 `smart` 智能组（5.1+）**：`iOS / tvOS / macOS 5.1+` 可将五个地区组的 `type: url-test` 改为 `type: smart`。
+- **提前拦截广告（5.0+）**：规则层默认使用 `RULE-SET,ads-domain,REJECT,no-track`（立即拒绝并内置高频重试自动升级静默丢弃），`5.0+` 可在末尾按需追加 `,pre-matching`；也可配合 [带参数覆写（`.stoverride`）](https://stash.wiki/configuration/override) 在线跟随配置更新。
 - **单节点放行代理 QUIC**：默认会拦截代理 QUIC，如需针对特定节点放行可设置 `block-quic: off`（详见 [Stash 协议说明](https://stash.wiki/proxy-protocols/proxy-types)）。
-- **海外 App 推送与镜像排障**：海外推送异常可参考 [Stash 推送指引](https://stash.wiki/faq/ios-push-notifications)；首次拉取若个别文件出现 `403`，多为 `cdn.jsdmirror.com` 瞬时限流，稍后重试或改用 GitHub 原链即可。
+- **海外 App 推送与镜像排障**：海外推送异常可参考 [Stash 推送指引](https://stash.wiki/faq/ios-push-notifications)；首次拉取若个别文件出现 `403`，多为 `cdn.jsdmirror.com` 瞬时限流，稍后重试或改用 GitHub 原链。
 
 </details>

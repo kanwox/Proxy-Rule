@@ -52,7 +52,7 @@ export function normalizeDomain(raw) {
 }
 
 /**
- * 校验并规范化 IPv4 / IPv6 CIDR。
+ * 校验并规范化 IPv4 / IPv6 CIDR（主机位归零，IPv6 按 RFC 5952 压缩格式输出）。
  */
 export function parseCidr(raw) {
     if (typeof raw !== "string") return null;
@@ -67,10 +67,15 @@ export function parseCidr(raw) {
     const prefix = Number(prefixStr);
 
     if (net.isIPv4(addr) && prefix >= 0 && prefix <= 32) {
-        return { version: 4, cidr: `${addr}/${prefix}` };
+        const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+        const masked = (ipv4ToUint32(addr) & mask) >>> 0;
+        return { version: 4, cidr: `${uint32ToIpv4(masked)}/${prefix}` };
     }
     if (net.isIPv6(addr) && prefix >= 0 && prefix <= 128) {
-        return { version: 6, cidr: `${addr.toLowerCase()}/${prefix}` };
+        const hostBits = BigInt(128 - prefix);
+        const mask = prefix === 0 ? 0n : (((1n << 128n) - 1n) ^ ((1n << hostBits) - 1n));
+        const masked = ipv6ToBigInt(addr) & mask;
+        return { version: 6, cidr: `${bigIntToIpv6(masked)}/${prefix}` };
     }
     return null;
 }
@@ -83,6 +88,15 @@ function ipv4ToUint32(addr) {
         (Number(parts[2]) << 8) +
         Number(parts[3])
     );
+}
+
+function uint32ToIpv4(num) {
+    return [
+        (num >>> 24) & 0xff,
+        (num >>> 16) & 0xff,
+        (num >>> 8) & 0xff,
+        num & 0xff
+    ].join(".");
 }
 
 function ipv6ToBigInt(addr) {
@@ -111,6 +125,38 @@ function ipv6ToBigInt(addr) {
         result = (result << 16n) | BigInt(parseInt(group, 16));
     }
     return result;
+}
+
+function bigIntToIpv6(value) {
+    const groups = new Array(8);
+    for (let i = 0; i < 8; i++) {
+        groups[i] = Number((value >> BigInt((7 - i) * 16)) & 0xffffn);
+    }
+
+    let bestStart = -1;
+    let bestLen = 0;
+    let curStart = -1;
+    let curLen = 0;
+    for (let i = 0; i < 8; i++) {
+        if (groups[i] === 0) {
+            if (curStart === -1) curStart = i;
+            curLen++;
+            if (curLen > bestLen) {
+                bestStart = curStart;
+                bestLen = curLen;
+            }
+        } else {
+            curStart = -1;
+            curLen = 0;
+        }
+    }
+
+    if (bestLen < 2) {
+        return groups.map(g => g.toString(16)).join(":");
+    }
+    const left = groups.slice(0, bestStart).map(g => g.toString(16)).join(":");
+    const right = groups.slice(bestStart + bestLen).map(g => g.toString(16)).join(":");
+    return `${left}::${right}`;
 }
 
 function compareIpv4Cidr(a, b) {

@@ -173,7 +173,7 @@ proxy-groups:
     proxies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
     use: [All]
 
-  # 地区测速组（Stash 5.1+ 可按需改为 type: smart，详见同目录 README）
+  # 地区测速组（Stash 5.1+ 可改为 type: smart）
   - name: 香港
     type: url-test
     icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
@@ -362,6 +362,10 @@ rules:
   - IP-CIDR6,::/128,REJECT,no-resolve
   - RULE-SET,private-domain,DIRECT
   - DOMAIN-SUFFIX,home,DIRECT
+  - DOMAIN,captive.apple.com,DIRECT
+  - DOMAIN-SUFFIX,msftconnecttest.com,DIRECT
+  - DOMAIN-SUFFIX,msftncsi.com,DIRECT
+  - DOMAIN,lancache.steamcontent.com,DIRECT
   - RULE-SET,private-ip,DIRECT,no-resolve
   # 广告规则兜底拦截（Stash 5.0+ 可追加 ,pre-matching 提前至建连前拦截）
   - RULE-SET,ads-domain,REJECT,no-track

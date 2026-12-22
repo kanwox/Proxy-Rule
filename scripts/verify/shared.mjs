@@ -232,23 +232,23 @@ function assertCirclePngFlags(content, client) {
         );
         assert.ok(
             !content.includes(`Koolson/Qure@master/IconSet/Color/${code.toUpperCase()}.png`),
-            `${client} 仍残留旧 Qure ${code.toUpperCase()}.png 地区图标`
+            `${client} 地区图标不应使用 Qure ${code.toUpperCase()}.png`
         );
     }
-    assert.ok(!content.includes("circle-flags"), `${client} 仍残留 circle-flags`);
+    assert.ok(!content.includes("circle-flags"), `${client} 不应引用 circle-flags`);
 }
 
 function assertNoLegacyThirdPartySources(content, client) {
     for (const needle of LEGACY_THIRD_PARTY_RULE_SOURCES) {
         assert.ok(
             !content.includes(needle),
-            `${client} 不应残留第三方规则源或旧 MMDB 引用: ${needle}`
+            `${client} 禁止引用外部规则源或 MMDB: ${needle}`
         );
     }
 }
 
 function assertNoInlineSynologyOrAppleTV(ruleSection, client) {
-    for (const legacyDomain of [
+    for (const domain of [
         "quickconnect.to",
         "synology.com",
         "diskstation.me",
@@ -257,8 +257,8 @@ function assertNoInlineSynologyOrAppleTV(ruleSection, client) {
         "tv.applemusic.com"
     ]) {
         assert.ok(
-            !ruleSection.includes(legacyDomain),
-            `${client} 应已移除手写内联 Synology / Apple TV+ 规则（由 synology / tv 规则集接管）: ${legacyDomain}`
+            !ruleSection.includes(domain),
+            `${client} 不应内联 Synology / Apple TV+ 域名（应使用 synology / tv 规则集）: ${domain}`
         );
     }
 }
@@ -288,9 +288,9 @@ function assertMrsRuleSets(providersSet, rulesList, client, extraRequired = []) 
         assert.ok(providersSet.has(name), `${client} 缺少核心 rule-provider: ${name}`);
         assert.ok(referenced.has(name), `${client} rules 未引用核心规则集: ${name}`);
     }
-    for (const oldName of [...LEGACY_SPLIT_TV_PROVIDERS, "lan-cidr"]) {
-        assert.ok(!providersSet.has(oldName), `${client} 不应保留旧拆分/旧命名 rule-provider: ${oldName}`);
-        assert.ok(!referenced.has(oldName), `${client} rules 不应再引用旧规则集: ${oldName}`);
+    for (const unexpectedName of [...LEGACY_SPLIT_TV_PROVIDERS, "lan-cidr"]) {
+        assert.ok(!providersSet.has(unexpectedName), `${client} 不应定义非预期 rule-provider: ${unexpectedName}`);
+        assert.ok(!referenced.has(unexpectedName), `${client} rules 不应引用非预期规则集: ${unexpectedName}`);
     }
 }
 
@@ -299,7 +299,52 @@ function assertAIBeforeGithub(rulesList, client) {
     const ghIdx = rulesList.findIndex(r => r.includes("RULE-SET,github-domain,"));
     assert.notEqual(aiIdx, -1, `${client} 缺少 ai-domain 规则`);
     assert.notEqual(ghIdx, -1, `${client} 缺少 github-domain 规则`);
-    assert.ok(aiIdx < ghIdx, `${client} ai-domain 应保持位于 github-domain 之前`);
+    assert.ok(aiIdx < ghIdx, `${client} ai-domain 应位于 github-domain 之前`);
+}
+
+const EXPECTED_SNIFFER_SKIP_DST_ADDRESS = [
+    "127.0.0.0/8",
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "224.0.0.0/4",
+    "::1/128",
+    "fe80::/10",
+    "ff00::/8"
+];
+
+function assertSnifferSkipDstAddress(sniffer, label) {
+    const skipDst = sniffer?.["skip-dst-address"];
+    assert.ok(Array.isArray(skipDst), `${label} sniffer.skip-dst-address 应为数组`);
+    assert.equal(
+        skipDst.length,
+        EXPECTED_SNIFFER_SKIP_DST_ADDRESS.length,
+        `${label} sniffer.skip-dst-address 应包含 ${EXPECTED_SNIFFER_SKIP_DST_ADDRESS.length} 个回环/私网段（实际 ${skipDst.length}）`
+    );
+    const skipSet = new Set(skipDst);
+    assert.equal(skipSet.size, skipDst.length, `${label} sniffer.skip-dst-address 不应包含重复项`);
+    for (const cidr of EXPECTED_SNIFFER_SKIP_DST_ADDRESS) {
+        assert.ok(skipSet.has(cidr), `${label} sniffer.skip-dst-address 缺少 ${cidr}`);
+    }
+    for (const forbidden of [
+        "198.18.0.0/15",
+        "198.18.0.1/16",
+        "198.18.0.0/16",
+        "fc00::/7",
+        "fd00::/8",
+        "fdfe:dcba:9876::/64"
+    ]) {
+        assert.ok(
+            !skipSet.has(forbidden),
+            `${label} sniffer.skip-dst-address 不应包含与 fake-ip 重叠的网段: ${forbidden}`
+        );
+    }
+    assert.ok(
+        !skipDst.some(entry => /^rule-set:/i.test(String(entry))),
+        `${label} sniffer.skip-dst-address 不应引用包含 fake-ip 网段的 rule-set`
+    );
 }
 
 // 通用：校验脚本输出（Clash / Concord）全部规则、规则集、策略组、DNS 策略引用完整性
@@ -324,6 +369,7 @@ function assertScriptCrossReferences(out, label, extraBuiltins = []) {
         }
     }
     assertNoPolicyGroupCycle(groupEdges, label);
+    assertSnifferSkipDstAddress(out.sniffer, label);
     assertMrsRuleSets(providers, out.rules, label);
     assertAIBeforeGithub(out.rules, label);
     assert.ok(out.rules.includes("RULE-SET,tv-domain,TV"), `${label} 缺少 tv-domain 聚合规则`);
@@ -590,6 +636,7 @@ export {
     CLIENT_ORDERED_RULE_SETS,
     MRS_CORE_RULE_SETS,
     LEGACY_SPLIT_TV_PROVIDERS,
+    EXPECTED_SNIFFER_SKIP_DST_ADDRESS,
     FLAG_COMMIT_SHA,
     FLAG_ICON_BASE,
     QX_PARSER_SHA,
@@ -621,6 +668,7 @@ export {
     assertOrderedRuleNeedles,
     assertMrsRuleSets,
     assertAIBeforeGithub,
+    assertSnifferSkipDstAddress,
     assertScriptCrossReferences,
     assertRegionFixtures
 };

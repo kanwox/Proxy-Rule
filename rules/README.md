@@ -2,7 +2,7 @@
 
 # 规则集目录
 
-本仓库的全部规则均由两个上游叠加 [自定义补丁](custom/README.md) 每日自动编译、体检并发布到独立的 `rules` 分支，供各类代理客户端直接订阅。
+本仓库的全部规则由两个上游叠加 [自定义补丁](custom/README.md) 每日自动编译、校验并发布到独立的 `rules` 分支，供各类代理客户端订阅。
 
 ## 上游来源
 
@@ -44,18 +44,18 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules
 | --- | --- | --- |
 | 广告与隐私（3） | `ads`、`private`、`synology` | 广告拦截（支持白名单）、局域网域名与群晖服务 |
 | 常用平台（12） | `youtube`、`twitter`、`tiktok`、`telegram`、`spotify`、`ai`、`github`、`steam`、`paypal`、`google`、`apple`、`microsoft` | 常见国际服务与境外 AI 平台 |
-| 国际流媒体（6） | `tv`、`netflix`、`disney`、`primevideo`、`apple-tvplus`、`hbo` | `tv` 自动合并其余 5 项，便于统一分流 |
+| 国际流媒体（6） | `tv`、`netflix`、`disney`、`primevideo`、`apple-tvplus`、`hbo` | `tv` 合并其余 5 项，便于统一分流 |
 | 基础分流（2） | `proxy`、`cn` | 境外代理域名与中国大陆域名 |
 | IP 段规则（3） | `private-ip`、`telegram-ip`、`cn-ip` | `private-ip` 不提供 Quantumult X 版；`cn-ip` 另含 `surge/cn-ip-no-resolve.list` 供 Surfboard |
 
-## 自动体检机制
+## 自动校验机制
 
-每次同步推送到 `rules` 分支前，脚本都会执行四项自动检查，任意一项不通过即中止发布：
+每次同步推送到 `rules` 分支前，脚本执行四项检查，任一不通过即中止发布：
 
 - **条目下限检查**：每个规则集均设有最低条目门槛，防止上游拉取异常或返回空文件。
 - **格式与防错校验**：核验各格式语法与 `.mrs` / `.srs` 文件头，确保 `domain-set` 无非法前缀、Quantumult X 不含 `no-resolve` 与本地回环网段。
-- **骤降超 50% 自动中止**：与上次发布的统计结果对比，任意规则集条目数突然减少超过一半时立即停止更新。
-- **无变动不重复提交**：仅当规则内容实际发生变化时更新 `rules` 分支，保持分支记录整洁。
+- **骤降超 50% 自动中止**：与上次发布的统计结果对比，任意规则集条目数骤降超过一半时立即停止更新。
+- **无变动不提交**：仅当规则内容实际发生变化时更新 `rules` 分支。
 
 <details>
 <summary>本地演练构建命令（无需安装 mihomo 或 sing-box）</summary>

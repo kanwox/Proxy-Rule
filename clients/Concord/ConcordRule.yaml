@@ -1,6 +1,4 @@
-# 本文件由 scripts/build-yaml.mjs 基于 clients/Concord/ConcordRule.js 自动生成，请勿直接手改。
 # 使用说明：将 proxy-providers.All.url 中的「订阅链接填写处」替换为真实订阅链接。
-# 适用场景：concord -c ConcordRule.yaml 或不支持 JS 覆写脚本的客户端（核心 5 区静态配置，原生 smart 组）。
 mixed-port: 7890
 allow-lan: false
 mode: rule
@@ -32,6 +30,17 @@ sniffer:
   skip-domain:
     - Mijia Cloud
     - '+.push.apple.com'
+  skip-dst-address:
+    - 127.0.0.0/8
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 224.0.0.0/4
+    - '::1/128'
+    - fe80::/10
+    - ff00::/8
 
 dns:
   enable: true

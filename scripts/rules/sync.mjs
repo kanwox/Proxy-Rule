@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Proxy-Rule 单一上游多格式规则构建与校验引擎（零外部依赖）。
+ * Proxy-Rule 多格式规则构建与校验脚本。
  *
  * 用法：
  *   node scripts/rules/sync.mjs --out <dir> [--mihomo <path>] [--sing-box <path>] [--skip-binary] [--prev-metadata <path>] [--manifest <path>]

@@ -2,9 +2,11 @@
 
 # Clash
 
-适用于支持 JavaScript 覆写脚本的 mihomo 内核客户端（如 Clash Verge Rev、Clash Party 等），需节点平铺订阅；内核最低 `1.19.27`，推荐 `1.19.35` 及以上。
+适用于 mihomo 内核客户端（如 Clash Verge Rev、Clash Party 等）及命令行运行；内核最低 `1.19.28`，推荐 `1.19.35` 及以上。同时提供覆写脚本（`ClashRule.js`）与完整配置（`ClashRule.yaml`）两种格式。
 
-## 导入链接
+## 覆写脚本（ClashRule.js）
+
+适用于支持 JavaScript 覆写且使用节点平铺订阅的客户端。
 
 **CDN 镜像（国内推荐）**
 
@@ -18,39 +20,51 @@ https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.js
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.js
 ```
 
-## 使用步骤
+**使用步骤**
 
 1. 在客户端的「扩展脚本」或「覆写」页面新建远程脚本，粘贴上方任一链接（或复制 [ClashRule.js](./ClashRule.js) 内容到本地脚本）。
-2. 将该脚本绑定到你的节点订阅并保存。
-3. 刷新订阅，首次启动后在日志中确认规则集下载完成即可。
+2. 将该脚本绑定到节点订阅并保存。
+3. 刷新订阅，等待规则集下载完成即可使用。
 
-## 静态 YAML 配置（可选）
+## 完整配置（ClashRule.yaml）
 
-如果客户端不支持 JS 覆写，或希望直接通过命令行 `mihomo -f ClashRule.yaml` 启动，可使用由脚本单一事实源自动生成的静态配置 [ClashRule.yaml](./ClashRule.yaml)（内置香港 / 日本 / 新加坡 / 台湾 / 美国五区 `url-test` 与信息节点过滤）：
+适用于直接导入完整配置或命令行启动（`mihomo -f ClashRule.yaml`），通过 `proxy-providers` 接入订阅。
+
+**CDN 镜像（国内推荐）**
 
 ```text
 https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@main/clients/Clash/ClashRule.yaml
+```
+
+**GitHub 原链**
+
+```text
 https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule.yaml
 ```
 
-下载后将 `proxy-providers.All.url` 中的 `订阅链接填写处` 替换为真实订阅链接即可使用。
+**使用步骤**
+
+1. 下载并打开 [ClashRule.yaml](./ClashRule.yaml)。
+2. 将 `proxy-providers.All.url` 中的 `订阅链接填写处` 替换为真实订阅链接。
+3. 导入客户端启用，或使用 `mihomo -f ClashRule.yaml` 启动。
 
 ## 主要特点
 
-- **按地区自动测速**：识别 23 个常见国家/地区，同地区达到 2 个节点时自动生成原生 `url-test` 测速组，同时过滤流量、到期等提示节点。
-- **规则全自托管**：全部 `.mrs` 二进制规则集由本仓每日自动同步编译，流媒体已整合为 `tv-domain`，广告规则每日更新，其余规则每周更新。
-- **防泄漏 DNS 与去广告**：采用 Fake-IP 模式，国内外 DNS 自动分流，广告域名在 DNS 层直接拦截，局域网与系统对时域名直连不异常。
-- **节点自动清理**：自动处理重名节点、清理失效引用与成环配置，并为常见 TLS 节点补全 Chrome 指纹，默认开启 IPv6（尊重订阅中的显式关闭）。
+- **按地区自动测速**：自动过滤流量、到期等提示节点；覆写脚本识别 23 个常见国家/地区（同地区达 2 个节点时自动创建 `url-test` 组），完整配置内置香港 / 日本 / 新加坡 / 台湾 / 美国五区 `url-test` 组。
+- **自托管规则集**：全部 `.mrs` 二进制规则集由本仓每日编译更新，流媒体使用聚合规则集 `tv-domain`，广告规则每日更新，其余规则每周更新。
+- **防泄漏 DNS 与去广告**：采用 Fake-IP 模式，国内外 DNS 分流，广告域名在 DNS 层拒答，局域网与系统对时域名直连。
+- **指纹与节点处理**：默认开启 IPv6；完整配置在顶层设置 `global-client-fingerprint: chrome`，覆写脚本同时支持重名节点处理、失效引用与成环清理及逐节点补全指纹。
 
 ## 注意事项
 
-- 脚本内置了拦截 TUN 下的 853 端口（DoT）规则以防止绕过分流；Android 用户若开启系统「私人 DNS」并指定了固定主机名，建议改为「自动」或关闭。
-- 首次启动需要同时拉取规则集与国旗图标，如遇 `cdn.jsdmirror.com` 临时返回 `403`，稍等几分钟重试或修改脚本顶部的 `CDN_PREFIX` 换用其他镜像即可。
+- 内置拦截 TUN 下 853 端口（DoT）的规则以防止绕过分流；Android 用户若开启系统「私人 DNS」并指定固定主机名，建议改为「自动」或关闭。
+- 使用完整配置（`ClashRule.yaml`）且订阅不含香港或美国节点时，请在面板中按需手动切换 `主代理` 或 `AI` 出口。
+- 首次启动并发拉取规则集与国旗图标时，如遇 `cdn.jsdmirror.com` 返回 `403`，稍后重试；覆写脚本可修改顶部 `CDN_PREFIX`，完整配置可批量替换规则与图标链接前缀。
 
 <details>
-<summary>进阶配置与可调参数</summary>
+<summary>覆写脚本可调参数</summary>
 
-如需微调行为，可改用本地脚本并修改 [ClashRule.js](./ClashRule.js) 顶部常量：
+如需微调覆写脚本行为，可改用本地脚本并修改 [ClashRule.js](./ClashRule.js) 顶部常量：
 
 | 参数 | 默认值 | 说明 |
 | :--- | :--- | :--- |
@@ -66,7 +80,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule
 | `BLOCK_QUIC` | `false` | 阻断境外 UDP 443 回退 TCP（不影响国内直连） |
 | `INHERIT_SUB_DNS` | `false` | 是否继承无 `fallback` 订阅的全局 DNS（默认关闭防泄漏） |
 
-**自定义国内直连域名解析**：少数冷门国内站点若未被 `cn-domain` 收录而分配到海外 CDN，可在 `params.dns["nameserver-policy"]` 中补充：
+**自定义国内直连域名解析**：少数国内站点若未被 `cn-domain` 收录而分配到海外 CDN，可在 `params.dns["nameserver-policy"]` 中补充：
 
 ```js
 "+.example-cn-site.com": [...CN_DNS_DOH],

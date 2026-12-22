@@ -1,4 +1,4 @@
-# 每日 UTC 02:00 与手动触发：从单一上游拉取、编译 6 种格式、执行熔断校验，并以单提交孤儿分支发布至 rules 分支
+# 每日 UTC 02:00 与手动触发：从固定上游拉取、编译 6 种格式、执行熔断校验，并以单提交孤儿分支发布至 rules 分支
 name: Sync Rules
 
 on:
@@ -41,8 +41,8 @@ jobs:
           set -euo pipefail
           mkdir -p .tmp/bin
 
-          # 1. 下载官方 MetaCubeX/mihomo Linux amd64 最新稳定版
-          MIHOMO_URL="$(
+          # 1. 下载并校验官方 MetaCubeX/mihomo Linux amd64 最新稳定版
+          read -r MIHOMO_URL MIHOMO_SHA256 < <(
             curl -fsSL \
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
@@ -53,17 +53,20 @@ jobs:
                 const pick =
                   assets.find(a => /^mihomo-linux-amd64-compatible-v[\d.]+\.gz$/.test(a.name)) ||
                   assets.find(a => /^mihomo-linux-amd64-v[\d.]+\.gz$/.test(a.name));
-                if (!pick) process.exit(1);
-                process.stdout.write(pick.browser_download_url);
+                if (!pick || typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
+                  process.exit(1);
+                }
+                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
               '
-          )"
+          )
           curl -fsSL -o .tmp/bin/mihomo.gz "${MIHOMO_URL}"
+          printf '%s  %s\n' "${MIHOMO_SHA256}" ".tmp/bin/mihomo.gz" | sha256sum -c -
           gzip -dc .tmp/bin/mihomo.gz > .tmp/bin/mihomo
           chmod +x .tmp/bin/mihomo
           .tmp/bin/mihomo -v
 
-          # 2. 下载官方 SagerNet/sing-box Linux amd64 最新稳定版
-          SINGBOX_URL="$(
+          # 2. 下载并校验官方 SagerNet/sing-box Linux amd64 最新稳定版
+          read -r SINGBOX_URL SINGBOX_SHA256 < <(
             curl -fsSL \
               -H "Authorization: Bearer ${GH_TOKEN}" \
               -H "Accept: application/vnd.github+json" \
@@ -72,11 +75,14 @@ jobs:
                 const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
                 const assets = Array.isArray(data.assets) ? data.assets : [];
                 const pick = assets.find(a => /^sing-box-[\d.]+-linux-amd64\.tar\.gz$/.test(a.name));
-                if (!pick) process.exit(1);
-                process.stdout.write(pick.browser_download_url);
+                if (!pick || typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
+                  process.exit(1);
+                }
+                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
               '
-          )"
+          )
           curl -fsSL -o .tmp/bin/sing-box.tar.gz "${SINGBOX_URL}"
+          printf '%s  %s\n' "${SINGBOX_SHA256}" ".tmp/bin/sing-box.tar.gz" | sha256sum -c -
           tar -xzf .tmp/bin/sing-box.tar.gz -C .tmp/bin --strip-components=1 --wildcards "*/sing-box"
           chmod +x .tmp/bin/sing-box
           .tmp/bin/sing-box version

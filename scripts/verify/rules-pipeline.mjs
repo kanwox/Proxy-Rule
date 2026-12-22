@@ -160,13 +160,25 @@ export async function runRulesPipelineChecks() {
         const ipIr = parseIpText([
             "# geoip sample",
             "10.0.0.0/8",
-            "IP-CIDR,1.1.1.0/24,no-resolve",
+            "IP-CIDR,1.1.1.5/24,no-resolve",
             "1.1.1.0/24",
             "IP-CIDR6,2400:3200::/32",
-            "2001:DB8::/32"
+            "2001:0DB8:0000:0000:0000:0000:0000:0001/32",
+            "2001:DB8::/32",
+            "2001:0db8:0000:0001:0001:0001:0001:0001/128",
+            "2001:0:0:1:0:0:1:1/128"
         ].join("\n"), "test-ip");
-        assert.deepEqual(ipIr.ipv4, ["1.1.1.0/24", "10.0.0.0/8"], "IPv4 CIDR 应去重并按数值排序");
-        assert.deepEqual(ipIr.ipv6, ["2001:db8::/32", "2400:3200::/32"], "IPv6 CIDR 应小写去重并按数值排序");
+        assert.deepEqual(ipIr.ipv4, ["1.1.1.0/24", "10.0.0.0/8"], "IPv4 CIDR 应掩码归零、去重并按数值排序");
+        assert.deepEqual(
+            ipIr.ipv6,
+            [
+                "2001::1:0:0:1:1/128",
+                "2001:db8::/32",
+                "2001:db8:0:1:1:1:1:1/128",
+                "2400:3200::/32"
+            ],
+            "IPv6 CIDR 应掩码归零、按 RFC 5952 规范压缩并排序"
+        );
 
         const patch = parseCustomPatch([
             "+.custom-suffix.org",
@@ -189,19 +201,20 @@ export async function runRulesPipelineChecks() {
                 domains: ["keep.io", "drop.io", "child.blocked.net"],
                 domainSuffixes: ["blocked.net", "sub.blocked.net", "keep-suffix.com"],
                 ipv4: ["1.1.1.0/24", "8.8.8.0/24"],
-                ipv6: ["2001:db8::/32"]
+                ipv6: ["2001:db8::/32", "2400:3200::/32"]
             }),
             [
                 "# whitelist",
                 "+.blocked.net",
                 "drop.io",
-                "8.8.8.0/24"
+                "8.8.8.8/24",
+                "2001:0DB8:0000:0000::/32"
             ].join("\n")
         );
         assert.deepEqual(afterExclude.domains, ["keep.io"], "白名单应精确剔除 drop.io 与被后缀覆盖的 child.blocked.net");
         assert.deepEqual(afterExclude.domainSuffixes, ["keep-suffix.com"], "白名单后缀应剔除目标同名及子后缀");
-        assert.deepEqual(afterExclude.ipv4, ["1.1.1.0/24"], "白名单 CIDR 应精确剔除 8.8.8.0/24");
-        assert.deepEqual(afterExclude.ipv6, ["2001:db8::/32"]);
+        assert.deepEqual(afterExclude.ipv4, ["1.1.1.0/24"], "白名单 CIDR 应规范化后剔除 8.8.8.0/24");
+        assert.deepEqual(afterExclude.ipv6, ["2400:3200::/32"], "白名单 IPv6 CIDR 应跨写法命中 2001:db8::/32");
     });
 
     check("rules-compilers: 6 种格式编译语法、QX 无 no-resolve、Surfboard cn-ip-no-resolve、Egern YAML 与 sing-box JSON", () => {
