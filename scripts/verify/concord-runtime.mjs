@@ -477,7 +477,7 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     assert.equal(out.ipv6, false);
     assert.equal(out.dns.ipv6, false, "Concord ipv6:false 时 dns.ipv6 应关闭");
     assert.equal(out.dns["fake-ip-range6"], undefined, "Concord ipv6:false 时不应输出 fake-ip-range6");
-    assert.equal(out.tun["congestion-controller"], "cubic", "tun.congestion-controller: bbr3 应回退 cubic");
+    assert.equal(out.tun["congestion-controller"], "bbr", "tun.congestion-controller: bbr3 应回退 bbr");
     assert.equal(out.tun.gso, undefined, "tun.gso: false 应静默删除消除 offload 告警");
 
     // dialer-proxy、TAILSCALE/GLOBAL 门控、rematch 与 shadowquic 校验
@@ -551,11 +551,11 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     assert.equal(byName.get("SS-ST")["client-fingerprint"], "chrome", "Concord ss shadow-tls 应写入顶层 client-fingerprint: chrome");
     assert.equal(byName.get("SS-ST")["plugin-opts"]["client-fingerprint"], undefined, "Concord ss shadow-tls 不应写入 plugin-opts.client-fingerprint");
     assert.equal(byName.get("SS-JLS")["client-fingerprint"], "chrome", "Concord ss jls 顶层废弃指纹应规范化为 chrome");
-    assert.equal(byName.get("WG-BBR3")["ip-stack"]["congestion-controller"], "cubic", "wireguard bbr3 应回退 cubic");
+    assert.equal(byName.get("WG-BBR3")["ip-stack"]["congestion-controller"], "bbr", "wireguard bbr3 应回退 bbr");
     assert.deepEqual(byName.get("WG-BBR3").dns, ["udp://223.5.5.5:53", "119.29.29.29"], "wireguard proxy.dns 应仅保留 IP 字面量与小写 udp:// / tcp://");
-    assert.equal(byName.get("MSQ-EmptyDns")["ip-stack"]["congestion-controller"], "cubic", "masque bbr3 应回退 cubic");
+    assert.equal(byName.get("MSQ-EmptyDns")["ip-stack"]["congestion-controller"], "bbr", "masque bbr3 应回退 bbr");
     assert.equal(byName.get("MSQ-EmptyDns").dns, undefined, "proxy.dns 过滤清空后应删除字段");
-    assert.equal(byName.get("OVPN-StrDns")["ip-stack"]["congestion-controller"], "cubic", "openvpn bbr3 应回退 cubic");
+    assert.equal(byName.get("OVPN-StrDns")["ip-stack"]["congestion-controller"], "bbr", "openvpn bbr3 应回退 bbr");
     assert.equal(byName.get("OVPN-StrDns").dns, undefined, "openvpn 非 UDP/TCP 字符串 proxy.dns 应删除");
 
     // PREFER_H3、name-cert-verify 与 BLOCK_QUIC
@@ -685,6 +685,8 @@ check("concord-contract: 分流结构与 Clash 版一致（组/规则/地区）"
         "策略组结构应与 Clash 版一致"
     );
     assert.deepEqual(concordOut.rules, clashOut.rules, "规则序列应与 Clash 版一致");
+    assert.equal(concordOut.rules[concordOut.rules.length - 2], "MATCH,兜底", "Concord 倒数第二条规则应为 MATCH,兜底");
+    assert.equal(concordOut.rules[concordOut.rules.length - 1], "NETWORK,UDP,REJECT", "Concord 末条规则应为 NETWORK,UDP,REJECT 以封堵非 UDP 节点回退直连");
     assert.equal(concordOut["proxy-groups"].find(g => g.name === "静态"), undefined, "不应再保留 静态 策略组");
     const mainGroup = concordOut["proxy-groups"].find(g => g.name === "主代理");
     assert.ok(!mainGroup.proxies.includes("剩余流量：10GB"), "信息节点不进主代理组");

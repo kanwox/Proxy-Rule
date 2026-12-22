@@ -341,7 +341,12 @@ function assertScriptCrossReferences(out, label, extraBuiltins = []) {
 
     const matches = out.rules.filter(r => r.startsWith("MATCH,"));
     assert.equal(matches.length, 1, `${label} MATCH 必须唯一`);
-    assert.equal(out.rules[out.rules.length - 1], matches[0], `${label} MATCH 必须在最后`);
+    assert.equal(out.rules[out.rules.length - 2], matches[0], `${label} MATCH 必须位于倒数第二位`);
+    assert.equal(
+        out.rules[out.rules.length - 1],
+        "NETWORK,UDP,REJECT",
+        `${label} MATCH 后必须紧跟 NETWORK,UDP,REJECT 封堵非 UDP 节点漏流`
+    );
 
     for (const rule of out.rules) {
         const parts = rule.split(",");

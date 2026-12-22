@@ -1984,7 +1984,10 @@ function main(params, profileName) {
 
         "RULE-SET,cn-ip,DIRECT",
 
-        "MATCH,兜底"
+        "MATCH,兜底",
+        // 当兜底所选节点不支持 UDP（udp: false）时，mihomo 会跳过 MATCH 继续向下匹配并默认回退 DIRECT；
+        // 后置 UDP 拒接防止非 UDP 节点泄漏真实 IP（兜底切换为 DIRECT 时已于 MATCH 命中返回，不受影响）
+        "NETWORK,UDP,REJECT"
     ];
 
     return params;

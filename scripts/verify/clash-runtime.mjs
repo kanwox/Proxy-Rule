@@ -109,6 +109,8 @@ check("clash-runtime: 正常订阅、城市识别、本仓 .mrs（tv-domain / ad
         assert.deepEqual(nsp[ntpKey], ["223.5.5.5", "119.29.29.29"], `Clash nameserver-policy NTP ${ntpKey} 应走国内明文 IP`);
     }
     assert.ok(out.rules.includes("DOMAIN-SUFFIX,home,DIRECT"), "Clash rules 应包含 DOMAIN-SUFFIX,home,DIRECT");
+    assert.equal(out.rules[out.rules.length - 2], "MATCH,兜底", "Clash 倒数第二条规则应为 MATCH,兜底");
+    assert.equal(out.rules[out.rules.length - 1], "NETWORK,UDP,REJECT", "Clash 末条规则应为 NETWORK,UDP,REJECT 以封堵非 UDP 节点回退直连");
 
     assert.equal(out.proxies.find(p => p.name === "Kowloon BGP")["client-fingerprint"], "chrome");
     assert.equal(out.proxies.find(p => p.name === "法罗群岛 01")["client-fingerprint"], undefined);

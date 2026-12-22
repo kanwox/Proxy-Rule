@@ -481,7 +481,7 @@ const concordNormalizeNode = proxy => {
         }
     }
 
-    // wireguard / masque / openvpn：ip-stack.congestion-controller: bbr3 回退 cubic，
+    // wireguard / masque / openvpn：ip-stack.congestion-controller: bbr3 回退 bbr（Concord 原生支持 bbr，不识别 bbr3），
     // 且 remote-dns-resolve 仅支持 UDP/TCP DNS，净化非 UDP/TCP 条目消除 proxy_option 告警
     if (CONCORD_TUN_PROXY_TYPES.has(proxy.type)) {
         const ipStack = proxy["ip-stack"];
@@ -490,7 +490,7 @@ const concordNormalizeNode = proxy => {
             typeof ipStack["congestion-controller"] === "string" &&
             ipStack["congestion-controller"].trim().toLowerCase() === "bbr3"
         ) {
-            ipStack["congestion-controller"] = "cubic";
+            ipStack["congestion-controller"] = "bbr";
         }
         if (typeof proxy.dns === "string") {
             if (!isUdpOrTcpDns(proxy.dns)) delete proxy.dns;
@@ -2613,7 +2613,10 @@ function main(params, profileName) {
 
         "RULE-SET,cn-ip,DIRECT",
 
-        "MATCH,兜底"
+        "MATCH,兜底",
+        // 当兜底所选节点不支持 UDP（udp: false）时，Concord 会跳过 MATCH 继续向下匹配并默认回退 DIRECT；
+        // 后置 UDP 拒接防止非 UDP 节点泄漏真实 IP（兜底切换为 DIRECT 时已于 MATCH 命中返回，不受影响）
+        "NETWORK,UDP,REJECT"
     ];
 
     // ── 字段净化：订阅透传内容 ──
@@ -2627,7 +2630,7 @@ function main(params, profileName) {
     delete params["sub-rules"];
 
     // 2) 客户端设置段落中的死键：只删 Concord 不应用的键，生效设置与 INERT 静默键不动；
-    //    tun.congestion-controller: bbr3 回退 cubic，tun.gso: false 删除以消除 offload 告警
+    //    tun.congestion-controller: bbr3 回退 bbr（Concord 原生支持 bbr，不识别 bbr3），tun.gso: false 删除以消除 offload 告警
     if (isPlainObject(params.tun)) {
         CONCORD_TUN_DROP.forEach(key => {
             delete params.tun[key];
@@ -2636,7 +2639,7 @@ function main(params, profileName) {
             typeof params.tun["congestion-controller"] === "string" &&
             params.tun["congestion-controller"].trim().toLowerCase() === "bbr3"
         ) {
-            params.tun["congestion-controller"] = "cubic";
+            params.tun["congestion-controller"] = "bbr";
         }
         if (params.tun.gso === false) {
             delete params.tun.gso;
