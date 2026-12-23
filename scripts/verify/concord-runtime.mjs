@@ -1009,4 +1009,29 @@ check("concord-contract: tcp-concurrent 默认开启，订阅关闭 IPv6 时不�
     });
     assert.equal(outTopV4.proxies[0]["ip-version"], undefined, "顶层 ipv6=false 时不应注入 ip-version");
 });
+
+check("concord-contract: hosts 域名别名展开到节点 server 并保留 TLS SNI/servername", () => {
+    const { main } = loadConcord();
+    const out = main({
+        hosts: {
+            "alias-a.example": "mid-a.example",
+            "mid-a.example": ["real-a.example"],
+            "ip-mapped.example": "1.2.3.4"
+        },
+        proxies: [
+            { name: "AnyTLS Explicit", type: "anytls", server: "alias-a.example", port: 443, password: "p", sni: "cdn.example" },
+            { name: "Trojan NoSNI", type: "trojan", server: "alias-a.example", port: 443, password: "p" },
+            { name: "VLESS TLS", type: "vless", server: "alias-a.example", port: 443, uuid: "u", tls: true },
+            { name: "IP Host", type: "trojan", server: "ip-mapped.example", port: 443, password: "p" }
+        ]
+    });
+    const byName = new Map(out.proxies.map(p => [p.name, p]));
+    assert.equal(byName.get("AnyTLS Explicit").server, "real-a.example", "链式域名别名应展开到最终目标域名");
+    assert.equal(byName.get("AnyTLS Explicit").sni, "cdn.example", "已显式设置的 sni 不应被覆盖");
+    assert.equal(byName.get("Trojan NoSNI").server, "real-a.example");
+    assert.equal(byName.get("Trojan NoSNI").sni, "alias-a.example", "未显式设置 sni 的 trojan 应保留原域名作为 sni");
+    assert.equal(byName.get("VLESS TLS").server, "real-a.example");
+    assert.equal(byName.get("VLESS TLS").servername, "alias-a.example", "未显式设置 servername 的 VLESS TLS 应保留原域名");
+    assert.equal(byName.get("IP Host").server, "ip-mapped.example", "映射到 IP 的 hosts 不应改写节点 server");
+});
 }

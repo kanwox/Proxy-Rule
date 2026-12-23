@@ -2048,6 +2048,85 @@ function main(params, profileName) {
         "NETWORK,UDP,REJECT"
     ];
 
+    // hosts 域名别名展开到节点 server：proxy-server-nameserver 直查 DoH 时不经本地 DNS 监听的 hosts 别名改写，
+    // 在配置期将域名到域名的映射直接展开到节点；节点启用 TLS 且未显式指定 sni/servername 时保留原域名作为 SNI
+    if (isPlainObject(params.hosts) && Array.isArray(params.proxies)) {
+        const hostAliasMap = new Map();
+        for (const key of Object.keys(params.hosts)) {
+            const normKey = key.trim().toLowerCase();
+            if (
+                !normKey ||
+                normKey.includes("*") ||
+                normKey.startsWith("+.") ||
+                normKey.startsWith(".")
+            ) {
+                continue;
+            }
+            const rawVal = params.hosts[key];
+            const valStr =
+                typeof rawVal === "string"
+                    ? rawVal
+                    : Array.isArray(rawVal) &&
+                        rawVal.length === 1 &&
+                        typeof rawVal[0] === "string"
+                      ? rawVal[0]
+                      : "";
+            const target = valStr.trim();
+            if (
+                !target ||
+                target === "lan" ||
+                target.startsWith("script:") ||
+                /\s/.test(target) ||
+                /^\d+(\.\d+){3}$/.test(target) ||
+                target.includes(":")
+            ) {
+                continue;
+            }
+            hostAliasMap.set(normKey, target);
+        }
+
+        if (hostAliasMap.size > 0) {
+            const TLS_SNI_TYPES = new Set([
+                "trojan",
+                "anytls",
+                "hysteria",
+                "hysteria2",
+                "tuic",
+                "juicity",
+                "shadowquic"
+            ]);
+            for (const proxy of params.proxies) {
+                if (!proxy || typeof proxy.server !== "string") continue;
+                const origServer = proxy.server.trim();
+                let cur = origServer;
+                const seen = new Set([cur.toLowerCase()]);
+                while (hostAliasMap.has(cur.toLowerCase())) {
+                    const next = hostAliasMap.get(cur.toLowerCase());
+                    if (seen.has(next.toLowerCase())) break;
+                    seen.add(next.toLowerCase());
+                    cur = next;
+                }
+                if (cur === origServer) continue;
+
+                if (proxy.type === "vmess" || proxy.type === "vless") {
+                    const usesTLS =
+                        proxy.tls === true ||
+                        hasRealityKey(proxy["reality-opts"]);
+                    if (usesTLS && !proxy.servername && !proxy.sni) {
+                        proxy.servername = origServer;
+                    }
+                } else if (
+                    (TLS_SNI_TYPES.has(proxy.type) || proxy.tls === true) &&
+                    !proxy.sni &&
+                    !proxy.servername
+                ) {
+                    proxy.sni = origServer;
+                }
+                proxy.server = cur;
+            }
+        }
+    }
+
     return params;
 }
 
