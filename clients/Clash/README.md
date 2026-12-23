@@ -78,6 +78,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule
 | `TEST_URL_PROXY` | `gstatic.com/generate_204` | 地区组延迟测速地址 |
 | `PREFER_H3` | `false` | DoH 尝试 HTTP/3，UDP 受限网络建议关闭 |
 | `BLOCK_QUIC` | `false` | 阻断境外 UDP 443 回退 TCP（不影响国内直连） |
+| `TCP_CONCURRENT` | `false` | 多 IP 并发建连竞速，共享入口专线或弱路由环境建议关闭 |
 | `INHERIT_SUB_DNS` | `false` | 是否继承无 `fallback` 订阅的全局 DNS（默认关闭防泄漏） |
 
 **自定义国内直连域名解析**：少数国内站点若未被 `cn-domain` 收录而分配到海外 CDN，可在 `params.dns["nameserver-policy"]` 中补充：

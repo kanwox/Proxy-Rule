@@ -16,6 +16,7 @@ const CN_DNS_PLAIN = ["223.5.5.5", "119.29.29.29"];
 const TEST_URL_PROXY = "https://www.gstatic.com/generate_204";
 const PREFER_H3 = false;          // DoH 并发尝试 HTTP/3：UDP 被限速或不支持时反而更慢
 const BLOCK_QUIC = false;         // 拒绝非国内流量 UDP 443（REJECT-DROP）迫使回退 TCP；仅节点不支持 UDP 时开
+const TCP_CONCURRENT = false;     // 多 IP 并发建连竞速：共享入口专线或弱路由环境建议关闭
 const INHERIT_SUB_DNS = false;    // 是否继承无 fallback 订阅的 nameserver（默认锁定脚本内置海外代理 DoH 防泄漏）
 
 // 部分客户端脚本引擎无 console.warn：统一经此降级输出，避免 TypeError 中断转换
@@ -876,7 +877,7 @@ function main(params, profileName) {
 
     const basicOptions = {
         "unified-delay": true,
-        "tcp-concurrent": true,
+        "tcp-concurrent": TCP_CONCURRENT,
         // 不匹配进程名：省掉每条连接的进程查找
         "find-process-mode": "off",
         // 全量规则均使用 .mrs rule-providers，关闭 Geo 数据库后台自动更新（Concord 无本地文件时也会调度下载）
@@ -2434,8 +2435,9 @@ function main(params, profileName) {
         opts["public-key"].trim() !== "";
 
     params.proxies.forEach(proxy => {
-        // 不覆盖订阅已有的取值；direct/reject/dns/rematch 虚拟出站无需 ip-version
+        // 订阅关闭 IPv6 或节点已显式设置时不注入；direct/reject/dns/rematch 虚拟出站无需 ip-version
         if (
+            dnsIPv6 &&
             proxy.type !== "direct" &&
             proxy.type !== "reject" &&
             proxy.type !== "dns" &&

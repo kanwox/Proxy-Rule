@@ -736,5 +736,30 @@ check("clash-runtime: DNS 自指监听展开、5 段隔离序、非法 #target �
     assertScriptCrossReferences(outTargets, "Clash");
 });
 
+check("clash-runtime: tcp-concurrent 默认关闭，订阅关闭 IPv6 时不注入节点 ip-version", () => {
+    const { main } = loadClashMain();
+    const outDnsV4 = main({
+        ipv6: true,
+        dns: { ipv6: false },
+        proxies: [
+            { name: "HK 01", type: "anytls", server: "1.1.1.1", port: 443, password: "p" },
+            { name: "HK 02", type: "anytls", server: "1.1.1.2", port: 443, password: "p", "ip-version": "ipv4" }
+        ]
+    });
+    assert.equal(outDnsV4["tcp-concurrent"], false, "tcp-concurrent 默认应为 false");
+    assert.equal(outDnsV4.dns.ipv6, false);
+    const byNameDnsV4 = new Map(outDnsV4.proxies.map(p => [p.name, p]));
+    assert.equal(byNameDnsV4.get("HK 01")["ip-version"], undefined, "dns.ipv6=false 时不应注入 ip-version");
+    assert.equal(byNameDnsV4.get("HK 02")["ip-version"], "ipv4", "节点已显式设置的 ip-version 应保留");
+
+    const outTopV4 = main({
+        ipv6: false,
+        proxies: [
+            { name: "JP 01", type: "trojan", server: "2.2.2.2", port: 443, password: "p" }
+        ]
+    });
+    assert.equal(outTopV4.proxies[0]["ip-version"], undefined, "顶层 ipv6=false 时不应注入 ip-version");
+});
+
 
 }

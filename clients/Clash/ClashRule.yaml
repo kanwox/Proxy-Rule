@@ -5,7 +5,7 @@ mode: rule
 log-level: info
 ipv6: true
 unified-delay: true
-tcp-concurrent: true
+tcp-concurrent: false
 find-process-mode: 'off'
 geo-auto-update: false
 keep-alive-idle: 300
