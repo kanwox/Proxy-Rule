@@ -16,7 +16,7 @@ const CN_DNS_PLAIN = ["223.5.5.5", "119.29.29.29"];
 const TEST_URL_PROXY = "https://www.gstatic.com/generate_204";
 const PREFER_H3 = false;          // DoH 并发尝试 HTTP/3：UDP 被限速或不支持时反而更慢
 const BLOCK_QUIC = false;         // 拒绝非国内流量 UDP 443（REJECT-DROP）迫使回退 TCP；仅节点不支持 UDP 时开
-const TCP_CONCURRENT = false;     // 多 IP 并发建连竞速：共享入口专线或弱路由环境建议关闭
+const TCP_CONCURRENT = true;      // 多 IP 并发建连竞速：共享入口专线或弱路由环境可关闭
 const INHERIT_SUB_DNS = false;    // 是否继承无 fallback 订阅的 nameserver（默认锁定脚本内置海外代理 DoH 防泄漏）
 
 // 部分客户端脚本引擎无 console.warn：统一经此降级输出，避免 TypeError 中断转换
@@ -933,7 +933,7 @@ function main(params, profileName) {
 
     // 过滤节点名中的信息类条目（剩余流量、到期时间、群链接等）
     const excludeFilter =
-        "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*(MB|GB|TB)|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*/\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$))";
+        "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*[MGT]B?|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*$)";
 
     const QURE_ICON_BASE = `${CDN_PREFIX}/Koolson/Qure@master/IconSet/Color`;
     const qureIcon = name => `${QURE_ICON_BASE}/${name}`;
@@ -1198,8 +1198,25 @@ function main(params, profileName) {
     );
     const excludeRe = toJsRegex(excludeFilter);
 
+    const PLACEHOLDER_SERVERS = new Set([
+        "0.0.0.0",
+        "127.0.0.1",
+        "::",
+        "::1",
+        "1.1.1.1",
+        "8.8.8.8",
+        "9.9.9.9"
+    ]);
+    const isPlaceholderProxy = proxy =>
+        typeof proxy.server === "string" &&
+        PLACEHOLDER_SERVERS.has(proxy.server.trim().toLowerCase()) &&
+        proxy.port !== undefined &&
+        proxy.port !== null &&
+        String(proxy.port).trim() !== "" &&
+        Number(proxy.port) === 1;
+
     const usableProxies = allProxies.filter(
-        proxy => !excludeRe.test(proxy.name)
+        proxy => !excludeRe.test(proxy.name) && !isPlaceholderProxy(proxy)
     );
     const usableNames = usableProxies.map(proxy => proxy.name);
 

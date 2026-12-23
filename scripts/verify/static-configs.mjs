@@ -1327,6 +1327,8 @@ const excludeSamples = {
         "Remain 500MB",
         "Remaining: 256.5 MB",
         "500MB / 100GB",
+        "1.30 G | 200.00 G",
+        "Used: 12.5 G",
         "Data: 500MB",
         "维护公告 | 请更新",
         "售后工单支持",

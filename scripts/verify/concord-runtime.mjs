@@ -976,21 +976,27 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
     assertScriptCrossReferences(outTargetsAndPreClean, "Concord", concordExtraBuiltins);
 });
 
-check("concord-contract: tcp-concurrent 默认关闭，订阅关闭 IPv6 时不注入节点 ip-version", () => {
+check("concord-contract: tcp-concurrent 默认开启，订阅关闭 IPv6 时不注入 ip-version 且过滤占位死节点", () => {
     const { main } = loadConcord();
     const outDnsV4 = main({
         ipv6: true,
         dns: { ipv6: false },
         proxies: [
             { name: "HK 01", type: "anytls", server: "1.1.1.1", port: 443, password: "p" },
-            { name: "HK 02", type: "anytls", server: "1.1.1.2", port: 443, password: "p", "ip-version": "ipv4" }
+            { name: "HK 02", type: "anytls", server: "1.1.1.2", port: 443, password: "p", "ip-version": "ipv4" },
+            { name: "HK 03 [Premium]", type: "anytls", server: "9.9.9.9", port: 1, password: "p" },
+            { name: "HK 04 [Dummy]", type: "anytls", server: "127.0.0.1", port: 1, password: "p" }
         ]
     });
-    assert.equal(outDnsV4["tcp-concurrent"], false, "tcp-concurrent 默认应为 false");
+    assert.equal(outDnsV4["tcp-concurrent"], true, "tcp-concurrent 默认应为 true");
     assert.equal(outDnsV4.dns.ipv6, false);
     const byNameDnsV4 = new Map(outDnsV4.proxies.map(p => [p.name, p]));
     assert.equal(byNameDnsV4.get("HK 01")["ip-version"], undefined, "dns.ipv6=false 时不应注入 ip-version");
     assert.equal(byNameDnsV4.get("HK 02")["ip-version"], "ipv4", "节点已显式设置的 ip-version 应保留");
+    const mainProxies = outDnsV4["proxy-groups"].find(g => g.name === "主代理").proxies;
+    const hkProxies = outDnsV4["proxy-groups"].find(g => g.name === "香港").proxies;
+    assert.ok(!mainProxies.includes("HK 03 [Premium]") && !mainProxies.includes("HK 04 [Dummy]"), "占位死节点不应进入主代理");
+    assert.deepEqual(hkProxies, ["HK 01", "HK 02"], "占位死节点不应进入地区组");
 
     const outTopV4 = main({
         ipv6: false,

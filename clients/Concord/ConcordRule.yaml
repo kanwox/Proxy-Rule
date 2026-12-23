@@ -5,7 +5,7 @@ mode: rule
 log-level: info
 ipv6: true
 unified-delay: true
-tcp-concurrent: false
+tcp-concurrent: true
 find-process-mode: 'off'
 geo-auto-update: false
 keep-alive-idle: 300
@@ -160,7 +160,7 @@ proxy-providers:
     url: "订阅链接填写处"
     path: './proxies/all.yaml'
     interval: 86400
-    exclude-filter: '(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\s*群|(^|[^一-龥])群([:：|｜\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\d+\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\s*[:：\s]*\d+(\.\d+)?\s*(MB|GB|TB)|\d+(\.\d+)?\s*(MB|GB|TB)\s*/\s*\d+(\.\d+)?\s*(MB|GB|TB))([^A-Za-z0-9]|$))'
+    exclude-filter: '(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\s*群|(^|[^一-龥])群([:：|｜\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\d+\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\s*[:：\s]*\d+(\.\d+)?\s*[MGT]B?|\d+(\.\d+)?\s*(MB|GB|TB)\s*[/|｜]\s*\d+(\.\d+)?\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\s*\d+(\.\d+)?\s*[MGT]B?\s*[/|｜]\s*\d+(\.\d+)?\s*[MGT]B?\s*$)'
     override:
       ip-version: dual
     health-check:
