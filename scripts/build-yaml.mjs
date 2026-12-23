@@ -261,6 +261,7 @@ export function buildStaticConfigObject(target) {
     const testUrlProxy = extractStringConst(sourceCode, "TEST_URL_PROXY", target.sourceRel);
     const regionRegexes = extractCoreRegionRegexes(sourceCode, target.sourceRel);
     const coreRegionSet = new Set(CORE_REGIONS);
+    const coreRegionsExcludeFilter = `(?i)(${CORE_REGIONS.map(r => regionRegexes.get(r).slice(4)).join("|")})`;
 
     const proxyGroups = out["proxy-groups"].map(group => {
         if (group.name === "直连") {
@@ -270,6 +271,26 @@ export function buildStaticConfigObject(target) {
                 hidden: group.hidden,
                 icon: group.icon,
                 proxies: [...group.proxies]
+            };
+        }
+
+        if (group.name === "代理") {
+            return {
+                name: group.name,
+                type: group.type,
+                icon: group.icon,
+                proxies: [...group.proxies],
+                "empty-fallback": group["empty-fallback"]
+            };
+        }
+
+        if (group.name === "静态") {
+            return {
+                name: group.name,
+                type: group.type,
+                icon: group.icon,
+                "include-all": true,
+                "empty-fallback": group["empty-fallback"]
             };
         }
 
@@ -306,6 +327,7 @@ export function buildStaticConfigObject(target) {
         next.icon = group.icon;
         next.proxies = staticProxies;
         next["include-all"] = true;
+        next["exclude-filter"] = coreRegionsExcludeFilter;
         if (group["empty-fallback"]) {
             next["empty-fallback"] = group["empty-fallback"];
         }

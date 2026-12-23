@@ -279,7 +279,8 @@ function main(params, profileName) {
     ];
 
     const OWN_GROUPS = [
-        "主代理",
+        "代理",
+        "静态",
         "直连",
         "兜底",
         ...apps.map(app => app.name)
@@ -474,6 +475,13 @@ function main(params, profileName) {
 
     const hasActiveRegions = activeRegions.length > 0;
     const activeRegionNames = activeRegions.map(region => region.name);
+    const activeRegionNodeSet = new Set();
+    regionNodeNames.forEach(names => {
+        names.forEach(name => activeRegionNodeSet.add(name));
+    });
+    const unmatchedNames = usableNames.filter(
+        name => !activeRegionNodeSet.has(name)
+    );
 
     // ── 订阅 DNS 清洗 ──
     // 清洗指向已重建规则集/策略组的引用及 geosite/geoip，避免内核报错或额外下载 geo 文件
@@ -1029,7 +1037,7 @@ function main(params, profileName) {
             subDNS.fallback !== undefined ||
             subDNS["fallback-filter"] !== undefined;
 
-        // 检测指向源 dns.listen（覆写后已无监听）或最终 DNS_LISTEN（会与 #主代理 成环）的明文自指上游；
+        // 检测指向源 dns.listen（覆写后已无监听）或最终 DNS_LISTEN（会与 #代理 成环）的明文自指上游；
         // 不匹配本机其他端口（如 127.0.0.1:5335 本地 DNS），避免误杀
         const subListenEp = parseListenEndpoint(subDNS.listen);
         const targetListenEp = parseListenEndpoint(DNS_LISTEN);
@@ -1415,8 +1423,8 @@ function main(params, profileName) {
             INHERIT_SUB_DNS && !hasFallbackComplexity && subNS.length > 0
                 ? [...new Set(subNS)]
                 : [
-                      "https://1.1.1.1/dns-query#主代理",
-                      "https://8.8.8.8/dns-query#主代理"
+                      "https://1.1.1.1/dns-query#代理",
+                      "https://8.8.8.8/dns-query#代理"
                   ],
         // DIRECT 命中且未被 policy 覆盖的域名用国内明文 DNS；DoH 在部分环境会反复回退 default-nameserver，拖高延迟
         "direct-nameserver": [...CN_DNS_PLAIN],
@@ -1722,16 +1730,26 @@ function main(params, profileName) {
 
     const groups = [];
 
-    // 主代理：地区优选组 → 直连 → 全部有效节点；无可用地区组时节点置前避免默认落入直连，无可用节点时填充 REJECT 占位
+    // 代理：地区优选组 → 静态 → 直连；无可用地区组时静态置前避免默认落入直连，无可用节点时填充 REJECT 占位
     groups.push({
-        name: "主代理",
+        name: "代理",
         type: "select",
         icon: qureIcon("Proxy.png"),
-        proxies: hasActiveRegions
-            ? [...activeRegionNames, "直连", ...usableNames]
-            : usableNames.length > 0
-              ? [...usableNames, "直连"]
-              : ["REJECT", "直连"],
+        proxies:
+            usableNames.length > 0
+                ? hasActiveRegions
+                    ? [...activeRegionNames, "静态", "直连"]
+                    : ["静态", "直连"]
+                : ["REJECT", "直连"],
+        "empty-fallback": "REJECT"
+    });
+
+    // 静态：包含全部有效节点，供手动直选单节点
+    groups.push({
+        name: "静态",
+        type: "select",
+        icon: qureIcon("Static.png"),
+        proxies: usableNames.length > 0 ? [...usableNames] : ["REJECT"],
         "empty-fallback": "REJECT"
     });
 
@@ -1745,14 +1763,14 @@ function main(params, profileName) {
     });
 
     const appProxiesList = [
-        "主代理",
+        "代理",
         "直连",
         ...activeRegionNames
     ];
 
-    // 业务策略组：策略目标在前，有效节点在后
+    // 业务策略组：策略目标在前，未被地区组收录的有效节点在后
     apps.forEach(app => {
-        const appProxies = [...appProxiesList, ...usableNames];
+        const appProxies = [...appProxiesList, ...unmatchedNames];
         groups.push({
             name: app.name,
             type: "select",
@@ -1781,18 +1799,18 @@ function main(params, profileName) {
         });
     });
 
-    // 兜底必须保持为最后一个策略组，默认出口为主代理
+    // 兜底必须保持为最后一个策略组，默认出口为代理
     groups.push({
         name: "兜底",
         type: "select",
         icon: qureIcon("Final.png"),
-        proxies: [...appProxiesList, ...usableNames]
+        proxies: [...appProxiesList, ...unmatchedNames]
     });
 
-    // 全部节点被 excludeFilter 过滤时「主代理」已填充 REJECT 占位，转换期留一条告警便于排查
+    // 全部节点被 excludeFilter 过滤时「代理」已填充 REJECT 占位，转换期留一条告警便于排查
     if (usableNames.length === 0) {
         warnLog(
-            "[ClashRule.js] 订阅节点全部被 excludeFilter 过滤，「主代理」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
+            "[ClashRule.js] 订阅节点全部被 excludeFilter 过滤，「代理」组已填充 REJECT 占位，需代理的流量将被拒绝，直连规则不受影响；请检查 excludeFilter 或节点命名。"
         );
     }
 
@@ -2018,7 +2036,7 @@ function main(params, profileName) {
         "RULE-SET,apple-domain,Apple",
         "RULE-SET,microsoft-domain,Microsoft",
 
-        "RULE-SET,proxy-domain,主代理",
+        "RULE-SET,proxy-domain,代理",
 
         "RULE-SET,cn-domain,DIRECT",
 

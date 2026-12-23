@@ -58,7 +58,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule
 ## 注意事项
 
 - 内置拦截 TUN 下 853 端口（DoT）的规则以防止绕过分流；Android 用户若开启系统「私人 DNS」并指定固定主机名，建议改为「自动」或关闭。
-- 使用完整配置（`ClashRule.yaml`）且订阅不含香港或美国节点时，请在面板中按需手动切换 `主代理` 或 `AI` 出口。
+- 使用完整配置（`ClashRule.yaml`）且订阅不含香港或美国节点时，请在面板中按需手动切换 `代理` 或 `AI` 出口。
 - 首次启动并发拉取规则集与国旗图标时，如遇 `cdn.jsdmirror.com` 返回 `403`，稍后重试；覆写脚本可修改顶部 `CDN_PREFIX`，完整配置可批量替换规则与图标链接前缀。
 
 <details>

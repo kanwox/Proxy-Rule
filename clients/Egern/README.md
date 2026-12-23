@@ -20,10 +20,10 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yam
 
 ## 使用步骤
 
-1. 打开 [Egern.yaml](./Egern.yaml)，将 `主代理` 策略组中 `urls` 下的 `订阅链接填写处` 改为你的订阅地址（其余业务组与地区组通过 YAML 锚点复用）：
+1. 打开 [Egern.yaml](./Egern.yaml)，将 `静态` 策略组中 `urls` 下的 `订阅链接填写处` 改为你的订阅地址（其余业务组与地区组通过 YAML 锚点复用）：
    ```yaml
    - select:
-       name: 主代理
+       name: 静态
        urls: &sub_urls
          - "你的真实订阅链接"
    ```

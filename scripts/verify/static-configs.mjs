@@ -124,7 +124,7 @@ check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、17 DOMAIN-SET +
     const groupSection = sliceSection(surge, "\n[Proxy Group]\n", "\n[Rule]\n", "Surge [Proxy Group]");
     assert.ok(!surge.includes('policy-regex-filter="'), "Surge policy-regex-filter 不应带双引号");
     const unquotedFilters = surge.match(/policy-regex-filter=\(\?i\)/g) || [];
-    assert.equal(unquotedFilters.length, 6, "Surge 应有 6 个未加引号的 policy-regex-filter");
+    assert.equal(unquotedFilters.length, 20, "Surge 应有 20 个未加引号的 policy-regex-filter（1 订阅节点 + 14 业务/兜底 + 5 地区）");
     assert.match(groupSection, /^订阅节点 = .*hidden=true/m, "Surge 订阅节点 隐藏载体组应配置 hidden=true");
     for (const region of ["香港", "日本", "新加坡", "台湾", "美国"]) {
         const regionLine = groupSection.split("\n").find(l => l.startsWith(`${region} = `));
@@ -132,7 +132,7 @@ check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、17 DOMAIN-SET +
         assert.ok(regionLine.includes(", category=地区,"), `Surge 地区组 ${region} 应配置 category=地区`);
     }
     const categoryTags = groupSection.match(/, category=(?:核心|常用服务|社媒影音|地区),/g) || [];
-    assert.equal(categoryTags.length, 20, "Surge 20 个可见策略组应全部配置 category=");
+    assert.equal(categoryTags.length, 21, "Surge 21 个可见策略组应全部配置 category=");
 
     const ruleSection = sliceSection(surge, "\n[Rule]\n", null, "Surge [Rule]");
     assert.match(ruleSection, /^RULE-SET,SYSTEM,DIRECT$/m);
@@ -352,8 +352,8 @@ check("shadowrocket: #no-h3 异构回退、17 DOMAIN-SET + 2 IP RULE-SET、无 G
     );
     const filterMatches = shadowrocket.match(/policy-regex-filter=\(\?i\)/g) || [];
     assert.equal(filterMatches.length, 20, "Shadowrocket 应有 20 个未加引号的 policy-regex-filter");
-    const selectNames = shadowrocket.match(/,policy-select-name=主代理,/g) || [];
-    assert.equal(selectNames.length, 14, "Shadowrocket 13 个业务组与兜底组均应设置 policy-select-name=主代理");
+    const selectNames = shadowrocket.match(/,policy-select-name=代理,/g) || [];
+    assert.equal(selectNames.length, 14, "Shadowrocket 13 个业务组与兜底组均应设置 policy-select-name=代理");
     const httpUrlTests = shadowrocket.match(/url=http:\/\/www\.gstatic\.com\/generate_204/g) || [];
     assert.equal(httpUrlTests.length, 5, "Shadowrocket 5 个地区 url-test 组均应使用 http:// 测速地址");
 
@@ -529,7 +529,7 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、本仓 .mrs（tv-domain/p
     const groupsBlock = sliceSection(stash, "\nproxy-groups:\n", "\nrule-providers:\n", "Stash proxy-groups:");
     assert.ok(!/^\s+url:/m.test(groupsBlock), "Stash url-test 组应由 provider benchmark-url 统一测速，不应冗余配置 url:");
     const selectBlocks = groupsBlock.match(/^  - name: .+\n    type: select\n    lazy: true$/gm) || [];
-    assert.equal(selectBlocks.length, 15, "Stash 全部 15 个 select 组均应开启 lazy: true 避免后台全量测速");
+    assert.equal(selectBlocks.length, 16, "Stash 全部 16 个 select 组均应开启 lazy: true 避免后台全量测速");
 
     const providersBlock = sliceSection(stash, "\nrule-providers:\n", "\nrules:\n", "Stash rule-providers:");
     assert.match(
@@ -596,11 +596,12 @@ check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、19 条本仓 egern/*.ya
 
     const groupsBlock = sliceSection(egern, "\npolicy_groups:\n", "\nrules:\n", "Egern policy_groups:");
     const businessGroups = groupsBlock.match(
-        /policies:\s*\[主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国\]\n\s+urls:\s*\*sub_urls\n\s+filter:\s*\*exclude_filter/g
+        /policies:\s*\[代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国\]\n\s+urls:\s*\*sub_urls\n\s+filter:\s*(?:&other_filter "[^"]+"|\*other_filter)/g
     ) || [];
-    assert.equal(businessGroups.length, 14, "Egern 13 业务组 + 兜底组应全部使用 policies + *sub_urls + *exclude_filter");
+    assert.equal(businessGroups.length, 14, "Egern 13 业务组 + 兜底组应全部使用 policies + *sub_urls + other_filter");
     assert.ok(groupsBlock.includes("urls: &sub_urls"), "Egern 应定义 &sub_urls 锚点");
     assert.ok(groupsBlock.includes("filter: &exclude_filter "), "Egern 应定义 &exclude_filter 锚点");
+    assert.ok(groupsBlock.includes("filter: &other_filter "), "Egern 应定义 &other_filter 锚点");
     assertCirclePngFlags(egern, "Egern");
 
     const rulesBlock = sliceSection(egern, "\nrules:\n", null, "Egern rules:");
@@ -616,8 +617,8 @@ check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、19 条本仓 egern/*.ya
         /- and:\n\s+match:\n\s+- dest_port:\n\s+match: "123"\n\s+- protocol:\n\s+match: udp\n\s+policy: DIRECT/,
         "Egern 缺少 NTP 直连规则"
     );
-    assert.match(rulesBlock, /- ip_cidr:\n\s+match: 1\.1\.1\.1\/32\n\s+policy: 主代理\n\s+no_resolve: true/);
-    assert.match(rulesBlock, /- ip_cidr:\n\s+match: 8\.8\.8\.8\/32\n\s+policy: 主代理\n\s+no_resolve: true/);
+    assert.match(rulesBlock, /- ip_cidr:\n\s+match: 1\.1\.1\.1\/32\n\s+policy: 代理\n\s+no_resolve: true/);
+    assert.match(rulesBlock, /- ip_cidr:\n\s+match: 8\.8\.8\.8\/32\n\s+policy: 代理\n\s+no_resolve: true/);
 
     const expectedEntries = CLIENT_ORDERED_RULE_SETS.map(rs => ({
         label: rs.id,
@@ -823,7 +824,7 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
 
         if (name === "clients/Egern/Egern.yaml") {
             assert.equal(aliasCounts.get("sub_urls"), 19, "clients/Egern/Egern.yaml 应有 19 处 *sub_urls 引用");
-            assert.equal(aliasCounts.get("exclude_filter"), 14, "clients/Egern/Egern.yaml 应有 14 处 *exclude_filter 引用");
+            assert.equal(aliasCounts.get("other_filter"), 13, "clients/Egern/Egern.yaml 应有 13 处 *other_filter 引用");
         }
     }
 });
@@ -876,8 +877,9 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
             definedGroups.add(name);
             groupLines.push([name, line.slice(eq + 1).trim(), line]);
         }
-        assert.ok(definedGroups.has("主代理") && definedGroups.has("兜底"), `${client} 缺少核心策略组`);
-        assert.ok(!definedGroups.has("静态"), `${client} 不应包含 静态 策略组`);
+        assert.ok(definedGroups.has("代理") && definedGroups.has("静态") && definedGroups.has("兜底"), `${client} 缺少核心策略组`);
+        assert.equal(groupLines[0][0], "代理", `${client} 首个策略组应为 代理`);
+        assert.equal(groupLines[1][0], "静态", `${client} 静态 策略组应紧跟在 代理 之下`);
         if (client === "Surge" || client === "Surfboard") {
             assert.ok(definedGroups.has("订阅节点"), `${client} 缺少隐藏载体组 订阅节点`);
         }
@@ -1382,10 +1384,10 @@ check("regex-exclude: 9 端 excludeFilter 行为一致且全部重复行与规�
     const surgeStatic = extractLineMatch(surge, /^订阅节点 = .*?policy-regex-filter=([^,]+),/m, "Surge excludeFilter");
     const surfboardStatic = extractLineMatch(surfboard, /^订阅节点 = .*?policy-regex-filter="([^"]+)"/m, "Surfboard excludeFilter");
     const loonAll = extractLineMatch(loon, /^All = NameRegex, FilterKey = "(.+)"$/m, "Loon excludeFilter");
-    const srStatic = extractLineMatch(shadowrocket, /^主代理 = select,.*?policy-regex-filter=(.+)$/m, "Shadowrocket excludeFilter");
-    const qxStatic = extractLineMatch(qx, /^static = 主代理, .*?resource-tag-regex=\^All\$, server-tag-regex=([^,]+),/m, "QX excludeFilter");
+    const srStatic = extractLineMatch(shadowrocket, /^静态 = select,policy-regex-filter=(.+)$/m, "Shadowrocket excludeFilter");
+    const qxStatic = extractLineMatch(qx, /^static = 静态, resource-tag-regex=\^All\$, server-tag-regex=([^,]+),/m, "QX excludeFilter");
     const stashFilter = extractLineMatch(stash, /^\s{4}filter:\s*'(.+)'$/m, "Stash excludeFilter");
-    const egernFilterRaw = extractLineMatch(egern, /name: 主代理[\s\S]*?\n\s+filter: &exclude_filter ("[^"]+")/m, "Egern excludeFilter");
+    const egernFilterRaw = extractLineMatch(egern, /name: 静态[\s\S]*?\n\s+filter: &exclude_filter ("[^"]+")/m, "Egern excludeFilter");
     const egernFilter = JSON.parse(egernFilterRaw);
     const clashExcludeRaw = extractLineMatch(clashJs, /const excludeFilter =\s*\n\s*("[^"]+");/m, "Clash excludeFilter");
     const clashExclude = JSON.parse(clashExcludeRaw);
@@ -1441,7 +1443,7 @@ check("regex-exclude: 9 端 excludeFilter 行为一致且全部重复行与规�
     }
 
     const loonAllFilters = [...loon.matchAll(/NameRegex, FilterKey = "(.+)"$/gm)].map(m => m[1]);
-    assert.equal(loonAllFilters.length, 6, "Loon 应提取到 6 条 [Remote Filter]");
+    assert.equal(loonAllFilters.length, 7, "Loon 应提取到 7 条 [Remote Filter]（All + 5 地区 + Other_Filter）");
     for (const f of loonAllFilters) {
         assert.ok(f.startsWith(expectedLookaheadPrefix), `Loon 存在偏离规范的 excludeFilter: ${f.slice(0, 60)}`);
     }
@@ -1511,6 +1513,54 @@ check("regex-regions: 9 端核心 5 地区（香港/日本/新加坡/台湾/美�
             for (const neg of regionNegativeSamples) {
                 assert.equal(re.test(neg), false, `${client} ${code} 误匹配反例: ${neg}`);
             }
+        }
+    }
+});
+
+check("regex-other-nodes: 9 端业务分流组仅包含未被核心 5 地区组选中的节点", () => {
+    const nonCoreSamples = [
+        "法罗群岛 01",
+        "英国 伦敦 01",
+        "德国 法兰克福 02",
+        "HKBN 01",
+        "USB 01",
+        "Southeast Asia SEA 01"
+    ];
+    const allCoreSamples = Object.values(regionSamples).flat();
+
+    const positiveKeepExtractors = [
+        ["Surge", extractLineMatch(surge, /^AI = select, .*?policy-regex-filter=([^,]+),/m, "Surge AI other filter")],
+        ["Surfboard", extractLineMatch(surfboard, /^AI = select, .*?policy-regex-filter="([^"]+)"/m, "Surfboard AI other filter")],
+        ["Loon", extractLineMatch(loon, /^Other_Filter = NameRegex, FilterKey = "(.+)"$/m, "Loon Other_Filter")],
+        ["Shadowrocket", extractLineMatch(shadowrocket, /^AI = select,.*?policy-regex-filter=(.+)$/m, "SR AI other filter")],
+        ["QuantumultX", extractLineMatch(qx, /^static = AI, .*?server-tag-regex=([^,]+),/m, "QX AI other filter")],
+        ["Stash", extractLineMatch(stash, /name: AI[\s\S]*?\n\s+filter:\s*'([^']+)'/m, "Stash AI other filter")],
+        ["Egern", JSON.parse(extractLineMatch(egern, /name: AI[\s\S]*?\n\s+filter: &other_filter ("[^"]+")/m, "Egern AI other filter"))]
+    ];
+    for (const [client, raw] of positiveKeepExtractors) {
+        const re = toJsRegex(raw);
+        for (const node of allCoreSamples) {
+            assert.equal(re.test(node), false, `${client} 业务组过滤正则不应包含核心地区节点: ${node}`);
+        }
+        for (const node of nonCoreSamples) {
+            assert.equal(re.test(node), true, `${client} 业务组过滤正则误排除了非核心地区节点: ${node}`);
+        }
+    }
+
+    for (const target of YAML_TARGETS) {
+        const cfg = buildStaticConfigObject(target);
+        assert.equal(cfg["proxy-groups"][0].name, "代理", `${target.outputRel} 首个策略组应为 代理`);
+        assert.equal(cfg["proxy-groups"][1].name, "静态", `${target.outputRel} 静态 应紧跟在 代理 之下`);
+        assert.equal(cfg["proxy-groups"][0]["include-all"], undefined, `${target.outputRel} 代理组不应直接 include-all`);
+        assert.equal(cfg["proxy-groups"][1]["include-all"], true, `${target.outputRel} 静态组应开启 include-all`);
+        const aiGroup = cfg["proxy-groups"].find(g => g.name === "AI");
+        assert.ok(aiGroup && typeof aiGroup["exclude-filter"] === "string", `${target.outputRel} AI 组应配置 exclude-filter`);
+        const exRe = toJsRegex(aiGroup["exclude-filter"]);
+        for (const node of allCoreSamples) {
+            assert.equal(exRe.test(node), true, `${target.outputRel} exclude-filter 未排除核心地区节点: ${node}`);
+        }
+        for (const node of nonCoreSamples) {
+            assert.equal(exRe.test(node), false, `${target.outputRel} exclude-filter 误排除了非核心地区节点: ${node}`);
         }
     }
 });

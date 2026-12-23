@@ -42,7 +42,7 @@ const CLIENT_ORDERED_RULE_SETS = [
     { id: "google", type: "domain", policy: "Google", qxPolicy: "Google" },
     { id: "apple", type: "domain", policy: "Apple", qxPolicy: "Apple" },
     { id: "microsoft", type: "domain", policy: "Microsoft", qxPolicy: "Microsoft" },
-    { id: "proxy", type: "domain", policy: "主代理", qxPolicy: "主代理" },
+    { id: "proxy", type: "domain", policy: "代理", qxPolicy: "代理" },
     { id: "cn", type: "domain", policy: "DIRECT", qxPolicy: "direct" },
     { id: "cn-ip", type: "ip", policy: "DIRECT", qxPolicy: "direct" }
 ];

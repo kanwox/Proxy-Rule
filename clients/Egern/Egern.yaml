@@ -1,4 +1,4 @@
-# 使用说明：将 主代理 组 urls 中的「订阅链接填写处」替换为真实订阅链接（其余业务组与地区组通过 YAML 锚点自动复用）。
+# 使用说明：将 静态 组 urls 中的「订阅链接填写处」替换为真实订阅链接（其余业务组与地区组通过 YAML 锚点自动复用）。
 ipv6: true
 close_connections_on_policy_change: true
 proxy_latency_test_url: http://www.gstatic.com/generate_204
@@ -66,7 +66,7 @@ dns:
       - h3://223.5.5.5/dns-query
       - https://223.5.5.5/dns-query
       - https://1.12.12.12/dns-query
-    # 海外 DoH：纯 IP 形式免引导解析，经主代理出站（不启用 h3://，避免主流 TCP 代理默认 block_quic 触发无效 QUIC 探测）
+    # 海外 DoH：纯 IP 形式免引导解析，经代理出站（不启用 h3://，避免主流 TCP 代理默认 block_quic 触发无效 QUIC 探测）
     foreign:
       - https://1.1.1.1/dns-query
       - https://8.8.8.8/dns-query
@@ -151,102 +151,105 @@ proxies: []
 
 policy_groups:
   - select:
-      name: 主代理
-      policies: [香港, 日本, 新加坡, 台湾, 美国, DIRECT]
+      name: 代理
+      policies: [香港, 日本, 新加坡, 台湾, 美国, 静态, DIRECT]
+      icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Proxy.png
+  - select:
+      name: 静态
       urls: &sub_urls
         - "订阅链接填写处"
       filter: &exclude_filter "(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*[MGT]B?|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*$)).*$"
       update_interval: 86400
-      icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Proxy.png
+      icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Static.png
   - select:
       name: AI
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: &other_filter "(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*[MGT]B?|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*$))(?!.*((香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)|(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)|(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)|(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)|(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark))).*$"
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png
   - select:
       name: Apple
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Apple.png
   - select:
       name: GitHub
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/GitHub.png
   - select:
       name: Google
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Google_Search.png
   - select:
       name: Microsoft
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Microsoft.png
   - select:
       name: PayPal
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/PayPal.png
   - select:
       name: Spotify
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Spotify.png
   - select:
       name: Steam
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Steam.png
   - select:
       name: Telegram
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Telegram_X.png
   - select:
       name: TikTok
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/TikTok_1.png
   - select:
       name: TV
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Netflix.png
   - select:
       name: X
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/X.png
   - select:
       name: YouTube
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/YouTube.png
   # 地区智能选优组（可按需配置 priorities 调整节点权重）
@@ -282,9 +285,9 @@ policy_groups:
       icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/us.png
   - select:
       name: 兜底
-      policies: [主代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
+      policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: *exclude_filter
+      filter: *other_filter
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/Final.png
 
@@ -375,14 +378,14 @@ rules:
       match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/ads.yaml"
       policy: REJECT
       update_interval: 86400
-  # 海外 DoH 强制经主代理出站，避免兜底设为 DIRECT 时解析失效
+  # 海外 DoH 强制经代理出站，避免兜底设为 DIRECT 时解析失效
   - ip_cidr:
       match: 1.1.1.1/32
-      policy: 主代理
+      policy: 代理
       no_resolve: true
   - ip_cidr:
       match: 8.8.8.8/32
-      policy: 主代理
+      policy: 代理
       no_resolve: true
   - rule_set:
       match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/synology.yaml"
@@ -453,7 +456,7 @@ rules:
       update_interval: 604800
   - rule_set:
       match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/proxy.yaml"
-      policy: 主代理
+      policy: 代理
       update_interval: 604800
   - rule_set:
       match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/cn.yaml"

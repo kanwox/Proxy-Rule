@@ -61,7 +61,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Concord/Concord
 - Concord 不支持在 `proxies` 中写入 `type: tailscale`（覆写脚本会自动剔除），如需加入 Tailnet 请改用顶层 `mesh.tailscale`。
 - 使用完整配置（`ConcordRule.yaml`）时：
   - REALITY 节点需在订阅中自带 `client-fingerprint`；
-  - 若订阅不含香港或美国节点，请在面板中按需手动切换 `主代理` 或 `AI` 出口。
+  - 若订阅不含香港或美国节点，请在面板中按需手动切换 `代理` 或 `AI` 出口。
 
 <details>
 <summary>覆写脚本可调参数</summary>
