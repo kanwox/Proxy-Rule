@@ -27,7 +27,7 @@
   - **覆写脚本（`ClashRule.js`）**：接入节点平铺订阅，按订阅动态建组（至多 23 个地区），支持脚本级节点清洗、指纹补全与顶部参数调整。
   - **完整配置（`ClashRule.yaml`）**：通过 `proxy-providers` 接入订阅，内置香港 / 日本 / 新加坡 / 台湾 / 美国五区 `url-test` 组；通过 `override-expr` 为未指定指纹的 TLS / REALITY 节点条件注入 `client-fingerprint: chrome`，并为未设 `ip-version` 的节点补全 `dual`。
 - **规则格式**：使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（21 个域名集含 `synology`、国内分发直连集 `games-download-cn` / `apple-cn` / `microsoft-cn` 与聚合 `tv-domain`，外加 3 个 IP 集），关闭 `geo-auto-update`。
-- **去广告与 DNS**：在 DNS 层通过 `rcode://name_error` 拒答广告域，默认每 24 小时更新；默认使用国内 IP-DoH + 海外代理 DoH，NTP 域名定向明文国内 DNS，脚本版可自动识别订阅中的私有 DNS 并定向绑定节点域名解析；支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**。
+- **去广告与 DNS**：在 DNS 层通过 `rcode://name_error` 拒答广告域，默认每 24 小时更新；默认使用国内 IP-DoH + 海外代理 DoH，NTP 域名定向明文国内 DNS；支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**。
 - **QUIC 与注意点**：默认放行 QUIC（脚本版可开启 `BLOCK_QUIC` 仅阻断境外 UDP/443）；Android 端建议关闭系统“严格私人 DNS”。
 
 ### Concord
@@ -37,7 +37,7 @@
   - **覆写脚本（`ConcordRule.js`）**：接入节点平铺订阅，按订阅动态建组（至多 23 个地区），默认原生 `smart`（支持 `SMART_POLICY_PRIORITY`，也可切为 `url-test`），并清理不兼容字段与异常 hosts 环路。
   - **完整配置（`ConcordRule.yaml`）**：通过 `proxy-providers` 接入订阅，内置香港 / 日本 / 新加坡 / 台湾 / 美国五区原生 `smart` 组；REALITY 节点需在订阅中自带 `client-fingerprint`。
 - **规则格式**：同 Clash，使用本仓 `mrs/{domain,ip}/*.mrs` 二进制规则（21 个域名集与 3 个 IP 集），关闭 `geo-auto-update`。
-- **去广告与 DNS**：同 Clash，DNS 层拦截广告（每 24 小时更新），支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**；脚本版过滤内核不支持的 DNS 协议前缀并自动提取订阅私有 DNS 解析节点域名。
+- **去广告与 DNS**：同 Clash，DNS 层拦截广告（每 24 小时更新），支持 `#h3=true` 与 `quic://`，**不支持 `h3://` scheme**；脚本版过滤内核不支持的 DNS 协议前缀。
 - **QUIC 与注意点**：默认放行 QUIC（脚本版可开启 `BLOCK_QUIC`）；固定 `dns.listen` 为 `127.0.0.1:1053`。
 
 ### Stash

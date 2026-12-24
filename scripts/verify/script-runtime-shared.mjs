@@ -95,14 +95,11 @@ export function runSharedScriptRuntimeChecks({
             dns: {
                 nameserver: [
                     "223.5.5.5",
-                    "1.1.1.2",
-                    "9.9.9.10",
-                    "94.140.14.140",
-                    "100.100.100.100",
                     "https://priv.jichang.com/dns-query"
                 ],
                 "nameserver-policy": {
                     "+.com": ["119.29.29.29"],
+                    "+.com.cn": ["119.29.29.29"],
                     "+.unrelated.example": ["223.5.5.5"],
                     "hk1.jichang.com": ["10.10.10.10"]
                 }
@@ -113,10 +110,9 @@ export function runSharedScriptRuntimeChecks({
         assert.deepEqual(
             outLocked.dns["proxy-server-nameserver-policy"],
             {
-                "hk1.jichang.com": ["10.10.10.10"],
-                "hk2.jichang.com": ["https://priv.jichang.com/dns-query"]
+                "hk1.jichang.com": ["10.10.10.10"]
             },
-            `${label}: 宽泛 +.com 与公共/Tailscale DNS 不应覆盖私有节点 DNS 绑定，无关域名不迁入节点解析`
+            `${label}: 仅迁移命中节点域名的非宽泛直连 policy，不从 nameserver 提取上游，不迁移宽泛/无关域名`
         );
 
         const patchedInherit = patchConst("INHERIT_SUB_DNS", "false", "true");
@@ -178,7 +174,7 @@ export function runSharedScriptRuntimeChecks({
         assert.equal(
             out.dns["proxy-server-nameserver-policy"],
             undefined,
-            `${label}: 含 #respect-rules=true 的私有 DNS 不应判为直连并绑定节点解析`
+            `${label}: 未配置节点 policy 时不应生成 proxy-server-nameserver-policy`
         );
 
         const fif = out.dns["fake-ip-filter"];

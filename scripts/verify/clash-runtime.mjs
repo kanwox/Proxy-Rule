@@ -819,7 +819,7 @@ check("clash-runtime: hosts 域名别名展开到节点 server 并保留 TLS SNI
     assert.equal(byName.get("Loop Node").server, "loop-a.example", "hosts 别名成环时应中止展开不改写 server");
 });
 
-check("clash-runtime: 节点名零宽字符剥离、国内分发规则拆分与机场私有 DNS 自动提取", () => {
+check("clash-runtime: 节点名零宽字符剥离、国内分发规则拆分与节点解析策略边界", () => {
     const { main } = loadClashMain();
 
     // 1) 零宽/不可见字符干扰不影响地区分类与信息节点排除，且原节点名与 dialer-proxy 引用不被篡改
@@ -872,8 +872,8 @@ check("clash-runtime: 节点名零宽字符剥离、国内分发规则拆分与�
         );
     }
 
-    // 3) 私有 DNS 自动提取：剔除公共 DNS（含未压缩 IPv6）与虚拟网协议、跳过单标签主机名、安全处理双段公共后缀与 hosts 别名
-    const outPriv = main({
+    // 3) 订阅 nameserver 中的非公共上游不自动绑定节点解析；仅迁移 nameserver-policy 中命中节点域名（含 hosts 别名展开）的直连条目
+    const outPolicy = main({
         hosts: {
             "alias-node.edge.example": "hk2.jichang.example"
         },
@@ -881,54 +881,40 @@ check("clash-runtime: 节点名零宽字符剥离、国内分发规则拆分与�
             { name: "HK 01", type: "ss", server: "hk1.jichang.example", port: 443 },
             { name: "HK 02", type: "ss", server: "alias-node.edge.example", port: 443 },
             { name: "JP 01", type: "ss", server: "solo.other.example", port: 443 },
-            { name: "SG 01", type: "ss", server: "a1.alpha.com.cn", port: 443 },
-            { name: "TW 01", type: "ss", server: "b1.beta.com.cn", port: 443 },
-            { name: "US 01", type: "ss", server: "us1.corp.com.cn", port: 443 },
-            { name: "US 02", type: "ss", server: "us2.corp.com.cn", port: 443 },
-            { name: "LAN 01", type: "ss", server: "my-nas", port: 443 },
             { name: "Covered 01", type: "ss", server: "special.jichang.example", port: 443 }
         ],
         dns: {
             nameserver: [
                 "223.5.5.5",
-                "2400:3200:0:0:0:0:0:1",
-                "https://doh.pub/dns-query",
-                "et://office",
-                "easytier://office",
-                "ts://ts-node",
-                "tailscale://ts-node",
                 "https://dns.jichang.example/dns-query",
                 "https://proxy-dns.example/dns-query#PROXY"
             ],
             "nameserver-policy": {
-                "special.jichang.example": ["10.20.30.40"]
+                "special.jichang.example": ["10.20.30.40"],
+                "hk2.jichang.example": ["10.20.30.41"],
+                "+.unrelated.example": ["223.5.5.5"]
             }
         }
     });
     assert.deepEqual(
-        outPriv.dns.nameserver,
+        outPolicy.dns.nameserver,
         ["https://1.1.1.1/dns-query#代理", "https://8.8.8.8/dns-query#代理"],
-        "提取私有 DNS 不应影响全局防泄漏 nameserver"
+        "全局防泄漏 nameserver 应保持锁定"
     );
     assert.deepEqual(
-        outPriv.dns["proxy-server-nameserver"],
+        outPolicy.dns["proxy-server-nameserver"],
         ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
     );
-    assert.deepEqual(outPriv.dns["proxy-server-nameserver-policy"], {
+    assert.deepEqual(outPolicy.dns["proxy-server-nameserver-policy"], {
         "special.jichang.example": ["10.20.30.40"],
-        ".jichang.example": ["https://dns.jichang.example/dns-query"],
-        "solo.other.example": ["https://dns.jichang.example/dns-query"],
-        "a1.alpha.com.cn": ["https://dns.jichang.example/dns-query"],
-        "b1.beta.com.cn": ["https://dns.jichang.example/dns-query"],
-        ".corp.com.cn": ["https://dns.jichang.example/dns-query"]
+        "hk2.jichang.example": ["10.20.30.41"]
     });
-    assertScriptCrossReferences(outPriv, "Clash");
+    assertScriptCrossReferences(outPolicy, "Clash");
 
-    // 4) 含 fallback 的订阅仍可提取节点私有 DNS 与命中节点域名的直连 policy，不迁移无关 policy
-    const outFallbackPriv = main({
+    // 4) 含 fallback 的订阅仍仅迁移命中节点域名的直连 policy，不从 nameserver 提取上游
+    const outFallback = main({
         proxies: [
             { name: "HK 01", type: "ss", server: "hk1.fb.example", port: 443 },
-            { name: "HK 02", type: "ss", server: "hk2.fb.example", port: 443 },
             { name: "JP 01", type: "ss", server: "jp1.special.example", port: 443 }
         ],
         dns: {
@@ -940,21 +926,19 @@ check("clash-runtime: 节点名零宽字符剥离、国内分发规则拆分与�
             }
         }
     });
-    assert.deepEqual(outFallbackPriv.dns["proxy-server-nameserver-policy"], {
-        "+.special.example": ["10.99.0.1"],
-        ".fb.example": ["https://priv.fb.example/dns-query"]
+    assert.deepEqual(outFallback.dns["proxy-server-nameserver-policy"], {
+        "+.special.example": ["10.99.0.1"]
     });
-    assertScriptCrossReferences(outFallbackPriv, "Clash");
+    assertScriptCrossReferences(outFallback, "Clash");
 
-    // 5) 仅含公共 DNS 或 respect-rules: true 且未标 #DIRECT 的私有 DNS 不应误绑定节点解析策略
-    const outPublicOnly = main({
+    // 5) 未配置节点 policy 时，即使订阅 nameserver 含非公共上游也不生成 proxy-server-nameserver-policy
+    const outNoPolicy = main({
         proxies: [{ name: "HK 01", type: "ss", server: "hk1.pub.example", port: 443 }],
         dns: {
-            "respect-rules": true,
-            nameserver: ["223.5.5.5", "https://dns.alidns.com/dns-query", "https://via-rules.example/dns-query"]
+            nameserver: ["223.5.5.5", "https://custom-dns.example/dns-query"]
         }
     });
-    assert.equal(outPublicOnly.dns["proxy-server-nameserver-policy"], undefined);
+    assert.equal(outNoPolicy.dns["proxy-server-nameserver-policy"], undefined);
 });
 
 runSharedScriptRuntimeChecks({

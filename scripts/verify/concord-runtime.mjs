@@ -1070,7 +1070,7 @@ check("concord-contract: hosts 域名别名展开到节点 server 并保留 TLS 
     assert.equal(byName.get("IP Host").server, "ip-mapped.example", "映射到 IP 的 hosts 不应改写节点 server");
 });
 
-check("concord-contract: 节点名零宽字符剥离、国内分发规则拆分与机场私有 DNS 自动提取", () => {
+check("concord-contract: 节点名零宽字符剥离、国内分发规则拆分与节点解析策略边界", () => {
     const { main } = loadConcord();
     const concordExtraBuiltins = [
         "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-IMG", "REJECT-DICT", "REJECT-ARRAY", "REJECT-200", "REJECT-VIDEO"
@@ -1126,8 +1126,8 @@ check("concord-contract: 节点名零宽字符剥离、国内分发规则拆分�
         );
     }
 
-    // 3) 私有 DNS 自动提取：剔除公共 DNS（含未压缩 IPv6）与虚拟网协议、跳过单标签主机名、安全处理双段公共后缀与 hosts 别名
-    const outPriv = main({
+    // 3) 订阅 nameserver 中的非公共上游不自动绑定节点解析；仅迁移 nameserver-policy 中命中节点域名（含 hosts 别名展开）的直连条目
+    const outPolicy = main({
         hosts: {
             "alias-node.edge.example": "hk2.jichang.example"
         },
@@ -1135,54 +1135,40 @@ check("concord-contract: 节点名零宽字符剥离、国内分发规则拆分�
             { ...C_OK, name: "HK 01", server: "hk1.jichang.example" },
             { ...C_OK, name: "HK 02", server: "alias-node.edge.example" },
             { ...C_OK, name: "JP 01", server: "solo.other.example" },
-            { ...C_OK, name: "SG 01", server: "a1.alpha.com.cn" },
-            { ...C_OK, name: "TW 01", server: "b1.beta.com.cn" },
-            { ...C_OK, name: "US 01", server: "us1.corp.com.cn" },
-            { ...C_OK, name: "US 02", server: "us2.corp.com.cn" },
-            { ...C_OK, name: "LAN 01", server: "my-nas" },
             { ...C_OK, name: "Covered 01", server: "special.jichang.example" }
         ],
         dns: {
             nameserver: [
                 "223.5.5.5",
-                "2400:3200:0:0:0:0:0:1",
-                "https://doh.pub/dns-query",
-                "et://office",
-                "easytier://office",
-                "ts://ts-node",
-                "tailscale://ts-node",
                 "https://dns.jichang.example/dns-query",
                 "https://proxy-dns.example/dns-query#PROXY"
             ],
             "nameserver-policy": {
-                "special.jichang.example": ["10.20.30.40"]
+                "special.jichang.example": ["10.20.30.40"],
+                "hk2.jichang.example": ["10.20.30.41"],
+                "+.unrelated.example": ["223.5.5.5"]
             }
         }
     });
     assert.deepEqual(
-        outPriv.dns.nameserver,
+        outPolicy.dns.nameserver,
         ["https://1.1.1.1/dns-query#代理", "https://8.8.8.8/dns-query#代理"],
-        "Concord 提取私有 DNS 不应影响全局防泄漏 nameserver"
+        "Concord 全局防泄漏 nameserver 应保持锁定"
     );
     assert.deepEqual(
-        outPriv.dns["proxy-server-nameserver"],
+        outPolicy.dns["proxy-server-nameserver"],
         ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
     );
-    assert.deepEqual(outPriv.dns["proxy-server-nameserver-policy"], {
+    assert.deepEqual(outPolicy.dns["proxy-server-nameserver-policy"], {
         "special.jichang.example": ["10.20.30.40"],
-        ".jichang.example": ["https://dns.jichang.example/dns-query"],
-        "solo.other.example": ["https://dns.jichang.example/dns-query"],
-        "a1.alpha.com.cn": ["https://dns.jichang.example/dns-query"],
-        "b1.beta.com.cn": ["https://dns.jichang.example/dns-query"],
-        ".corp.com.cn": ["https://dns.jichang.example/dns-query"]
+        "hk2.jichang.example": ["10.20.30.41"]
     });
-    assertScriptCrossReferences(outPriv, "Concord", concordExtraBuiltins);
+    assertScriptCrossReferences(outPolicy, "Concord", concordExtraBuiltins);
 
-    // 4) 含 fallback 的订阅仍可提取节点私有 DNS 与命中节点域名的直连 policy，不迁移无关 policy
-    const outFallbackPriv = main({
+    // 4) 含 fallback 的订阅仍仅迁移命中节点域名的直连 policy，不从 nameserver 提取上游
+    const outFallback = main({
         proxies: [
             { ...C_OK, name: "HK 01", server: "hk1.fb.example" },
-            { ...C_OK, name: "HK 02", server: "hk2.fb.example" },
             { ...C_OK, name: "JP 01", server: "jp1.special.example" }
         ],
         dns: {
@@ -1194,21 +1180,19 @@ check("concord-contract: 节点名零宽字符剥离、国内分发规则拆分�
             }
         }
     });
-    assert.deepEqual(outFallbackPriv.dns["proxy-server-nameserver-policy"], {
-        "+.special.example": ["10.99.0.1"],
-        ".fb.example": ["https://priv.fb.example/dns-query"]
+    assert.deepEqual(outFallback.dns["proxy-server-nameserver-policy"], {
+        "+.special.example": ["10.99.0.1"]
     });
-    assertScriptCrossReferences(outFallbackPriv, "Concord", concordExtraBuiltins);
+    assertScriptCrossReferences(outFallback, "Concord", concordExtraBuiltins);
 
-    // 5) 仅含公共 DNS 或 respect-rules: true 且未标 #DIRECT 的私有 DNS 不应误绑定节点解析策略
-    const outPublicOnly = main({
+    // 5) 未配置节点 policy 时，即使订阅 nameserver 含非公共上游也不生成 proxy-server-nameserver-policy
+    const outNoPolicy = main({
         proxies: [{ ...C_OK, name: "HK 01", server: "hk1.pub.example" }],
         dns: {
-            "respect-rules": true,
-            nameserver: ["223.5.5.5", "https://dns.alidns.com/dns-query", "https://via-rules.example/dns-query"]
+            nameserver: ["223.5.5.5", "https://custom-dns.example/dns-query"]
         }
     });
-    assert.equal(outPublicOnly.dns["proxy-server-nameserver-policy"], undefined);
+    assert.equal(outNoPolicy.dns["proxy-server-nameserver-policy"], undefined);
 });
 
 runSharedScriptRuntimeChecks({

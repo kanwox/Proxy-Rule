@@ -52,7 +52,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Clash/ClashRule
 
 - **按地区自动测速**：自动过滤流量、到期等提示节点；覆写脚本识别 23 个常见国家/地区（同地区达 2 个节点时自动创建 `url-test` 组），完整配置内置香港 / 日本 / 新加坡 / 台湾 / 美国五区 `url-test` 组。
 - **自托管规则集**：全部 `.mrs` 二进制规则集由本仓每日编译更新，流媒体使用聚合规则集 `tv-domain`，游戏平台与 Apple / Microsoft 中国大陆分发直连，广告规则每日更新，其余规则每周更新。
-- **防泄漏 DNS 与去广告**：采用 Fake-IP 模式，国内外 DNS 分流，广告域名在 DNS 层拒答，局域网、Captive Portal / LANCache 与系统对时域名直连；覆写脚本自动提取订阅中的私有 DNS 定向解析节点域名。
+- **防泄漏 DNS 与去广告**：采用 Fake-IP 模式，国内外 DNS 分流，广告域名在 DNS 层拒答，局域网、Captive Portal / LANCache 与系统对时域名直连。
 - **指纹与节点处理**：默认开启 IPv6；完整配置通过 `proxy-providers.All.override.override-expr` 为未设 `ip-version` 的节点条件注入 `dual`、为未设 `client-fingerprint` 的 TLS / REALITY 节点条件注入 `chrome`；覆写脚本同时支持重名节点处理、失效引用与成环清理及逐节点补全指纹。
 
 ## 注意事项

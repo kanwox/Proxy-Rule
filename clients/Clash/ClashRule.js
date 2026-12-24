@@ -79,92 +79,7 @@ const isIp = value => {
     return halves.length === 2 ? units <= 7 : units === 8;
 };
 
-// 将合法 IPv6 压缩为 RFC 5952 规范形式以便精确比对；非 IPv6 或非法写法原样返回
-const canonicalIpv6 = ip => {
-    if (typeof ip !== "string" || !ip.includes(":")) return ip;
-    let candidate = ip.trim().toLowerCase();
-    const zoneIdx = candidate.indexOf("%");
-    if (zoneIdx !== -1) candidate = candidate.slice(0, zoneIdx);
-    const lastColon = candidate.lastIndexOf(":");
-    const tail = candidate.slice(lastColon + 1);
-    if (tail.includes(".")) {
-        if (!isIpv4(tail)) return ip;
-        const o = tail.split(".").map(Number);
-        const hexTail = `${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
-        candidate = `${candidate.slice(0, lastColon + 1)}${hexTail}`;
-    }
-    const halves = candidate.split("::");
-    if (halves.length > 2) return ip;
-    const head = halves[0] ? halves[0].split(":") : [];
-    const end = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
-    const fill = 8 - head.length - end.length;
-    if (halves.length === 2 ? fill < 1 : fill !== 0) return ip;
-    const groups = [...head, ...Array(halves.length === 2 ? fill : 0).fill("0"), ...end];
-    if (!groups.every(g => /^[0-9a-f]{1,4}$/.test(g))) return ip;
-    const parts = groups.map(g => parseInt(g, 16).toString(16));
-    let bestStart = -1;
-    let bestLen = 1;
-    for (let i = 0; i < 8; ) {
-        if (parts[i] !== "0") {
-            i++;
-            continue;
-        }
-        let j = i;
-        while (j < 8 && parts[j] === "0") j++;
-        if (j - i > bestLen) {
-            bestStart = i;
-            bestLen = j - i;
-        }
-        i = j;
-    }
-    if (bestStart < 0) return parts.join(":");
-    return `${parts.slice(0, bestStart).join(":")}::${parts.slice(bestStart + bestLen).join(":")}`;
-};
-
-// 主流公共 DNS IP 集合（IPv6 经 canonicalIpv6 归一化），用于反推订阅 nameserver 中的机场私有 DNS
-const COMMON_PUBLIC_DNS_IPS = new Set(
-    [
-        // 阿里 / 腾讯 / 114 / 百度 / CNNIC / 360 / 火山 / OneDNS / 教育网 / Quad101
-        "223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1",
-        "119.29.29.29", "119.28.28.28", "182.254.116.116",
-        "1.12.12.12", "120.53.53.53", "2402:4e00::", "2402:4e00:1::",
-        "114.114.114.114", "114.114.115.115",
-        "180.76.76.76", "2400:da00::6666",
-        "1.2.4.8", "210.2.4.8",
-        "101.226.4.6", "218.30.118.6", "123.125.81.6",
-        "180.184.1.1", "180.184.2.2",
-        "117.50.10.10", "117.50.11.11", "52.80.52.52", "52.80.66.66",
-        "101.6.6.6", "2001:da8::666", "240c::6666", "240c::6644",
-        "202.141.162.123", "202.141.178.13",
-        "101.101.101.101", "2001:de4::101",
-        // Cloudflare / Google / Quad9 / OpenDNS / AdGuard / DNS.SB / Level3 / Tailscale
-        "1.1.1.1", "1.0.0.1", "1.1.1.2", "1.0.0.2", "1.1.1.3", "1.0.0.3",
-        "2606:4700:4700::1111", "2606:4700:4700::1001",
-        "2606:4700:4700::1112", "2606:4700:4700::1002",
-        "2606:4700:4700::1113", "2606:4700:4700::1003",
-        "8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844",
-        "9.9.9.9", "149.112.112.112", "9.9.9.10", "149.112.112.10", "9.9.9.11", "149.112.112.11",
-        "2620:fe::fe", "2620:fe::9", "2620:fe::10", "2620:fe::fe:10", "2620:fe::11", "2620:fe::fe:11",
-        "208.67.222.222", "208.67.220.220",
-        "94.140.14.14", "94.140.15.15", "94.140.14.140", "94.140.14.141",
-        "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff", "2a10:50c0::1:ff", "2a10:50c0::2:ff",
-        "185.222.222.222", "45.11.45.11", "2a09::", "2a11::",
-        "4.2.2.1", "4.2.2.2",
-        "100.100.100.100"
-    ].map(canonicalIpv6)
-);
-
-// 主流公共 DNS 域名后缀（按精确或子域后缀匹配，避免误判机场域名）
-const COMMON_PUBLIC_DNS_DOMAINS = [
-    "alidns.com", "doh.pub", "dot.pub", "dns.pub", "dnspod.cn",
-    "dns.baidu.com", "sdns.cn", "doh.360.cn", "dot.360.cn", "dns.360.cn",
-    "onedns.net", "quad101.net", "dns.twnic.tw",
-    "cloudflare-dns.com", "dns.cloudflare.com", "one.one.one.one",
-    "dns.google", "quad9.net", "opendns.com", "adguard-dns.com", "adguard.com",
-    "controld.com", "dns.sb", "doh.sb", "nextdns.io", "dns.apple.com"
-];
-
-// 常见双段公共后缀：简化同后缀节点域名策略时保留三段，避免合并为 .com.cn 等公共后缀
+// 常见双段公共后缀：用于识别宽泛的公共后缀模式（如 "+.com.cn"）
 const MULTI_PART_TLDS = new Set([
     "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn",
     "co.jp", "ne.jp", "or.jp", "co.uk", "org.uk", "ac.uk",
@@ -172,58 +87,6 @@ const MULTI_PART_TLDS = new Set([
     "com.sg", "com.au", "net.au", "org.au", "com.br", "co.kr",
     "com.my", "com.tr", "co.in"
 ]);
-
-const extractDnsHost = entry => {
-    const base = String(entry || "")
-        .split("#")[0]
-        .trim()
-        .toLowerCase();
-    if (
-        !base ||
-        base === "system" ||
-        /^(system|dhcp|rcode|et|easytier|ts|tailscale):\/\//.test(base)
-    ) {
-        return "";
-    }
-    let rest = base.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").split(/[/?]/)[0];
-    const atIdx = rest.lastIndexOf("@");
-    if (atIdx !== -1) rest = rest.slice(atIdx + 1);
-    if (!rest) return "";
-    if (rest.startsWith("[")) {
-        const close = rest.indexOf("]");
-        if (close === -1) return "";
-        return canonicalIpv6(rest.slice(1, close));
-    }
-    const firstColon = rest.indexOf(":");
-    const lastColon = rest.lastIndexOf(":");
-    if (firstColon !== -1 && firstColon === lastColon) {
-        return rest.slice(0, lastColon);
-    }
-    return canonicalIpv6(rest);
-};
-
-const isLoopbackOrUnspecifiedHost = host => {
-    if (!host) return true;
-    if (
-        host === "localhost" ||
-        host === "0.0.0.0" ||
-        host === "::" ||
-        host === "::1"
-    ) {
-        return true;
-    }
-    if (host.startsWith("127.") && isIpv4(host)) return true;
-    return /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(host);
-};
-
-const isPublicOrSpecialDns = entry => {
-    const host = extractDnsHost(entry);
-    if (isLoopbackOrUnspecifiedHost(host)) return true;
-    if (COMMON_PUBLIC_DNS_IPS.has(host)) return true;
-    return COMMON_PUBLIC_DNS_DOMAINS.some(
-        domain => host === domain || host.endsWith("." + domain)
-    );
-};
 
 function main(params, profileName) {
     if (!params || typeof params !== "object") params = {};
@@ -1381,55 +1244,6 @@ function main(params, profileName) {
             return domain === pattern;
         };
 
-        const domainMatchesPolicyKey = (domain, policyKey) =>
-            parsePolicyKey(policyKey).some(
-                seg =>
-                    seg.kind === "domain" &&
-                    domainMatchesSinglePattern(domain, seg.value)
-            );
-
-        // 将提取到的机场私有 DNS 定向写入 proxy-server-nameserver-policy（仅覆盖未被既有策略命中的节点域名）
-        const mergePrivateNodeDns = (basePolicy, privateDns) => {
-            const merged = Object.assign({}, basePolicy || {});
-            if (privateDns.length > 0 && proxyDomains.size > 0) {
-                const existingKeys = Object.keys(merged);
-                const uncovered = [...proxyDomains].filter(
-                    domain =>
-                        domain.includes(".") &&
-                        !existingKeys.some(key =>
-                            domainMatchesPolicyKey(domain, key)
-                        )
-                );
-                const suffixGroups = new Map();
-                const exactOnly = [];
-                for (const domain of uncovered) {
-                    const parts = domain.split(".");
-                    const tail2 = parts.slice(-2).join(".");
-                    const baseLen = MULTI_PART_TLDS.has(tail2) ? 3 : 2;
-                    if (parts.length > baseLen) {
-                        const parent = parts.slice(-baseLen).join(".");
-                        if (!suffixGroups.has(parent)) {
-                            suffixGroups.set(parent, []);
-                        }
-                        suffixGroups.get(parent).push(domain);
-                    } else {
-                        exactOnly.push(domain);
-                    }
-                }
-                for (const [parent, list] of suffixGroups.entries()) {
-                    if (list.length >= 2) {
-                        mergePolicyEntry(merged, "." + parent, privateDns);
-                    } else {
-                        mergePolicyEntry(merged, list[0], privateDns);
-                    }
-                }
-                for (const domain of exactOnly) {
-                    mergePolicyEntry(merged, domain, privateDns);
-                }
-            }
-            return Object.keys(merged).length > 0 ? merged : undefined;
-        };
-
         // 检测指向源 dns.listen（覆写后已无监听）或最终 DNS_LISTEN（会与 #代理 成环）的明文自指上游；
         // 不匹配本机其他端口（如 127.0.0.1:5335 本地 DNS），避免误杀
         const subListenEp = parseListenEndpoint(subDNS.listen);
@@ -1453,24 +1267,22 @@ function main(params, profileName) {
             .filter(item => !isSelfListen(item))
             .map(cleanWithRules);
 
-        // 源 nameserver 中原本直连、非自指、非 rcode:// 的上游（存在 fallback 时全局展开保持保守，但仍提取私有 DNS 供节点域名使用）
-        const allDirectSubNS = [
-            ...new Set(
-                rawSubNS
-                    .filter(item =>
-                        isOriginallyDirectDns(
-                            item,
-                            subRespectRules,
-                            isSelfListen
-                        )
-                    )
-                    .map(stripProxyRefs)
-            )
-        ];
-        const directSubNS = hasFallbackComplexity ? [] : allDirectSubNS;
-        const privateNodeDns = allDirectSubNS.filter(
-            item => !isPublicOrSpecialDns(item)
-        );
+        // 源 nameserver 中原本直连、非自指、非 rcode:// 的上游（存在 fallback 时保守不展开）
+        const directSubNS = hasFallbackComplexity
+            ? []
+            : [
+                  ...new Set(
+                      rawSubNS
+                          .filter(item =>
+                              isOriginallyDirectDns(
+                                  item,
+                                  subRespectRules,
+                                  isSelfListen
+                              )
+                          )
+                          .map(stripProxyRefs)
+                  )
+              ];
 
         const rawPolicy = asPlainObject(subDNS["nameserver-policy"]);
         const subPolicy = {};
@@ -1495,7 +1307,7 @@ function main(params, profileName) {
                         .filter(Boolean)
                   : [];
 
-        // 判定是否为宽泛的单级/纯 TLD 域名模式（如 "+.com" / ".cn" / "*"），避免覆盖私有节点 DNS 绑定
+        // 判定是否为宽泛的单级/纯 TLD 域名模式（如 "+.com" / ".cn" / "*"），避免将宽泛策略迁入节点解析
         const isBroadDomainPattern = rawPattern => {
             const p = String(rawPattern || "").trim().toLowerCase();
             if (!p || p === "*") return true;
@@ -1658,12 +1470,10 @@ function main(params, profileName) {
                 ? mergeWithDirectSubPolicy(subPSNPolicy)
                 : subPSNPolicy;
         } else if (psnExpanded.hadSelfListen) {
-            // 源节点 DNS 全部为自指且无可用直连 nameserver 展开：安全回退国内 DoH，保留合法节点 policy 并补齐私有 DNS
+            // 源节点 DNS 全部为自指且无可用直连 nameserver 展开：安全回退国内 DoH，保留合法节点 policy 并低优先并入直连 subPolicy
             proxyServerNameserver = [...CN_DNS_DOH];
-            proxyServerNameserverPolicy = mergePrivateNodeDns(
-                mergeWithDirectSubPolicy(subPSNPolicy),
-                privateNodeDns
-            );
+            proxyServerNameserverPolicy =
+                mergeWithDirectSubPolicy(subPSNPolicy);
         } else {
             // 节点 policy 视为未设置：放弃已收集的订阅 rule-set 依赖，避免无引用的 provider 凭空下载
             for (const key of Object.keys(carriedRuleProviders)) {
@@ -1671,24 +1481,17 @@ function main(params, profileName) {
             }
 
             // 未显式设置节点 DNS 时：仅在 INHERIT_SUB_DNS 且无 fallback 时继承整组直连 nameserver，
-            // 其余场景节点解析默认使用国内 DoH，并把提取出的机场私有 DNS 定向绑定至节点域名策略
-            if (
+            // 其余场景节点解析默认使用国内 DoH，并迁移命中节点域名的直连 policy
+            proxyServerNameserver =
                 INHERIT_SUB_DNS &&
                 !hasFallbackComplexity &&
                 directSubNS.length > 0
-            ) {
-                proxyServerNameserver = [...directSubNS];
-                proxyServerNameserverPolicy =
-                    Object.keys(directSubPolicy).length > 0
-                        ? directSubPolicy
-                        : undefined;
-            } else {
-                proxyServerNameserver = [...CN_DNS_DOH];
-                proxyServerNameserverPolicy = mergePrivateNodeDns(
-                    directSubPolicy,
-                    privateNodeDns
-                );
-            }
+                    ? [...directSubNS]
+                    : [...CN_DNS_DOH];
+            proxyServerNameserverPolicy =
+                Object.keys(directSubPolicy).length > 0
+                    ? directSubPolicy
+                    : undefined;
         }
 
         return {
