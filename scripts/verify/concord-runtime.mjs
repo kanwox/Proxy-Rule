@@ -17,6 +17,11 @@ import {
     assertRegionFixtures
 } from "./shared.mjs";
 
+import {
+    QURE_ICON_BASE,
+    runSharedScriptRuntimeChecks
+} from "./script-runtime-shared.mjs";
+
 export function runConcordRuntimeChecks() {
 // clients/Concord/ConcordRule.js 契约与运行时回归测试
 function loadConcord(source = concordJs) {
@@ -37,7 +42,7 @@ function loadConcord(source = concordJs) {
 
 const C_OK = { name: "OK", type: "ss", server: "1.1.1.1", port: 443, cipher: "aes-128-gcm", password: "p" };
 
-check("concord-contract: 不支持节点与字段清洗（含 ts://、ECH、chrome120 与不支持的顶层键）", () => {
+check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对齐、ts://、ECH、chrome120）", () => {
     const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
     assert.notEqual(patchedInherit, concordJs, "clients/Concord/ConcordRule.js 应包含 INHERIT_SUB_DNS 常量");
     const { main, warnings } = loadConcord(patchedInherit);
@@ -48,15 +53,21 @@ check("concord-contract: 不支持节点与字段清洗（含 ts://、ECH、chro
             { name: "ET", type: "easytier", server: "x", port: 1 },
             { name: "KP", type: "vmess", server: "x", port: 1, uuid: "u", cipher: "auto", network: "kcp" },
             { name: "ST", type: "vless", server: "x", port: 1, uuid: "u", "restls-opts": { password: "p" } },
+            { name: "ST_EMPTY", type: "vless", server: "x", port: 443, uuid: "u", "restls-opts": {}, "tlsmirror-opts": {} },
+            { name: "TM_ACTIVE", type: "vless", server: "x", port: 443, uuid: "u", "tlsmirror-opts": { "primary-key": "k" } },
             { name: "PL", type: "ss", server: "x", port: 1, cipher: "aes-128-gcm", password: "p", plugin: "kcptun" },
             { name: "FP", type: "trojan", server: "x", port: 443, password: "p", "client-fingerprint": "chrome_psk" },
             { name: "FP120", type: "trojan", server: "x", port: 443, password: "p", "client-fingerprint": "chrome120" },
+            { name: "TR_SS_BAD", type: "trojan", server: "x", port: 443, password: "p", "ss-opts": { enabled: true, method: "aes-192-gcm", password: "s" } },
+            { name: "TR_SS_OFF", type: "trojan", server: "x", port: 443, password: "p", "ss-opts": { enabled: false, method: "aes-192-gcm", password: "s" } },
             { name: "XD", type: "vless", server: "x", port: 1, uuid: "u", network: "xhttp", "xhttp-opts": { "download-settings": { "restls-opts": { password: "p" } } } },
             { name: "XF", type: "vless", server: "x", port: 1, uuid: "u", tls: true, network: "xhttp", "xhttp-opts": { "download-settings": { "client-fingerprint": "randomized" } } },
             { name: "XF120", type: "vless", server: "x", port: 1, uuid: "u", tls: true, network: "xhttp", "xhttp-opts": { "download-settings": { "client-fingerprint": "chrome120" } } },
             { name: "MU", type: "mieru", server: "x", port: 1, transport: "UDP", username: "u", password: "p", "dialer-proxy": "OK" },
             { name: "RE", type: "vless", server: "x", port: 1, uuid: "u", network: "ws", "reality-opts": {} },
-            { name: "RH", type: "vless", server: "x", port: 1, uuid: "u", tls: true, network: "httpupgrade", "reality-opts": { "public-key": "A".repeat(43) } },
+            { name: "RH_TLS", type: "vless", server: "x", port: 443, uuid: "u", tls: true, network: "httpupgrade", "reality-opts": { "public-key": "A".repeat(43) } },
+            { name: "RH_NOTLS", type: "vless", server: "x", port: 443, uuid: "u", tls: false, network: "ws", "reality-opts": { "public-key": "A".repeat(43) } },
+            { name: "RH_ST", type: "vless", server: "x", port: 443, uuid: "u", tls: true, network: "ws", "reality-opts": { "public-key": "A".repeat(43) }, "shadow-tls-opts": { password: "p", version: 3 } },
             { name: "HO", type: "hysteria", server: "x", port: 1, up: "10", down: "50", "obfs-protocol": "faketcp" },
             { name: "H2R", type: "hysteria2", server: "x", port: 1, password: "p", ports: "1000-2000", "realm-opts": { enable: true, "server-url": "https://r.test" } },
             { name: "H2D", type: "hysteria2", server: "x", port: 1, password: "p", "dialer-proxy": "OK", "realm-opts": { enable: true, "server-url": "https://r.test" } },
@@ -68,7 +79,8 @@ check("concord-contract: 不支持节点与字段清洗（含 ts://、ECH、chro
             { name: "SNC", type: "ss", server: "x", port: 1, cipher: "made-up-cipher", password: "p" },
             { name: "SNE", type: "ss", server: "x", port: 1, cipher: "aes-128-gcm", password: "p", plugin: "v2ray-plugin", "plugin-opts": { mode: "websocket", tls: true, "ech-opts": { enable: true } } },
             { name: "SNEOFF", type: "ss", server: "x", port: 1, cipher: "aes-128-gcm", password: "p", plugin: "v2ray-plugin", "plugin-opts": { mode: "websocket", tls: true, "ech-opts": { enable: false } } },
-            { name: "OVPN", type: "openvpn", server: "x", port: 1194, ca: "c", username: "u", password: "p" }
+            { name: "OVPN", type: "openvpn", server: "x", port: 1194, ca: "c", username: "u", password: "p" },
+            { name: "WG_AMZ31", type: "wireguard", server: "1.1.1.9", port: 51820, ip: "10.0.0.2", "private-key": "k", "public-key": "p", "amnezia-wg-option": { version: 3.1, jc: 4, "disable-cookies": true }, dns: ["udp://223.5.5.5:0", "udp://223.5.5.5:53"] }
         ],
         "geodata-mode": true,
         "tuic-server": { enable: true },
@@ -83,28 +95,43 @@ check("concord-contract: 不支持节点与字段清洗（含 ts://、ECH、chro
         "ss-config": "ss://aes-128-gcm:pass@127.0.0.1:7896",
         "vmess-config": "vmess://1:9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68@127.0.0.1:7897",
         "external-ui": "ui",
+        "external-ui-name": "xd",
+        "external-ui-url": "https://example.com/ui.zip",
         "external-controller": "127.0.0.1:9090",
         "bind-address": "192.168.1.2",
         secret: "x",
         "unknown-key": 1,
-        tun: { enable: true, stack: "mixed", gso: true, "gso-max-size": 65536, "dns-mode": "hijack", mtu: 9000 },
+        tun: {
+            enable: true,
+            stack: "mixed",
+            gso: true,
+            "gso-max-size": 65536,
+            "dns-mode": "hijack",
+            mtu: 9000,
+            "auto-redirect": true,
+            "route-address-set": ["cn"],
+            "include-mac-address": ["aa:bb:cc:dd:ee:ff"]
+        },
         experimental: { "quic-go-disable-ecn": false },
         tls: { certificate: "a" },
         "geox-url": { geoip: "geoip.dat", mmdb: "geo.mmdb" },
         dns: {
-            nameserver: ["dhcp://en0", "ts://ts-node", "tailscale://ts-node", "et://office", "easytier://office", "223.5.5.5"]
+            nameserver: ["dhcp://en0", "ts://ts-node", "tailscale://ts-node", "et://office", "easytier://office", "223.5.5.5#no-ecs=true"]
         }
     });
     const names = out.proxies.map(p => p.name);
     assert.deepEqual(
-        names.filter(n => ["TS", "ET", "KP", "ST", "PL", "XD", "RH", "HO", "H2R", "H2D", "SN6", "SN6O", "SNR", "SNU", "SNC"].includes(n)),
+        names.filter(n => ["TS", "ET", "KP", "ST", "TM_ACTIVE", "PL", "XD", "TR_SS_BAD", "RH_NOTLS", "RH_ST", "HO", "H2R", "H2D", "SN6", "SN6O", "SNR", "SNU", "SNC"].includes(n)),
         [],
-        "不支持的节点类型（含 type: tailscale）应剔除"
+        "不支持的节点类型与选项组合应剔除"
     );
-    // v2ray-plugin + TLS + ECH 与 OpenVPN 内核均支持，应保留
-    for (const kept of ["MU", "RE", "H2OFF", "SNE", "SNEOFF", "FP120", "XF120", "OVPN"]) {
+    // Concord v0.1.1 支持的节点组合应保留
+    for (const kept of ["MU", "RE", "ST_EMPTY", "TR_SS_OFF", "RH_TLS", "H2OFF", "SNE", "SNEOFF", "FP120", "XF120", "OVPN", "WG_AMZ31"]) {
         assert.ok(names.includes(kept), kept + " 内核可构建，不应误删");
     }
+    const wgAmz = out.proxies.find(p => p.name === "WG_AMZ31");
+    assert.equal(wgAmz["amnezia-wg-option"]["disable-cookies"], undefined, "AmneziaWG 3.1 不支持子键应清理");
+    assert.deepEqual(wgAmz.dns, ["udp://223.5.5.5:53"], "isUdpOrTcpDns 应排除端口 0");
     assert.equal(out["geo-auto-update"], false, "Concord 应显式关闭 geo-auto-update");
     // 废弃指纹被改写，chrome120 保留不动
     assert.equal(out.proxies.find(p => p.name === "FP")["client-fingerprint"], "chrome");
@@ -118,10 +145,12 @@ check("concord-contract: 不支持节点与字段清洗（含 ts://、ECH、chro
         "chrome120",
         "xhttp download-settings 内 chrome120 应原样保留"
     );
-    // 顶层不支持的键与 profile.smart-collector-size 被清除，tuic-server 原样透传
-    for (const key of ["iptables", "global-client-fingerprint", "external-ui", "lgbm-auto-update", "lgbm-update-interval", "lgbm-url"]) {
+    // 顶层不支持的键与 profile.smart-collector-size 被清除；Concord v0.1.1 external-ui / external-ui-name 应透传
+    for (const key of ["iptables", "global-client-fingerprint", "external-ui-url", "lgbm-auto-update", "lgbm-update-interval", "lgbm-url"]) {
         assert.equal(out[key], undefined, key + " 应被剔除");
     }
+    assert.equal(out["external-ui"], "ui", "Concord v0.1.1 external-ui 应透传");
+    assert.equal(out["external-ui-name"], "xd", "Concord v0.1.1 external-ui-name 应透传");
     assert.deepEqual(out["tuic-server"], { enable: true }, "tuic-server 应原样透传");
     assert.equal(out.profile["smart-collector-size"], undefined, "profile.smart-collector-size 应被剔除");
     // 透传键与内建入站配置应原样保留
@@ -136,6 +165,9 @@ check("concord-contract: 不支持节点与字段清洗（含 ts://、ECH、chro
     assert.equal(out["unknown-key"], 1, "黑名单外的未知键应保留");
     assert.equal(out.tun.gso, true, "受支持的 tun.gso 应透传");
     assert.equal(out.tun["gso-max-size"], 65536, "tun.gso-max-size 应原样透传");
+    assert.equal(out.tun["auto-redirect"], true, "Concord v0.1.1 tun.auto-redirect 应透传");
+    assert.deepEqual(out.tun["route-address-set"], ["cn"], "Concord v0.1.1 tun.route-address-set 应透传");
+    assert.deepEqual(out.tun["include-mac-address"], ["aa:bb:cc:dd:ee:ff"], "Concord v0.1.1 tun.include-mac-address 应透传");
     assert.equal(out.tun["dns-mode"], undefined);
     assert.equal(out.tun.stack, "mixed", "tun.stack 应原样透传");
     assert.equal(out.tun.mtu, 9000, "合法 tun 设置应继承");
@@ -147,7 +179,8 @@ check("concord-contract: 不支持节点与字段清洗（含 ts://、ECH、chro
     assert.ok(!out.dns.nameserver.some(s => /^(ts|tailscale):\/\//i.test(s)), "ts:// 与 tailscale:// DNS 应丢弃");
     assert.ok(out.dns.nameserver.includes("et://office"), "et:// DNS 应保留");
     assert.ok(out.dns.nameserver.includes("easytier://office"), "easytier:// DNS 应保留");
-    assert.ok(out.dns.nameserver.includes("223.5.5.5"), "开启 INHERIT_SUB_DNS 后合法订阅上游应继承");
+    assert.ok(out.dns.nameserver.includes("223.5.5.5"), "no-ecs=true 应被剥离并保留 223.5.5.5");
+    assert.ok(!out.dns.nameserver.some(s => s.includes("no-ecs")), "Concord DNS 不应保留 no-ecs=*");
     assert.equal(warnings.length, 0, "清洗不应产生日志: " + warnings.join("; "));
 });
 
@@ -182,7 +215,7 @@ check("concord-contract: 默认锁定海外 DoH 并尊重订阅设置（固定 d
     assert.equal(out.tun.mtu, 1500);
     assert.equal(out.tun["auto-route"], false);
     assert.equal(out.dns.listen, "127.0.0.1:1053", "dns.listen 应固定为 127.0.0.1:1053（与 ClashRule.js 一致）");
-    assert.equal(out.dns["append-system"], false, "显式 append-system: false 应保留");
+    assert.equal(out.dns["append-system"], undefined, "Concord v0.1.1 已移除 dns.append-system，不应输出");
     assert.deepEqual(
         out.dns.nameserver,
         ["https://1.1.1.1/dns-query#代理", "https://8.8.8.8/dns-query#代理"],
@@ -211,7 +244,8 @@ check("concord-contract: 默认锁定海外 DoH 并尊重订阅设置（固定 d
 });
 
 check("concord-contract: 节点净化、smart 策略组与 DNS 继承运行时回归", () => {
-    const { main } = loadConcord();
+    const patchedInheritBase = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
+    const { main } = loadConcord(patchedInheritBase);
     const out = main({
         proxies: [
             { name: "香港", type: "SS", server: "1.1.1.1", port: 443, cipher: "AES-128-GCM", password: "p" },
@@ -484,7 +518,7 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     assert.equal(out.dns.ipv6, false, "Concord ipv6:false 时 dns.ipv6 应关闭");
     assert.equal(out.dns["fake-ip-range6"], undefined, "Concord ipv6:false 时不应输出 fake-ip-range6");
     assert.equal(out.tun["congestion-controller"], "bbr", "tun.congestion-controller: bbr3 应回退 bbr");
-    assert.equal(out.tun.gso, undefined, "tun.gso: false 应被删除");
+    assert.equal(out.tun.gso, false, "用户显式设置的 tun.gso: false 应保留");
 
     // dialer-proxy、TAILSCALE/GLOBAL 门控、rematch 与 shadowquic 校验
     assert.equal(out.ntp["dialer-proxy"], "节点·香港", "Concord ntp.dialer-proxy 应同步重写");
@@ -580,10 +614,10 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     const patchedQuic = concordJs.replace(/const BLOCK_QUIC = false;/, "const BLOCK_QUIC = true;");
     assert.notEqual(patchedQuic, concordJs);
     const outQuic = loadConcord(patchedQuic).main({ proxies: [C_OK] });
-    const quicRule = "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((RULE-SET,cn-domain)))),REJECT-DROP";
+    const quicRule = "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((OR,((RULE-SET,cn-domain),(RULE-SET,cn-ip,no-resolve)))))),REJECT-DROP";
     const quicIdx = outQuic.rules.indexOf(quicRule);
     const ytIdx = outQuic.rules.indexOf("RULE-SET,youtube-domain,YouTube");
-    assert.notEqual(quicIdx, -1, "Concord BLOCK_QUIC=true 应输出含 NOT,((RULE-SET,cn-domain)) 的 REJECT-DROP 规则");
+    assert.notEqual(quicIdx, -1, "Concord BLOCK_QUIC=true 应输出含 OR(cn-domain, cn-ip) 的 REJECT-DROP 规则");
     assert.ok(quicIdx < ytIdx, "Concord QUIC 阻断规则须位于 youtube-domain 之前");
 });
 
@@ -663,9 +697,9 @@ check("concord-contract: 23 地区、circle/128 与 Qure 图标及边界匹配",
             );
         } else {
             assert.ok(
-                g.icon.startsWith("https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/") &&
+                g.icon.startsWith(`${QURE_ICON_BASE}/`) &&
                     g.icon.endsWith(".png"),
-                `Concord 非地区组 ${g.name} 应使用 Qure PNG 图标`
+                `Concord 非地区组 ${g.name} 应使用锁定 SHA 的 Qure PNG 图标`
             );
         }
     }
@@ -820,9 +854,9 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
     );
     assertScriptCrossReferences(outSelfDirect, "Concord", concordExtraBuiltins);
 
-    // 2) 通配监听 0.0.0.0:53 + 省略默认端口 127.0.0.1：仅展开原本直连项，不把 #Proxy 剥代理，且同步低优先并入直连 subPolicy
+    // 2) 通配监听 0.0.0.0:53 + 省略默认端口 127.0.0.1：仅展开原本直连项，不把 #Proxy 剥代理，且同步低优先并入命中节点域名的直连 subPolicy
     const outSelfMixed = main({
-        proxies: [C_OK],
+        proxies: [{ ...C_OK, name: "HK 01", server: "hk.node.example" }],
         dns: {
             listen: "0.0.0.0:53",
             "proxy-server-nameserver": ["127.0.0.1"],
@@ -910,9 +944,9 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
     );
     assertScriptCrossReferences(outLocalExternal, "Concord", concordExtraBuiltins);
 
-    // 5) nameserver-policy 5 段隔离序 + 未设 subPSN 时仅迁移直连非 rcode:// 策略
+    // 5) nameserver-policy 5 段隔离序 + 未设 subPSN 时仅迁移命中节点域名的直连非 rcode:// 策略
     const outPolicyOrder = main({
-        proxies: [C_OK],
+        proxies: [{ ...C_OK, name: "HK 01", server: "hk.direct.sub" }],
         dns: {
             "nameserver-policy": {
                 "+.cn": ["223.5.5.5"],
@@ -930,12 +964,13 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
     assert.deepEqual(outPolicyOrder.dns["nameserver-policy"]["captive.apple.com"], ["system://"]);
     assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.ad.sub"], undefined, "rcode:// 不应迁入节点解析策略");
     assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.overseas.sub"], undefined, "原本走代理的策略不应剥代理迁入节点解析");
+    assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.com"], undefined, "宽泛 +.com 不应迁入节点解析策略");
     assert.deepEqual(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.direct.sub"], ["https://223.5.5.5/dns-query"]);
     assertScriptCrossReferences(outPolicyOrder, "Concord", concordExtraBuiltins);
 
     // 6) 非法 DNS #target（Concord 禁 GLOBAL / PASS / PASS-RULE / REJECT*）与 ts:// 前置清洗不留幽灵 provider
     const outTargetsAndPreClean = mainInherit({
-        proxies: [C_OK],
+        proxies: [{ ...C_OK, name: "HK 01", server: "hk.corp.example" }],
         "rule-providers": {
             "sub-nodes": { type: "http", behavior: "domain", url: "https://example.com/nodes.yaml", path: "./nodes.yaml" }
         },
@@ -1174,5 +1209,13 @@ check("concord-contract: 节点名零宽字符剥离、国内分发规则拆分�
         }
     });
     assert.equal(outPublicOnly.dns["proxy-server-nameserver-policy"], undefined);
+});
+
+runSharedScriptRuntimeChecks({
+    label: "concord",
+    sourceCode: concordJs,
+    loadMain: loadConcord,
+    regionGroupType: "smart",
+    okNode: { type: "ss", server: "1.1.1.1", port: 443, cipher: "aes-128-gcm", password: "p" }
 });
 }

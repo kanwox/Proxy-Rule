@@ -11,37 +11,38 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
+import { findLoopbackOverlap, parseCidr } from "./rules/parsers.mjs";
+import { SRS_VERSION } from "./rules/validate.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP_SURGE_API = process.argv.includes("--skip-surge-api");
 const SKIP_SELF_RULES = process.argv.includes("--skip-self-rules");
 
-const FILES = [
-    "README.md",
-    "docs/client-capability-matrix.md",
-    "docs/architecture.md",
-    "rules/README.md",
-    "rules/custom/README.md",
-    "clients/Clash/README.md",
-    "clients/Clash/ClashRule.js",
-    "clients/Clash/ClashRule.yaml",
-    "clients/Concord/README.md",
-    "clients/Concord/ConcordRule.js",
-    "clients/Concord/ConcordRule.yaml",
-    "clients/Surge/README.md",
-    "clients/Surge/Surge.conf",
-    "clients/Surfboard/README.md",
-    "clients/Surfboard/Surfboard.conf",
-    "clients/Loon/README.md",
-    "clients/Loon/Loon.conf",
-    "clients/Shadowrocket/README.md",
-    "clients/Shadowrocket/Shadowrocket.conf",
-    "clients/QuantumultX/README.md",
-    "clients/QuantumultX/QuantumultX.conf",
-    "clients/Stash/README.md",
-    "clients/Stash/Stash.yaml",
-    "clients/Egern/README.md",
-    "clients/Egern/Egern.yaml"
-];
+function collectScanFiles() {
+    const fixed = ["README.md"];
+    const scanDirs = ["docs", "rules", "clients"];
+    const exts = new Set([".md", ".js", ".yaml", ".yml", ".conf"]);
+    const found = [];
+
+    const walk = relDir => {
+        const fullDir = path.join(ROOT, relDir);
+        if (!fs.existsSync(fullDir)) return;
+        for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
+            const relPath = path.posix.join(relDir, entry.name);
+            if (entry.isDirectory()) {
+                if (relPath === "rules/custom/extra" || relPath === "rules/custom/exclude") continue;
+                walk(relPath);
+            } else if (entry.isFile() && exts.has(path.extname(entry.name).toLowerCase())) {
+                found.push(relPath);
+            }
+        }
+    };
+
+    for (const dir of scanDirs) walk(dir);
+    return [...fixed, ...found.sort()];
+}
+
+const FILES = collectScanFiles();
 
 // 匹配 http(s)://、h3://、quic://；排除 INI 逗号分隔符与 Markdown 包裹符
 const URL_RE = /(?:https?|h3|quic):\/\/[A-Za-z0-9\-._~:/?#@!$&*+;=%]+/gi;
@@ -154,28 +155,64 @@ for (const file of FILES) {
     }
 }
 
-// 1b. 扫描 rules/manifest.json 中的上游规则源 URL
+// 1b. 扫描 rules/manifest.json 中的上游规则源 URL 并展开全部 @rules 产物 URL
 const manifestPath = path.join(ROOT, "rules/manifest.json");
 if (fs.existsSync(manifestPath)) {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     const upstreams = manifest.upstreams || {};
+    const cdnBase = (manifest.cdnBase || "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules").replace(/\/+$/, "");
+
     for (const ruleSet of manifest.rulesets || manifest.ruleSets || []) {
-        if (!ruleSet.upstream) continue;
-        const upstreamDef = upstreams[ruleSet.upstream];
-        if (!upstreamDef) continue;
-        let url = null;
-        if (ruleSet.sourceUrl) {
-            url = ruleSet.sourceUrl;
-        } else if (upstreamDef.url && !ruleSet.sourcePath) {
-            url = upstreamDef.url;
-        } else if (upstreamDef.baseUrl && ruleSet.sourcePath) {
-            const base = upstreamDef.baseUrl.replace(/\/+$/, "");
-            const src = ruleSet.sourcePath.replace(/^\/+/, "");
-            url = `${base}/${src}`;
+        if (ruleSet.upstream) {
+            const upstreamDef = upstreams[ruleSet.upstream];
+            if (upstreamDef) {
+                let url = null;
+                if (ruleSet.sourceUrl) {
+                    url = ruleSet.sourceUrl;
+                } else if (upstreamDef.url && !ruleSet.sourcePath) {
+                    url = upstreamDef.url;
+                } else if (upstreamDef.baseUrl && ruleSet.sourcePath) {
+                    const base = upstreamDef.baseUrl.replace(/\/+$/, "");
+                    const src = ruleSet.sourcePath.replace(/^\/+/, "");
+                    url = `${base}/${src}`;
+                }
+                if (url) {
+                    const href = recordUrl(url);
+                    if (href) textRulesetUrls.add(href);
+                }
+            }
         }
-        if (url) {
-            const href = recordUrl(url);
-            if (href) textRulesetUrls.add(href);
+
+        const formats = Array.isArray(ruleSet.formats) ? ruleSet.formats : [];
+        for (const fmt of formats) {
+            if (fmt === "mrs") {
+                recordUrl(`${cdnBase}/mrs/${ruleSet.type}/${ruleSet.id}.mrs`);
+            } else if (fmt === "sing-box") {
+                recordUrl(`${cdnBase}/sing-box/${ruleSet.type}/${ruleSet.id}.srs`);
+            } else if (fmt === "surge") {
+                const href = recordUrl(`${cdnBase}/surge/${ruleSet.id}.list`);
+                if (href) textRulesetUrls.add(href);
+                if (ruleSet.noResolveVariant === true) {
+                    const variantHref = recordUrl(`${cdnBase}/surge/${ruleSet.id}-no-resolve.list`);
+                    if (variantHref) textRulesetUrls.add(variantHref);
+                }
+            } else if (fmt === "domain-set") {
+                const href = recordUrl(`${cdnBase}/domain-set/${ruleSet.id}.list`);
+                if (href) {
+                    domainSetUrls.add(href);
+                    textRulesetUrls.add(href);
+                }
+            } else if (fmt === "quantumult-x") {
+                const href = recordUrl(`${cdnBase}/quantumult-x/${ruleSet.id}.list`);
+                if (href) {
+                    qxAllRuleUrls.add(href);
+                    qxNoParserRuleUrls.add(href);
+                    textRulesetUrls.add(href);
+                }
+            } else if (fmt === "egern") {
+                const href = recordUrl(`${cdnBase}/egern/${ruleSet.id}.yaml`);
+                if (href) egernYamlRuleUrls.add(href);
+            }
         }
     }
 }
@@ -239,9 +276,9 @@ for (const rawLine of readUtf8("clients/Loon/Loon.conf").split("\n")) {
     }
 }
 
-// Egern YAML 规则集与 .list 规则集
-for (const m of readUtf8("clients/Egern/Egern.yaml").matchAll(/match:\s*"(https?:\/\/[^"]+)"/g)) {
-    const href = normalizeUrl(m[1])?.href;
+// Egern YAML 规则集与 .list 规则集（兼容单引号与双引号）
+for (const m of readUtf8("clients/Egern/Egern.yaml").matchAll(/match:\s*(['"])(https?:\/\/[^'"]+)\1/g)) {
+    const href = normalizeUrl(m[2])?.href;
     if (!href) continue;
     if (/\.ya?ml$/i.test(new URL(href).pathname)) {
         egernYamlRuleUrls.add(href);
@@ -342,8 +379,13 @@ function validateAssetPayload(canonicalUrl, buf) {
     }
 
     if (pathname.endsWith(".srs")) {
-        if (buf.length < 4 || !buf.subarray(0, 3).equals(SRS_MAGIC)) {
+        if (buf.length < 8 || !buf.subarray(0, 3).equals(SRS_MAGIC)) {
             return "Invalid SRS payload (missing SRS magic header)";
+        }
+        const isSingleByteVersion = buf[3] === SRS_VERSION && buf[4] === 0x78;
+        const isUint16BeVersion = buf.readUInt16BE(3) === SRS_VERSION;
+        if (!isSingleByteVersion && !isUint16BeVersion) {
+            return `Invalid SRS version header (expected ${SRS_VERSION}, got ${buf.subarray(3, 5).toString("hex")})`;
         }
         return null;
     }
@@ -403,11 +445,19 @@ function validateAssetPayload(canonicalUrl, buf) {
 
     if (isQxAny) {
         for (const line of lines) {
-            if (/^(?:ip6?-cidr|IP-CIDR6?)\s*,\s*(?:127\.0\.0\.0\/8|0\.0\.0\.0\/8|0\.0\.0\.0\/32|::1\/128|::\/128)\b/i.test(line)) {
-                return `QX ruleset introduces forbidden loopback CIDR: ${line.slice(0, 60)}`;
-            }
             if (/,\s*no-resolve\b/i.test(line)) {
                 return `QX ruleset contains forbidden no-resolve option: ${line.slice(0, 60)}`;
+            }
+            const ipMatch = /^(?:IP-CIDR6?|IP6-CIDR)\s*,\s*([^,\s]+)/i.exec(line);
+            if (ipMatch) {
+                const parsed = parseCidr(ipMatch[1]);
+                if (!parsed) {
+                    return `QX ruleset contains invalid IP CIDR: ${line.slice(0, 60)}`;
+                }
+                const overlap = findLoopbackOverlap(parsed.cidr);
+                if (overlap) {
+                    return `QX ruleset introduces forbidden loopback CIDR (${overlap}): ${line.slice(0, 60)}`;
+                }
             }
         }
     }

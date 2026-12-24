@@ -138,7 +138,12 @@ function formatInlineStringArray(arr) {
     return `[${arr.map(item => formatYamlScalar(item)).join(", ")}]`;
 }
 
-function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Set(), keyName = "" } = {}) {
+function serializeYamlValue(
+    value,
+    indent,
+    lines,
+    { inlineArraysForKeys = new Set(), keyName = "", anchorState = null } = {}
+) {
     const pad = " ".repeat(indent);
 
     if (Array.isArray(value)) {
@@ -168,7 +173,11 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
                         lines.push(`${pad}- ${firstFormattedKey}: ${formatInlineStringArray(firstVal)}`);
                     } else {
                         lines.push(`${pad}- ${firstFormattedKey}:`);
-                        serializeYamlValue(firstVal, indent + 4, lines, { inlineArraysForKeys, keyName: firstKey });
+                        serializeYamlValue(firstVal, indent + 4, lines, {
+                            inlineArraysForKeys,
+                            keyName: firstKey,
+                            anchorState
+                        });
                     }
                 } else if (isPlainObject(firstVal)) {
                     const subKeys = Object.keys(firstVal).filter(k => firstVal[k] !== undefined);
@@ -176,7 +185,11 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
                         lines.push(`${pad}- ${firstFormattedKey}: {}`);
                     } else {
                         lines.push(`${pad}- ${firstFormattedKey}:`);
-                        serializeYamlValue(firstVal, indent + 4, lines, { inlineArraysForKeys, keyName: firstKey });
+                        serializeYamlValue(firstVal, indent + 4, lines, {
+                            inlineArraysForKeys,
+                            keyName: firstKey,
+                            anchorState
+                        });
                     }
                 } else {
                     lines.push(`${pad}- ${firstFormattedKey}: ${formatYamlScalar(firstVal)}`);
@@ -184,14 +197,14 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
                 for (let i = 1; i < keys.length; i++) {
                     const k = keys[i];
                     const v = item[k];
-                    writeKeyValue(k, v, indent + 2, lines, { inlineArraysForKeys });
+                    writeKeyValue(k, v, indent + 2, lines, { inlineArraysForKeys, anchorState });
                 }
             } else if (Array.isArray(item)) {
                 if (item.length === 0) {
                     lines.push(`${pad}- []`);
                 } else {
                     lines.push(`${pad}-`);
-                    serializeYamlValue(item, indent + 2, lines, { inlineArraysForKeys });
+                    serializeYamlValue(item, indent + 2, lines, { inlineArraysForKeys, anchorState });
                 }
             } else {
                 lines.push(`${pad}- ${formatYamlScalar(item)}`);
@@ -207,7 +220,7 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
             return;
         }
         for (const k of keys) {
-            writeKeyValue(k, value[k], indent, lines, { inlineArraysForKeys });
+            writeKeyValue(k, value[k], indent, lines, { inlineArraysForKeys, anchorState });
         }
         return;
     }
@@ -215,7 +228,9 @@ function serializeYamlValue(value, indent, lines, { inlineArraysForKeys = new Se
     lines.push(`${pad}${formatYamlScalar(value)}`);
 }
 
-function writeKeyValue(key, value, indent, lines, { inlineArraysForKeys }) {
+const CORE_REGION_EXCLUDE_ANCHOR = "core_region_exclude";
+
+function writeKeyValue(key, value, indent, lines, { inlineArraysForKeys, anchorState }) {
     const pad = " ".repeat(indent);
     const formattedKey = formatYamlKey(key);
 
@@ -232,7 +247,7 @@ function writeKeyValue(key, value, indent, lines, { inlineArraysForKeys }) {
             return;
         }
         lines.push(`${pad}${formattedKey}:`);
-        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, keyName: key });
+        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, keyName: key, anchorState });
         return;
     }
 
@@ -243,12 +258,35 @@ function writeKeyValue(key, value, indent, lines, { inlineArraysForKeys }) {
             return;
         }
         lines.push(`${pad}${formattedKey}:`);
-        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, keyName: key });
+        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, keyName: key, anchorState });
+        return;
+    }
+
+    if (
+        anchorState &&
+        key === "exclude-filter" &&
+        typeof value === "string" &&
+        value === anchorState.coreRegionsExcludeFilter
+    ) {
+        if (!anchorState.emitted) {
+            anchorState.emitted = true;
+            lines.push(`${pad}${formattedKey}: &${CORE_REGION_EXCLUDE_ANCHOR} ${formatYamlScalar(value)}`);
+        } else {
+            lines.push(`${pad}${formattedKey}: *${CORE_REGION_EXCLUDE_ANCHOR}`);
+        }
         return;
     }
 
     const forceDoubleQuote = key === "url" && value === PLACEHOLDER_SUB_URL;
     lines.push(`${pad}${formattedKey}: ${formatYamlScalar(value, { forceDoubleQuote })}`);
+}
+
+export function buildClashOverrideExpr(defaultIpVersion) {
+    return [
+        `(select((.ip-version == null or .ip-version == "") and ((.type // "") | downcase | test("^(direct|reject|dns|rematch)$") | not)) | .ip-version) = ${JSON.stringify(defaultIpVersion)}`,
+        '(select((.client-fingerprint == null or .client-fingerprint == "") and (((.type // "") | downcase | test("^(trojan|anytls)$")) or (((.type // "") | downcase | test("^(vless|vmess)$")) and (.tls == true or (.reality-opts.public-key != null and .reality-opts.public-key != ""))) or (((.type // "") | downcase) == "ss" and ((.plugin // "") | downcase | test("^(shadow-tls|restls|jls)$"))) or (((.type // "") | downcase) == "snell" and ((.obfs-opts.mode // "") | downcase | test("^(shadow-tls|restls|jls)$"))))) | .client-fingerprint) = "chrome"',
+        '(select(((.type // "") | downcase | test("^(vless|vmess|trojan)$")) and (.client-fingerprint == null or .client-fingerprint == "") and (.xhttp-opts.download-settings.client-fingerprint == null or .xhttp-opts.download-settings.client-fingerprint == "") and (.xhttp-opts.download-settings.tls == true or (.xhttp-opts.download-settings.reality-opts.public-key != null and .xhttp-opts.download-settings.reality-opts.public-key != ""))) | .xhttp-opts.download-settings.client-fingerprint) = "chrome"'
+    ];
 }
 
 export function buildStaticConfigObject(target) {
@@ -334,6 +372,29 @@ export function buildStaticConfigObject(target) {
         return next;
     });
 
+    const providerAll = {
+        type: "http",
+        url: PLACEHOLDER_SUB_URL,
+        path: "./proxies/all.yaml",
+        interval: 86400,
+        "exclude-filter": excludeFilter,
+        ...(target.id === "clash"
+            ? {
+                  override: {
+                      "override-expr": buildClashOverrideExpr(defaultIpVersion)
+                  }
+              }
+            : {}),
+        "health-check": {
+            enable: true,
+            url: testUrlProxy,
+            interval: 300,
+            timeout: 5000,
+            lazy: true,
+            "expected-status": 204
+        }
+    };
+
     return {
         "mixed-port": 7890,
         "allow-lan": false,
@@ -346,29 +407,11 @@ export function buildStaticConfigObject(target) {
         "geo-auto-update": out["geo-auto-update"],
         "keep-alive-idle": out["keep-alive-idle"],
         "keep-alive-interval": out["keep-alive-interval"],
-        ...(target.id === "clash" ? { "global-client-fingerprint": "chrome" } : {}),
         profile: out.profile,
         sniffer: out.sniffer,
         dns: out.dns,
         "proxy-providers": {
-            All: {
-                type: "http",
-                url: PLACEHOLDER_SUB_URL,
-                path: "./proxies/all.yaml",
-                interval: 86400,
-                "exclude-filter": excludeFilter,
-                override: {
-                    "ip-version": defaultIpVersion
-                },
-                "health-check": {
-                    enable: true,
-                    url: testUrlProxy,
-                    interval: 300,
-                    timeout: 5000,
-                    lazy: true,
-                    "expected-status": 204
-                }
-            }
+            All: providerAll
         },
         "proxy-groups": proxyGroups,
         "rule-providers": out["rule-providers"],
@@ -383,8 +426,13 @@ export function renderStaticYaml(target) {
     ];
 
     const inlineArraysForKeys = new Set(["proxies", "ports"]);
+    const firstAppGroup = config["proxy-groups"].find(g => g["exclude-filter"]);
+    const anchorState = {
+        coreRegionsExcludeFilter: firstAppGroup ? firstAppGroup["exclude-filter"] : "",
+        emitted: false
+    };
     const sectionOrder = [
-        ["mixed-port", "allow-lan", "mode", "log-level", "ipv6", "unified-delay", "tcp-concurrent", "find-process-mode", "geo-auto-update", "keep-alive-idle", "keep-alive-interval", "global-client-fingerprint"],
+        ["mixed-port", "allow-lan", "mode", "log-level", "ipv6", "unified-delay", "tcp-concurrent", "find-process-mode", "geo-auto-update", "keep-alive-idle", "keep-alive-interval"],
         ["profile"],
         ["sniffer"],
         ["dns"],
@@ -398,7 +446,7 @@ export function renderStaticYaml(target) {
         if (s > 0) lines.push("");
         for (const key of sectionOrder[s]) {
             if (config[key] === undefined) continue;
-            writeKeyValue(key, config[key], 0, lines, { inlineArraysForKeys });
+            writeKeyValue(key, config[key], 0, lines, { inlineArraysForKeys, anchorState });
         }
     }
 

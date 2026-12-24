@@ -1,19 +1,27 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { ROOT, check, readUtf8 } from "./shared.mjs";
 import {
     parseMetaCubeXDomainList,
     parseAWAvenueDomainList,
     parseIpText,
     parseCustomPatch,
+    normalizeDomain,
+    mergeCidrs,
+    subtractCidrs,
+    findLoopbackOverlap,
+    intersectsLoopbackOrUnspecified,
     mergeIR,
     applyExcludePatch,
     normalizeIR,
     countIR
 } from "../rules/parsers.mjs";
 import {
+    SINGBOX_RULE_SET_VERSION,
     compileMrsSourceText,
     compileSurgeList,
     compileDomainSet,
@@ -24,11 +32,13 @@ import {
 import {
     ZSTD_MAGIC,
     SRS_MAGIC,
+    SRS_VERSION,
     validateCompiledOutput,
     checkSafetyGate
 } from "../rules/validate.mjs";
 
 const ALL_DOMAIN_FORMATS = ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"];
+const ALL_IP_FORMATS = ["mrs", "surge", "quantumult-x", "egern", "sing-box"];
 const EXPECTED_RULESET_IDS = [
     "private",
     "ads",
@@ -62,7 +72,7 @@ const EXPECTED_RULESET_IDS = [
 ];
 
 export async function runRulesPipelineChecks() {
-    check("rules-manifest: rules/manifest.json 结构完整（29 规则集、QX 不含 private-ip、合法 upstream 与 compose 引用）", () => {
+    check("rules-manifest: rules/manifest.json 结构完整（29 规则集、含 private-ip QX、合法 upstream 与 compose 引用）", () => {
         const manifest = JSON.parse(readUtf8("rules/manifest.json"));
         assert.equal(manifest.targetBranch, "rules", "targetBranch 应为 rules");
         assert.equal(
@@ -105,6 +115,9 @@ export async function runRulesPipelineChecks() {
                 }
             } else {
                 assert.ok(!rs.formats.includes("domain-set"), `IP 规则集 ${rs.id} 不应包含 domain-set 格式`);
+                for (const fmt of ALL_IP_FORMATS) {
+                    assert.ok(rs.formats.includes(fmt), `IP 规则集 ${rs.id} 缺少格式 ${fmt}`);
+                }
             }
         }
 
@@ -124,7 +137,7 @@ export async function runRulesPipelineChecks() {
         }
 
         const privateIp = byId.get("private-ip");
-        assert.ok(!privateIp.formats.includes("quantumult-x"), "private-ip 严禁输出 quantumult-x 格式");
+        assert.ok(privateIp.formats.includes("quantumult-x"), "private-ip 应输出去回环后的 quantumult-x 格式");
         assert.equal(privateIp.noResolve, true, "private-ip 应开启 noResolve");
 
         const telegramIp = byId.get("telegram-ip");
@@ -137,60 +150,155 @@ export async function runRulesPipelineChecks() {
         assert.ok(cnIp.formats.includes("quantumult-x"), "cn-ip 应输出 quantumult-x 格式");
     });
 
-    check("rules-parsers: MetaCubeX/AWAvenue/CIDR/custom 补丁解析、父后缀覆盖剪枝与白名单剔除", () => {
-        const mcx = parseMetaCubeXDomainList([
-            "# comment line",
-            "+.Example.COM",
-            "+.sub.example.com",
-            "api.example.com",
-            "example.com",
-            "Exact.Only.ORG  # inline comment",
-            ""
-        ].join("\n"), "test-mcx");
+    check("rules-parsers: 上游格式语义、全数字末级标签拒绝、CIDR 合并/差集、回环检测与遮蔽排除告警", () => {
+        const mcxWarnings = [];
+        const mcx = parseMetaCubeXDomainList(
+            [
+                "# comment line",
+                "+.Example.COM",
+                "+.sub.example.com",
+                "api.example.com",
+                "example.com",
+                "Exact.Only.ORG  # inline comment",
+                ".subonly.example.org",
+                "*.wild.example.org",
+                ""
+            ].join("\n"),
+            "test-mcx",
+            { warnings: mcxWarnings }
+        );
         assert.deepEqual(mcx.domainSuffixes, ["example.com"], "父后缀 example.com 应剪除子后缀 sub.example.com");
         assert.deepEqual(mcx.domains, ["exact.only.org"], "已被父后缀覆盖的精确域名应剪除，保留独立精确域名");
+        assert.equal(mcxWarnings.length, 2, "MetaCubeX 纯子域与通配符条目应产出告警并跳过");
 
-        const awa = parseAWAvenueDomainList([
-            "; semicolon comment",
-            ".ads.example.net",
-            ".sub.ads.example.net",
-            "track.ads.example.net",
-            "pixel.tracker.io"
-        ].join("\n"), "test-awa");
+        const awa = parseAWAvenueDomainList(
+            [
+                "; semicolon comment",
+                ".ads.example.net",
+                ".sub.ads.example.net",
+                "track.ads.example.net",
+                "pixel.tracker.io"
+            ].join("\n"),
+            "test-awa"
+        );
         assert.deepEqual(awa.domainSuffixes, ["ads.example.net"]);
         assert.deepEqual(awa.domains, ["pixel.tracker.io"]);
+        assert.throws(
+            () => parseAWAvenueDomainList("+.bad-prefix.example.com\n", "bad-awa"),
+            /无法识别/,
+            "AWAvenue 格式应拒绝 MetaCubeX +. 前缀"
+        );
 
-        const ipIr = parseIpText([
-            "# geoip sample",
-            "10.0.0.0/8",
-            "IP-CIDR,1.1.1.5/24,no-resolve",
-            "1.1.1.0/24",
-            "IP-CIDR6,2400:3200::/32",
-            "2001:0DB8:0000:0000:0000:0000:0000:0001/32",
-            "2001:DB8::/32",
-            "2001:0db8:0000:0001:0001:0001:0001:0001/128",
-            "2001:0:0:1:0:0:1:1/128"
-        ].join("\n"), "test-ip");
+        // 全数字末级标签拒绝（防 IPv4 被误认为域名）
+        assert.equal(normalizeDomain("127.0.0.1"), null, "纯 IPv4 应被 normalizeDomain 拒绝");
+        assert.equal(normalizeDomain("host.12345"), null, "全数字末级标签应被拒绝");
+        assert.equal(normalizeDomain("123.example.com"), "123.example.com", "非末级全数字标签合法");
+        assert.equal(normalizeDomain("xn--fiqs8s"), "xn--fiqs8s", "Punycode 单标签 TLD 合法");
+
+        // 行尾校验与 IP 地址族一致性
+        assert.throws(
+            () => parseCustomPatch("DOMAIN,example.com,extra-garbage", "domain", "bad-tail"),
+            /非法尾随内容/
+        );
+        assert.throws(
+            () => parseIpText("IP-CIDR,2001:db8::/32", "bad-v4"),
+            /仅允许 IPv4/
+        );
+        assert.throws(
+            () => parseIpText("IP-CIDR6,10.0.0.0/8", "bad-v6"),
+            /仅允许 IPv6/
+        );
+        assert.throws(
+            () => parseIpText("IP-CIDR,10.0.0.0/8,unexpected-flag", "bad-ip-tail"),
+            /非法尾随内容/
+        );
+
+        // CIDR 合并与差集拆分
+        assert.deepEqual(
+            mergeCidrs(["10.0.0.0/25", "10.0.0.128/25", "10.0.0.1/32"], 4),
+            ["10.0.0.0/24"],
+            "相邻与重叠 IPv4 CIDR 应合并为最小网段"
+        );
+        assert.deepEqual(
+            mergeCidrs(["2001:db8::/33", "2001:db8:8000::/33"], 6),
+            ["2001:db8::/32"],
+            "相邻 IPv6 CIDR 应合并"
+        );
+        assert.deepEqual(
+            subtractCidrs(["10.0.0.0/24"], ["10.0.0.0/25"], 4),
+            ["10.0.0.128/25"],
+            "IPv4 子网差集应精确拆分为剩余网段"
+        );
+        assert.deepEqual(
+            subtractCidrs(["10.0.0.0/25"], ["10.0.0.0/24"], 4),
+            [],
+            "IPv4 超网排除应完整删除子网"
+        );
+        assert.deepEqual(
+            subtractCidrs(["::/127", "fc00::/7"], ["::/128", "::1/128"], 6),
+            ["fc00::/7"],
+            "IPv6 差集应完整剔除 ::/127（即 ::/128 + ::1/128）并保留其余网段"
+        );
+
+        // 回环与未指定网段交集检测（含任意超网）
+        for (const bad of [
+            "0.0.0.0/8",
+            "0.0.0.0/16",
+            "0.0.0.0/32",
+            "127.0.0.0/8",
+            "127.0.0.1/32",
+            "126.0.0.0/7",
+            "::/128",
+            "::1/128",
+            "::/127",
+            "::/64",
+            "::ffff:127.0.0.1/128",
+            "::ffff:127.0.0.0/104"
+        ]) {
+            assert.equal(intersectsLoopbackOrUnspecified(bad), true, `应拦住回环/未指定网段或其超网: ${bad}`);
+            assert.ok(findLoopbackOverlap(bad), `findLoopbackOverlap(${bad}) 应返回命中网段`);
+        }
+        for (const okCidr of ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"]) {
+            assert.equal(intersectsLoopbackOrUnspecified(okCidr), false, `常规私网段不应误报回环: ${okCidr}`);
+        }
+
+        const ipIr = parseIpText(
+            [
+                "# geoip sample",
+                "10.0.0.0/8",
+                "IP-CIDR,1.1.1.5/24,no-resolve ; trailing comment",
+                "1.1.1.0/24",
+                "IP-CIDR6,2400:3200::/32",
+                "2001:0DB8:0000:0000:0000:0000:0000:0001/32",
+                "2001:DB8::/32",
+                "2001:0db8:0000:0001:0001:0001:0001:0001/128",
+                "2001:0:0:1:0:0:1:1/128"
+            ].join("\n"),
+            "test-ip"
+        );
         assert.deepEqual(ipIr.ipv4, ["1.1.1.0/24", "10.0.0.0/8"], "IPv4 CIDR 应掩码归零、去重并按数值排序");
         assert.deepEqual(
             ipIr.ipv6,
             [
                 "2001::1:0:0:1:1/128",
                 "2001:db8::/32",
-                "2001:db8:0:1:1:1:1:1/128",
                 "2400:3200::/32"
             ],
-            "IPv6 CIDR 应掩码归零、按 RFC 5952 规范压缩并排序"
+            "IPv6 CIDR 应执行区间合并（被 2001:db8::/32 覆盖的子网自动合并）、按 RFC 5952 规范压缩并排序"
         );
 
-        const patch = parseCustomPatch([
-            "+.custom-suffix.org",
-            "DOMAIN-SUFFIX,another.org",
-            "DOMAIN,single.org",
-            "HOST,host-only.org",
-            "192.168.10.0/24",
-            "IP6-CIDR,fd00::/8"
-        ].join("\n"), "auto", "test-patch");
+        const patch = parseCustomPatch(
+            [
+                "+.custom-suffix.org",
+                "DOMAIN-SUFFIX,another.org",
+                "DOMAIN,single.org",
+                "HOST,host-only.org",
+                "192.168.10.0/24",
+                "IP6-CIDR,fd00::/8"
+            ].join("\n"),
+            "auto",
+            "test-patch"
+        );
         assert.deepEqual(patch.domainSuffixes, ["another.org", "custom-suffix.org"]);
         assert.deepEqual(patch.domains, ["host-only.org", "single.org"]);
         assert.deepEqual(patch.ipv4, ["192.168.10.0/24"]);
@@ -199,10 +307,12 @@ export async function runRulesPipelineChecks() {
         const merged = mergeIR(mcx, awa, patch);
         assert.equal(countIR(merged), 10);
 
+        // 排除补丁：精确域同时移除同名后缀 + 子域排除被父后缀遮蔽告警 + IP 差集拆分
+        const shadowWarnings = [];
         const afterExclude = applyExcludePatch(
             normalizeIR({
                 domains: ["keep.io", "drop.io", "child.blocked.net"],
-                domainSuffixes: ["blocked.net", "sub.blocked.net", "keep-suffix.com"],
+                domainSuffixes: ["blocked.net", "sub.blocked.net", "keep-suffix.com", "same-name.org"],
                 ipv4: ["1.1.1.0/24", "8.8.8.0/24"],
                 ipv6: ["2001:db8::/32", "2400:3200::/32"]
             }),
@@ -210,42 +320,55 @@ export async function runRulesPipelineChecks() {
                 "# whitelist",
                 "+.blocked.net",
                 "drop.io",
-                "8.8.8.8/24",
+                "same-name.org",
+                "sub.keep-suffix.com",
+                "+.nested.keep-suffix.com",
+                "8.8.8.0/25",
                 "2001:0DB8:0000:0000::/32"
-            ].join("\n")
+            ].join("\n"),
+            { sourceName: "test-exclude", warnings: shadowWarnings }
         );
         assert.deepEqual(afterExclude.domains, ["keep.io"], "白名单应精确剔除 drop.io 与被后缀覆盖的 child.blocked.net");
-        assert.deepEqual(afterExclude.domainSuffixes, ["keep-suffix.com"], "白名单后缀应剔除目标同名及子后缀");
-        assert.deepEqual(afterExclude.ipv4, ["1.1.1.0/24"], "白名单 CIDR 应规范化后剔除 8.8.8.0/24");
-        assert.deepEqual(afterExclude.ipv6, ["2400:3200::/32"], "白名单 IPv6 CIDR 应跨写法命中 2001:db8::/32");
+        assert.deepEqual(
+            afterExclude.domainSuffixes,
+            ["keep-suffix.com"],
+            "白名单后缀应剔除目标同名及子后缀，精确域 same-name.org 应同时移除同名后缀"
+        );
+        assert.deepEqual(
+            afterExclude.ipv4,
+            ["1.1.1.0/24", "8.8.8.128/25"],
+            "白名单 IPv4 子网排除应通过 CIDR 差集拆分 8.8.8.0/24"
+        );
+        assert.deepEqual(afterExclude.ipv6, ["2400:3200::/32"], "白名单 IPv6 CIDR 应跨写法剔除 2001:db8::/32");
+        assert.equal(shadowWarnings.length, 2, "被上游父后缀 keep-suffix.com 遮蔽的精确域/子后缀排除应产生告警");
     });
 
-    check("rules-compilers: 6 种格式编译语法、QX 无 no-resolve、Surfboard cn-ip-no-resolve、Egern YAML 与 sing-box JSON", () => {
+    check("rules-compilers: 6 种格式编译、QX private-ip 自动去回环与 SINGBOX_RULE_SET_VERSION 常量", () => {
         const domainIr = normalizeIR({
             domains: ["api.sample.org"],
             domainSuffixes: ["sample.com", "yes.example"]
         });
         const ipIr = normalizeIR({
-            ipv4: ["1.1.1.0/24", "223.5.5.0/24"],
-            ipv6: ["2400:3200::/32"]
+            ipv4: ["0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "192.168.0.0/16"],
+            ipv6: ["::/127", "fc00::/7", "fe80::/10"]
         });
 
         // 1. mrs 源码文本
         const mrsDomain = compileMrsSourceText(domainIr, { type: "domain" });
         assert.equal(mrsDomain, "+.sample.com\n+.yes.example\napi.sample.org\n");
         const mrsIp = compileMrsSourceText(ipIr, { type: "ip" });
-        assert.equal(mrsIp, "1.1.1.0/24\n223.5.5.0/24\n2400:3200::/32\n");
+        assert.equal(mrsIp, "0.0.0.0/8\n10.0.0.0/8\n127.0.0.0/8\n192.168.0.0/16\n::/127\nfc00::/7\nfe80::/10\n");
 
         // 2. Surge / Surfboard RULE-SET（含 cn-ip-no-resolve 变体）
         const surgeDomain = compileSurgeList(domainIr, { id: "sample", name: "Sample" });
         assert.ok(surgeDomain.includes("DOMAIN-SUFFIX,sample.com\n"));
         assert.ok(surgeDomain.includes("DOMAIN,api.sample.org\n"));
         const surgeCnIp = compileSurgeList(ipIr, { id: "cn-ip", noResolve: false });
-        assert.ok(surgeCnIp.includes("IP-CIDR,1.1.1.0/24\n"));
+        assert.ok(surgeCnIp.includes("IP-CIDR,10.0.0.0/8\n"));
         assert.ok(!surgeCnIp.includes("no-resolve"), "cn-ip 主文件不应含 no-resolve");
         const surgeCnIpNoResolve = compileSurgeList(ipIr, { id: "cn-ip", noResolve: true });
-        assert.ok(surgeCnIpNoResolve.includes("IP-CIDR,1.1.1.0/24,no-resolve\n"), "Surfboard cn-ip-no-resolve 应带 no-resolve");
-        assert.ok(surgeCnIpNoResolve.includes("IP-CIDR6,2400:3200::/32,no-resolve\n"), "Surfboard cn-ip-no-resolve IPv6 应带 no-resolve");
+        assert.ok(surgeCnIpNoResolve.includes("IP-CIDR,10.0.0.0/8,no-resolve\n"));
+        assert.ok(surgeCnIpNoResolve.includes("IP-CIDR6,fc00::/7,no-resolve\n"));
 
         // 3. DOMAIN-SET
         const domainSet = compileDomainSet(domainIr, { id: "sample" });
@@ -254,14 +377,30 @@ export async function runRulesPipelineChecks() {
         assert.ok(!domainSet.includes("+."), "DOMAIN-SET 不应包含 +.");
         assert.throws(() => compileDomainSet(ipIr), /IP CIDR/, "DOMAIN-SET 传入 IP IR 应抛错");
 
-        // 4. Quantumult X（严禁 no-resolve）
+        // 4. Quantumult X（严禁 no-resolve，并自动剔除 0.0.0.0/8、127.0.0.0/8、::/127 等回环/未指定网段）
         const qxDomain = compileQuantumultXList(domainIr, { id: "sample", policy: "Sample" });
         assert.ok(qxDomain.includes("HOST-SUFFIX,sample.com,Sample\n"));
         assert.ok(qxDomain.includes("HOST,api.sample.org,Sample\n"));
-        const qxIp = compileQuantumultXList(ipIr, { id: "telegram-ip", policy: "Telegram", noResolve: true });
-        assert.ok(qxIp.includes("IP-CIDR,1.1.1.0/24,Telegram\n"));
-        assert.ok(qxIp.includes("IP6-CIDR,2400:3200::/32,Telegram\n"));
-        assert.ok(!qxIp.includes("no-resolve"), "Quantumult X 编译产物严禁出现 no-resolve");
+        const qxPrivateIp = compileQuantumultXList(ipIr, { id: "private-ip", policy: "direct", noResolve: true });
+        assert.ok(qxPrivateIp.includes("# Total: 4\n"), "QX private-ip 头部计数应反映剔除回环后的实际条数");
+        assert.ok(qxPrivateIp.includes("IP-CIDR,10.0.0.0/8,direct\n"));
+        assert.ok(qxPrivateIp.includes("IP-CIDR,192.168.0.0/16,direct\n"));
+        assert.ok(qxPrivateIp.includes("IP6-CIDR,fc00::/7,direct\n"));
+        assert.ok(qxPrivateIp.includes("IP6-CIDR,fe80::/10,direct\n"));
+        assert.ok(!qxPrivateIp.includes(",0.0.0.0/8,"), "QX private-ip 不应含 0.0.0.0/8");
+        assert.ok(!qxPrivateIp.includes(",127.0.0.0/8,"), "QX private-ip 不应含 127.0.0.0/8");
+        assert.ok(!qxPrivateIp.includes(",::/127,"), "QX private-ip 不应含 ::/127");
+        assert.ok(!qxPrivateIp.includes("no-resolve"), "Quantumult X 编译产物严禁出现 no-resolve");
+        assert.equal(
+            validateCompiledOutput({
+                format: "quantumult-x",
+                content: qxPrivateIp,
+                type: "ip",
+                id: "private-ip",
+                minCount: 4
+            }).valid,
+            true
+        );
 
         // 5. Egern YAML
         const egernDomain = compileEgernYaml(domainIr, { id: "sample" });
@@ -269,22 +408,24 @@ export async function runRulesPipelineChecks() {
         assert.ok(egernDomain.includes("domain_set:\n  - api.sample.org\n"));
         assert.ok(egernDomain.includes("domain_suffix_set:\n  - sample.com\n"));
         assert.ok(!egernDomain.includes("no_resolve:"), "Egern 域名规则集不应输出 no_resolve");
-        const egernIpNoResolve = compileEgernYaml(ipIr, { id: "telegram-ip", noResolve: true });
+        const egernIpNoResolve = compileEgernYaml(ipIr, { id: "private-ip", noResolve: true });
         assert.ok(egernIpNoResolve.includes("no_resolve: true\n"));
-        assert.ok(egernIpNoResolve.includes("ip_cidr_set:\n  - '1.1.1.0/24'\n") || egernIpNoResolve.includes("ip_cidr_set:\n  - 1.1.1.0/24\n"));
-        assert.ok(egernIpNoResolve.includes("ip_cidr6_set:\n  - '2400:3200::/32'\n"));
+        assert.ok(egernIpNoResolve.includes("ip_cidr6_set:\n  - '::/127'\n"));
 
         // 6. sing-box JSON
         const sbDomain = JSON.parse(compileSingBoxJson(domainIr));
-        assert.equal(sbDomain.version, 2);
+        assert.equal(sbDomain.version, SINGBOX_RULE_SET_VERSION);
+        assert.equal(SRS_VERSION, SINGBOX_RULE_SET_VERSION);
         assert.deepEqual(sbDomain.rules, [{ domain: ["api.sample.org"], domain_suffix: ["sample.com", "yes.example"] }]);
         assert.equal(sbDomain.rules[0].ip_cidr, undefined, "sing-box 域名规则集不应包含空的 ip_cidr 数组");
         const sbIp = JSON.parse(compileSingBoxJson(ipIr));
-        assert.equal(sbIp.version, 2);
-        assert.deepEqual(sbIp.rules, [{ ip_cidr: ["1.1.1.0/24", "223.5.5.0/24", "2400:3200::/32"] }]);
+        assert.equal(sbIp.version, SINGBOX_RULE_SET_VERSION);
+        assert.deepEqual(sbIp.rules, [
+            { ip_cidr: ["0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "192.168.0.0/16", "::/127", "fc00::/7", "fe80::/10"] }
+        ]);
     });
 
-    check("rules-validate: 合法产物通过、QX 回环与 no-resolve 拦截、魔数检验与安全熔断（>50% 报错）", () => {
+    check("rules-validate: 合法产物通过、全量负向用例拦截（回环超网/egern/sing-box/mrs-text/srs/LF/安全熔断）", () => {
         const domainIr = normalizeIR({
             domains: ["exact.example.com"],
             domainSuffixes: ["example.org", "example.net"]
@@ -303,27 +444,79 @@ export async function runRulesPipelineChecks() {
         assert.equal(validateCompiledOutput({ format: "egern", content: compileEgernYaml(domainIr), type: "domain", id: "t", minCount: 3 }).valid, true);
         assert.equal(validateCompiledOutput({ format: "egern", content: compileEgernYaml(ipIr, { noResolve: true }), type: "ip", id: "t", minCount: 3, noResolve: true }).valid, true);
         assert.equal(validateCompiledOutput({ format: "sing-box", content: compileSingBoxJson(domainIr), type: "domain", id: "t", minCount: 3 }).valid, true);
+        assert.equal(validateCompiledOutput({ format: "sing-box", content: compileSingBoxJson(ipIr), type: "ip", id: "t", minCount: 3 }).valid, true);
 
-        // 二进制魔数检验
+        // 二进制魔数与 .srs 版本头检验（支持 sing-box 真实 1 字节版本+zlib 与 2 字节大端版本头，拒绝错误版本）
         const fakeMrs = Buffer.concat([ZSTD_MAGIC, Buffer.alloc(16)]);
-        const fakeSrs = Buffer.concat([SRS_MAGIC, Buffer.alloc(12)]);
+        const fakeSrsRealLayout = Buffer.concat([SRS_MAGIC, Buffer.from([SRS_VERSION, 0x78, 0xda, 0x00, 0x00, 0x00])]);
+        const fakeSrsUint16Be = Buffer.concat([SRS_MAGIC, Buffer.from([0x00, SRS_VERSION, 0x00, 0x00, 0x00])]);
+        const badSrsVersion = Buffer.concat([SRS_MAGIC, Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00])]);
         assert.equal(validateCompiledOutput({ format: "mrs", content: fakeMrs, id: "t" }).valid, true);
-        assert.equal(validateCompiledOutput({ format: "srs", content: fakeSrs, id: "t" }).valid, true);
+        assert.equal(validateCompiledOutput({ format: "srs", content: fakeSrsRealLayout, id: "t" }).valid, true);
+        assert.equal(validateCompiledOutput({ format: "srs", content: fakeSrsUint16Be, id: "t" }).valid, true);
         assert.throws(() => validateCompiledOutput({ format: "mrs", content: Buffer.from("not-zstd-payload-12345"), id: "t" }), /Zstd/);
         assert.throws(() => validateCompiledOutput({ format: "srs", content: Buffer.from("not-srs-payload"), id: "t" }), /SRS/);
+        assert.throws(() => validateCompiledOutput({ format: "srs", content: badSrsVersion, id: "t" }), /版本头/);
 
-        // QX 回环与 no-resolve 拦截
+        // 末尾 LF 校验与 mrs-text 禁止注释行
         assert.throws(
-            () => validateCompiledOutput({ format: "quantumult-x", content: "IP-CIDR,127.0.0.0/8,direct\n", type: "ip", id: "bad-qx", minCount: 1 }),
-            /回环/
+            () => validateCompiledOutput({ format: "domain-set", content: ".example.com", type: "domain", id: "no-lf", minCount: 1 }),
+            /LF/
         );
         assert.throws(
-            () => validateCompiledOutput({ format: "quantumult-x", content: "IP6-CIDR,::1/128,direct\n", type: "ip", id: "bad-qx6", minCount: 1 }),
-            /回环/
+            () => validateCompiledOutput({ format: "mrs-text", content: "# comment\n+.example.com\n", type: "domain", id: "mrs-cmt", minCount: 1 }),
+            /注释行/
         );
+
+        // QX 回环超网与 no-resolve 拦截
+        for (const badLine of [
+            "IP-CIDR,127.0.0.0/8,direct\n",
+            "IP-CIDR,0.0.0.0/16,direct\n",
+            "IP-CIDR,126.0.0.0/7,direct\n",
+            "IP6-CIDR,::1/128,direct\n",
+            "IP6-CIDR,::/127,direct\n",
+            "IP6-CIDR,::ffff:127.0.0.0/104,direct\n"
+        ]) {
+            assert.throws(
+                () => validateCompiledOutput({ format: "quantumult-x", content: badLine, type: "ip", id: "bad-qx", minCount: 1 }),
+                /回环/
+            );
+        }
         assert.throws(
             () => validateCompiledOutput({ format: "quantumult-x", content: "IP-CIDR,1.1.1.0/24,direct,no-resolve\n", type: "ip", id: "bad-qx-nr", minCount: 1 }),
             /no-resolve/
+        );
+
+        // Egern 负向校验：type 不匹配与非法条目
+        assert.throws(
+            () => validateCompiledOutput({ format: "egern", content: "ip_cidr_set:\n  - '1.1.1.0/24'\n", type: "domain", id: "bad-egern-type", minCount: 1 }),
+            /不应包含键 ip_cidr_set/
+        );
+        assert.throws(
+            () => validateCompiledOutput({ format: "egern", content: "domain_set:\n  - 127.0.0.1\n", type: "domain", id: "bad-egern-dom", minCount: 1 }),
+            /非法域名/
+        );
+        assert.throws(
+            () => validateCompiledOutput({ format: "egern", content: "ip_cidr_set:\n  - '2001:db8::/32'\n", type: "ip", id: "bad-egern-v4", minCount: 1 }),
+            /非法 IPv4 CIDR/
+        );
+
+        // sing-box 负向校验：type 不匹配、非字符串元素、非法域名/CIDR
+        assert.throws(
+            () => validateCompiledOutput({ format: "sing-box", content: '{"version":2,"rules":[{"ip_cidr":["1.1.1.0/24"]}]}\n', type: "domain", id: "bad-sb-type", minCount: 1 }),
+            /未预期字段: ip_cidr/
+        );
+        assert.throws(
+            () => validateCompiledOutput({ format: "sing-box", content: '{"version":2,"rules":[{"domain":[123]}]}\n', type: "domain", id: "bad-sb-elem", minCount: 1 }),
+            /必须为字符串/
+        );
+        assert.throws(
+            () => validateCompiledOutput({ format: "sing-box", content: '{"version":2,"rules":[{"domain":["127.0.0.1"]}]}\n', type: "domain", id: "bad-sb-dom", minCount: 1 }),
+            /非法域名/
+        );
+        assert.throws(
+            () => validateCompiledOutput({ format: "sing-box", content: '{"version":2,"rules":[{"ip_cidr":["not-a-cidr"]}]}\n', type: "ip", id: "bad-sb-cidr", minCount: 1 }),
+            /非法 CIDR/
         );
 
         // minCount 门槛拦截
@@ -332,9 +525,9 @@ export async function runRulesPipelineChecks() {
             /低于最小门槛/
         );
 
-        // 熔断校验（<=50% 通过，>50% 报错，归零报错）
-        const gateOk = checkSafetyGate({ cn: 50, ads: 100 }, { cn: 100, ads: 100 }, { maxDropRatio: 0.5 });
-        assert.equal(gateOk.ok, true, "恰好下降 50% 不应触发熔断");
+        // 熔断校验（<=50% 通过，>50% 报错，归零报错，意外消失报错，高基数暴增 >3x 报错，低基数扩容放行）
+        const gateOk = checkSafetyGate({ cn: 50, ads: 100, small: 40 }, { cn: 100, ads: 100, small: 10 }, { maxDropRatio: 0.5 });
+        assert.equal(gateOk.ok, true, "恰好下降 50% 与低基数(<50)正常扩容不应触发熔断");
         assert.throws(
             () => checkSafetyGate({ cn: 49, ads: 100 }, { cn: 100, ads: 100 }, { maxDropRatio: 0.5 }),
             /安全熔断/
@@ -343,6 +536,120 @@ export async function runRulesPipelineChecks() {
             () => checkSafetyGate({ cn: 0 }, { cn: 100 }, { maxDropRatio: 0.5 }),
             /安全熔断/
         );
+        assert.throws(
+            () => checkSafetyGate({ cn: 100 }, { cn: 100, ads: 100 }, { maxDropRatio: 0.5 }),
+            /意外消失/
+        );
+        assert.throws(
+            () => checkSafetyGate({ ads: 301 }, { ads: 100 }, { maxDropRatio: 0.5, maxGrowthMultiplier: 3, minGrowthBaseline: 50 }),
+            /异常暴增/
+        );
+    });
+
+    check("rules-sync-fixture: sync.mjs 本地离线 fixture 干跑、skip-binary formats 一致性与去回环验证", () => {
+        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "proxy-rule-sync-fixture-"));
+        try {
+            const upDir = path.join(tmpRoot, "upstreams");
+            const customDir = path.join(tmpRoot, "custom");
+            const outDir = path.join(tmpRoot, "out");
+            fs.mkdirSync(upDir, { recursive: true });
+            fs.mkdirSync(path.join(customDir, "extra"), { recursive: true });
+            fs.mkdirSync(path.join(customDir, "exclude"), { recursive: true });
+
+            fs.writeFileSync(
+                path.join(upDir, "sample-domain.list"),
+                "+.example.com\n+.sub.example.com\napi.example.org\n",
+                "utf8"
+            );
+            fs.writeFileSync(
+                path.join(upDir, "private-ip.list"),
+                "0.0.0.0/8\n10.0.0.0/8\n127.0.0.0/8\n192.168.0.0/16\n::/127\nfc00::/7\n",
+                "utf8"
+            );
+            fs.writeFileSync(
+                path.join(customDir, "exclude", "sample-domain.txt"),
+                "child.example.com\n",
+                "utf8"
+            );
+
+            const manifestPath = path.join(tmpRoot, "manifest.json");
+            fs.writeFileSync(
+                manifestPath,
+                JSON.stringify(
+                    {
+                        targetBranch: "rules",
+                        cdnBase: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules",
+                        customDir,
+                        upstreams: {
+                            localMcx: {
+                                name: "local-mcx",
+                                baseUrl: pathToFileURL(upDir).href,
+                                format: "metacubex-list"
+                            }
+                        },
+                        rulesets: [
+                            {
+                                id: "sample-domain",
+                                name: "Sample Domain",
+                                type: "domain",
+                                upstream: "localMcx",
+                                sourcePath: "sample-domain.list",
+                                formats: ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+                                minCount: 2
+                            },
+                            {
+                                id: "private-ip",
+                                name: "Private IP",
+                                type: "ip",
+                                upstream: "localMcx",
+                                sourcePath: "private-ip.list",
+                                noResolve: true,
+                                formats: ["mrs", "surge", "quantumult-x", "egern", "sing-box"],
+                                minCount: 3
+                            }
+                        ]
+                    },
+                    null,
+                    2
+                ),
+                "utf8"
+            );
+
+            execFileSync(
+                process.execPath,
+                [
+                    path.join(ROOT, "scripts/rules/sync.mjs"),
+                    "--manifest",
+                    manifestPath,
+                    "--out",
+                    outDir,
+                    "--skip-binary"
+                ],
+                { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
+            );
+
+            const metadata = JSON.parse(fs.readFileSync(path.join(outDir, "metadata.json"), "utf8"));
+            assert.equal(metadata.binaryCompiled, false);
+            assert.deepEqual(
+                metadata.rulesets["sample-domain"].formats,
+                ["surge", "domain-set", "quantumult-x", "egern"],
+                "--skip-binary 时 metadata.formats 不应包含未生成的 mrs / sing-box"
+            );
+            assert.deepEqual(
+                metadata.rulesets["private-ip"].formats,
+                ["surge", "quantumult-x", "egern"]
+            );
+            assert.equal(metadata.diagnostics.warningCount, 1, "被父后缀遮蔽的子域排除应记录到 diagnostics.warningCount");
+
+            const qxPrivate = fs.readFileSync(path.join(outDir, "quantumult-x", "private-ip.list"), "utf8");
+            assert.ok(qxPrivate.includes("IP-CIDR,10.0.0.0/8,private-ip\n"));
+            assert.ok(qxPrivate.includes("IP6-CIDR,fc00::/7,private-ip\n"));
+            assert.ok(!qxPrivate.includes(",127.0.0.0/8,"));
+            assert.ok(!qxPrivate.includes(",0.0.0.0/8,"));
+            assert.ok(!qxPrivate.includes(",::/127,"));
+        } finally {
+            fs.rmSync(tmpRoot, { recursive: true, force: true });
+        }
     });
 
     check("rules-custom-patches: rules/custom/{extra,exclude}/*.txt 命名合法且可被无误解析", () => {
@@ -370,12 +677,13 @@ export async function runRulesPipelineChecks() {
         }
     });
 
-    check("rules-syntax: scripts/rules/*.mjs 全部通过 node --check 语法校验", () => {
+    check("rules-syntax: scripts/rules/*.mjs 与 scripts/check-urls.mjs 全部通过 node --check 语法校验", () => {
         for (const rel of [
             "scripts/rules/parsers.mjs",
             "scripts/rules/compilers.mjs",
             "scripts/rules/validate.mjs",
-            "scripts/rules/sync.mjs"
+            "scripts/rules/sync.mjs",
+            "scripts/check-urls.mjs"
         ]) {
             execFileSync(process.execPath, ["--check", path.join(ROOT, rel)], {
                 encoding: "utf8",

@@ -3,7 +3,9 @@
  * 将统一 IR 确定性编译为 mrs、surge、domain-set、quantumult-x、egern、sing-box 六种格式（UTF-8 无 BOM、纯 LF）。
  */
 
-import { countIR } from "./parsers.mjs";
+import { countIR, LOOPBACK_AND_UNSPECIFIED_CIDRS, subtractCidrs } from "./parsers.mjs";
+
+export const SINGBOX_RULE_SET_VERSION = 2;
 
 const YAML_NEEDS_QUOTE_RE =
     /^(?:y|yes|n|no|true|false|on|off|null|~|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/i;
@@ -110,11 +112,26 @@ export function compileDomainSet(ir, options = {}) {
 /**
  * 编译为 Quantumult X 原生 `[filter_remote]` 列表（`opt-parser=false`）。
  * 使用 `HOST` / `HOST-SUFFIX` / `IP-CIDR` / `IP6-CIDR` 三段式语法（由 `force-policy` 统一接管策略），
- * 严禁输出 `no-resolve`。
+ * 严禁输出 `no-resolve`；默认通过 CIDR 差集剔除全部回环与未指定网段（含 `::/127` 等超网）。
  */
 export function compileQuantumultXList(ir, options = {}) {
     const policy = String(options.policy || options.id || "proxy").trim();
-    const total = countIR(ir);
+    const stripLoopback = options.stripLoopback !== false;
+
+    const ipv4 =
+        stripLoopback && (ir.ipv4?.length || 0) > 0
+            ? subtractCidrs(ir.ipv4, LOOPBACK_AND_UNSPECIFIED_CIDRS.ipv4, 4)
+            : ir.ipv4 || [];
+    const ipv6 =
+        stripLoopback && (ir.ipv6?.length || 0) > 0
+            ? subtractCidrs(ir.ipv6, LOOPBACK_AND_UNSPECIFIED_CIDRS.ipv6, 6)
+            : ir.ipv6 || [];
+
+    const total =
+        (ir.domainSuffixes?.length || 0) +
+        (ir.domains?.length || 0) +
+        ipv4.length +
+        ipv6.length;
     const lines = buildHeaderLines(options, total);
 
     for (const suffix of ir.domainSuffixes || []) {
@@ -123,10 +140,10 @@ export function compileQuantumultXList(ir, options = {}) {
     for (const domain of ir.domains || []) {
         lines.push(`HOST,${domain},${policy}`);
     }
-    for (const cidr of ir.ipv4 || []) {
+    for (const cidr of ipv4) {
         lines.push(`IP-CIDR,${cidr},${policy}`);
     }
-    for (const cidr of ir.ipv6 || []) {
+    for (const cidr of ipv6) {
         lines.push(`IP6-CIDR,${cidr},${policy}`);
     }
 
@@ -196,7 +213,7 @@ export function compileSingBoxJson(ir) {
     }
 
     const payload = {
-        version: 2,
+        version: SINGBOX_RULE_SET_VERSION,
         rules: Object.keys(rule).length > 0 ? [rule] : []
     };
 

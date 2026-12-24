@@ -210,7 +210,14 @@ const concordJs = readUtf8("clients/Concord/ConcordRule.js");
 const FLAG_COMMIT_SHA = "645795fc97c0e90b57fd2796653b79428e2a5cec";
 const FLAG_ICON_BASE =
     `https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@${FLAG_COMMIT_SHA}/circle/128`;
-const QX_PARSER_SHA = "d360c3ad28f11686f13ae9fe3d377a84c76bc08f";
+const QURE_ICON_SHA = "4ec0bc969be9b0c12356f483a069cf02f9806c23";
+const QURE_ICON_BASE =
+    `https://cdn.jsdmirror.com/gh/Koolson/Qure@${QURE_ICON_SHA}/IconSet/Color`;
+const QX_PARSER_SHA = "a1b1abb361b2f8b809cbba9da46e4cffccb0e27a";
+const BUSINESS_GROUP_ORDER = [
+    "AI", "Apple", "GitHub", "Google", "Microsoft", "PayPal",
+    "Spotify", "Steam", "Telegram", "TikTok", "TV", "X", "YouTube"
+];
 const CORE_FLAG_CODES = ["hk", "jp", "sg", "tw", "us"];
 const CORE_REGION_NAMES = { HK: "香港", JP: "日本", SG: "新加坡", TW: "台湾", US: "美国" };
 const REGION_ORDER = [
@@ -231,13 +238,24 @@ function assertCirclePngFlags(content, client) {
         !content.includes("country-flag-collection@main"),
         `${client} 国旗图标应锁定 SHA ${FLAG_COMMIT_SHA}，不应使用漂移的 @main`
     );
+    assert.ok(
+        !content.includes("Koolson/Qure@master"),
+        `${client} Qure 图标应锁定 SHA ${QURE_ICON_SHA}，不应使用漂移的 @master`
+    );
+    for (const m of content.matchAll(/Koolson\/Qure@([^/\s"'`]+)/g)) {
+        assert.equal(
+            m[1],
+            QURE_ICON_SHA,
+            `${client} Qure 图标引用未锁定 SHA ${QURE_ICON_SHA}: Koolson/Qure@${m[1]}`
+        );
+    }
     for (const code of CORE_FLAG_CODES) {
         assert.ok(
             content.includes(`${FLAG_ICON_BASE}/${code}.png`),
             `${client} 缺少锁定 SHA 的 ${code}.png 地区图标`
         );
         assert.ok(
-            !content.includes(`Koolson/Qure@master/IconSet/Color/${code.toUpperCase()}.png`),
+            !content.includes(`${QURE_ICON_BASE}/${code.toUpperCase()}.png`),
             `${client} 地区图标不应使用 Qure ${code.toUpperCase()}.png`
         );
     }
@@ -287,8 +305,9 @@ function assertOrderedRuleNeedles(section, entries, client) {
 function assertMrsRuleSets(providersSet, rulesList, client) {
     const referenced = new Set();
     for (const rule of rulesList) {
-        const m = /\bRULE-SET,([^,]+),/.exec(rule);
-        if (m) referenced.add(m[1].trim());
+        for (const m of rule.matchAll(/\bRULE-SET,([^,)]+)/g)) {
+            referenced.add(m[1].trim());
+        }
     }
     for (const name of MRS_CORE_RULE_SETS) {
         assert.ok(providersSet.has(name), `${client} 缺少核心 rule-provider: ${name}`);
@@ -411,12 +430,11 @@ function assertScriptCrossReferences(out, label, extraBuiltins = []) {
     );
 
     for (const rule of out.rules) {
-        const parts = rule.split(",");
-        const rsIdx = parts.indexOf("RULE-SET");
-        if (rsIdx !== -1) {
-            const rsName = parts[rsIdx + 1];
-            assert.ok(providers.has(rsName), `${label} rules 规则集缺失: ${rsName}`);
+        for (const m of rule.matchAll(/\bRULE-SET,([^,)]+)/g)) {
+            const rsName = m[1].trim();
+            assert.ok(providers.has(rsName), `${label} rules 规则集缺失: ${rsName} (${rule})`);
         }
+        const parts = rule.split(",");
         const tail = parts.filter(part => part !== "no-resolve" && part !== "src");
         const target = tail[tail.length - 1];
         assert.ok(groups.has(target) || builtins.has(target), `${label} 规则目标缺失: ${target} (${rule})`);
@@ -553,6 +571,7 @@ function assertScriptCrossReferences(out, label, extraBuiltins = []) {
         "+.msftconnecttest.com",
         "+.msftncsi.com",
         "lancache.steamcontent.com",
+        "+.3gppnetwork.org",
         "+.ntp.org",
         "time.windows.com",
         "time.apple.com",
@@ -655,7 +674,10 @@ export {
     EXPECTED_SNIFFER_SKIP_DST_ADDRESS,
     FLAG_COMMIT_SHA,
     FLAG_ICON_BASE,
+    QURE_ICON_SHA,
+    QURE_ICON_BASE,
     QX_PARSER_SHA,
+    BUSINESS_GROUP_ORDER,
     CORE_FLAG_CODES,
     CORE_REGION_NAMES,
     REGION_ORDER,

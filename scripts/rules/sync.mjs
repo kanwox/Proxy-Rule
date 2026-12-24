@@ -6,7 +6,7 @@
  *   node scripts/rules/sync.mjs --out <dir> [--mihomo <path>] [--sing-box <path>] [--skip-binary] [--prev-metadata <path>] [--manifest <path>]
  */
 
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+    SINGBOX_RULE_SET_VERSION,
     compileDomainSet,
     compileEgernYaml,
     compileMrsSourceText,
@@ -34,6 +35,58 @@ import { checkSafetyGate, validateCompiledOutput } from "./validate.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const USER_AGENT = "Proxy-Rule-Builder (+https://github.com/kanwox/Proxy-Rule)";
 const HTML_BODY_RE = /^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<title\b)/i;
+const FETCH_CONCURRENCY = 6;
+const BINARY_COMPILE_CONCURRENCY = 4;
+
+function execFileAsync(file, args, options = {}) {
+    return new Promise((resolve, reject) => {
+        execFile(file, args, { maxBuffer: 16 * 1024 * 1024, ...options }, (err, stdout, stderr) => {
+            if (err) {
+                const detail = [stderr, stdout].map(s => String(s || "").trim()).filter(Boolean).join("\n");
+                const wrapped = new Error(
+                    `${path.basename(file)} ${args.join(" ")} 执行失败（exit=${err.code ?? "unknown"}）` +
+                        (detail ? `:\n${detail}` : `: ${err.message}`)
+                );
+                wrapped.cause = err;
+                wrapped.stderr = stderr;
+                wrapped.stdout = stdout;
+                reject(wrapped);
+                return;
+            }
+            resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
+        });
+    });
+}
+
+async function runWithConcurrency(items, concurrency, worker) {
+    const results = new Array(items.length);
+    let nextIndex = 0;
+    const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (nextIndex < items.length) {
+            const current = nextIndex++;
+            results[current] = await worker(items[current], current);
+        }
+    });
+    await Promise.all(workers);
+    return results;
+}
+
+function isDangerousOutPath(targetPath) {
+    const resolved = path.resolve(targetPath);
+    const parsed = path.parse(resolved);
+    const dangerous = new Set([
+        parsed.root,
+        ROOT,
+        process.cwd(),
+        os.homedir(),
+        path.resolve(os.tmpdir()),
+        "/tmp",
+        "/var",
+        "/etc",
+        "/usr"
+    ]);
+    return dangerous.has(resolved);
+}
 
 function parseArgs(argv) {
     const args = {
@@ -61,7 +114,7 @@ function parseArgs(argv) {
             args.manifest = argv[++i] || args.manifest;
         } else if (flag === "--help" || flag === "-h") {
             console.log(
-                "用法: node scripts/rules/sync.mjs --out <dir> [--mihomo <path>] [--sing-box <path>] [--skip-binary] [--prev-metadata <path>]"
+                "用法: node scripts/rules/sync.mjs --out <dir> [--mihomo <path>] [--sing-box <path>] [--skip-binary] [--prev-metadata <path>] [--manifest <path>]"
             );
             process.exit(0);
         } else {
@@ -74,14 +127,8 @@ function parseArgs(argv) {
     }
 
     args.out = path.resolve(process.cwd(), args.out);
-    const dangerousOutPaths = new Set([
-        path.parse(args.out).root,
-        ROOT,
-        process.cwd(),
-        os.homedir()
-    ]);
-    if (dangerousOutPaths.has(args.out)) {
-        throw new Error(`拒绝使用危险输出目录（将被清空）：${args.out}`);
+    if (isDangerousOutPath(args.out)) {
+        throw new Error(`拒绝使用危险输出目录（将被替换清空）：${args.out}`);
     }
     args.manifest = path.resolve(process.cwd(), args.manifest);
     if (args.prevMetadata) {
@@ -91,8 +138,20 @@ function parseArgs(argv) {
 }
 
 async function fetchTextWithRetry(url, { retries = 3, timeoutMs = 30000 } = {}) {
+    if (url.startsWith("file://")) {
+        const text = fs.readFileSync(fileURLToPath(url), "utf8");
+        if (!text.trim()) {
+            throw new Error(`本地规则源为空 (${url})`);
+        }
+        if (HTML_BODY_RE.test(text)) {
+            throw new Error(`本地规则源为 HTML 页面而非规则文本 (${url})`);
+        }
+        return text;
+    }
+
     let lastError = null;
     for (let attempt = 1; attempt <= retries; attempt++) {
+        let shouldBreak = false;
         try {
             const res = await fetch(url, {
                 method: "GET",
@@ -103,20 +162,30 @@ async function fetchTextWithRetry(url, { retries = 3, timeoutMs = 30000 } = {}) 
             if (!res.ok) {
                 await res.body?.cancel?.();
                 lastError = new Error(`HTTP ${res.status}`);
+                if (res.status === 404 || res.status === 410) {
+                    shouldBreak = true;
+                }
             } else {
-                const text = await res.text();
-                if (!text.trim()) {
-                    lastError = new Error("上游响应为空");
-                } else if (HTML_BODY_RE.test(text)) {
-                    lastError = new Error("上游返回 HTML 页面而非规则文本");
+                const contentType = (res.headers.get("content-type") || "").toLowerCase();
+                if (contentType.includes("text/html") || contentType.includes("application/xhtml+xml")) {
+                    await res.body?.cancel?.();
+                    lastError = new Error(`上游返回非规则 Content-Type (${contentType})`);
                 } else {
-                    return text;
+                    const text = await res.text();
+                    if (!text.trim()) {
+                        lastError = new Error("上游响应为空");
+                    } else if (HTML_BODY_RE.test(text)) {
+                        lastError = new Error("上游返回 HTML 页面而非规则文本");
+                    } else {
+                        return text;
+                    }
                 }
             }
         } catch (err) {
             lastError = err;
         }
 
+        if (shouldBreak) break;
         if (attempt < retries) {
             const delayMs = attempt * 1500;
             await new Promise(resolve => setTimeout(resolve, delayMs));
@@ -139,6 +208,11 @@ function resolveUpstreamUrl(manifest, ruleset) {
     throw new Error(`规则集 ${ruleset.id} 无法解析上游 URL`);
 }
 
+function resolveUpstreamFormat(manifest, ruleset) {
+    const upstream = manifest.upstreams?.[ruleset.upstream];
+    return upstream?.format || "generic";
+}
+
 function sha256(data) {
     return crypto.createHash("sha256").update(data).digest("hex");
 }
@@ -152,14 +226,55 @@ function readOptionalPatch(customDir, subDir, id, type) {
     const patchPath = path.join(customDir, subDir, `${id}.txt`);
     if (!fs.existsSync(patchPath)) return null;
     const text = fs.readFileSync(patchPath, "utf8");
-    const ir = parseCustomPatch(text, type, path.relative(ROOT, patchPath));
-    return countIR(ir) > 0 ? ir : null;
+    const relLabel = path.relative(ROOT, patchPath) || patchPath;
+    const ir = parseCustomPatch(text, type, relLabel);
+    const total = countIR(ir);
+    return total > 0 ? { ir, count: total, sourceName: relLabel } : null;
 }
 
 function loadPreviousMetadata(prevPath) {
     if (!prevPath || !fs.existsSync(prevPath)) return null;
     const raw = fs.readFileSync(prevPath, "utf8");
     return JSON.parse(raw);
+}
+
+async function detectToolVersion(bin, versionArgs) {
+    try {
+        const { stdout, stderr } = await execFileAsync(bin, versionArgs);
+        const firstLine = `${stdout}\n${stderr}`
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .find(Boolean);
+        return firstLine || "unknown";
+    } catch {
+        return "unknown";
+    }
+}
+
+function replaceDirectoryAtomically(stagingDir, outDir) {
+    const parentDir = path.dirname(outDir);
+    fs.mkdirSync(parentDir, { recursive: true });
+
+    const backupDir = path.join(
+        parentDir,
+        `.${path.basename(outDir)}.bak-${process.pid}-${Date.now()}`
+    );
+    const hadExisting = fs.existsSync(outDir);
+
+    if (hadExisting) {
+        fs.renameSync(outDir, backupDir);
+    }
+    try {
+        fs.renameSync(stagingDir, outDir);
+    } catch (err) {
+        if (hadExisting && fs.existsSync(backupDir) && !fs.existsSync(outDir)) {
+            fs.renameSync(backupDir, outDir);
+        }
+        throw err;
+    }
+    if (hadExisting) {
+        fs.rmSync(backupDir, { recursive: true, force: true });
+    }
 }
 
 function buildRulesBranchReadme(manifest, metadata) {
@@ -187,7 +302,7 @@ function buildRulesBranchReadme(manifest, metadata) {
         "| `domain-set/<id>.list` | 原生 DOMAIN-SET | Surge、Surfboard、Shadowrocket |",
         "| `quantumult-x/<id>.list` | Quantumult X 原生列表（`opt-parser=false`） | Quantumult X |",
         "| `egern/<id>.yaml` | Egern 标准 YAML 规则集 | Egern |",
-        "| `sing-box/{domain,ip}/<id>.srs` | sing-box SRS 二进制（`version: 2`） | sing-box |",
+        `| \`sing-box/{domain,ip}/<id>.srs\` | sing-box SRS 二进制（\`version: ${SINGBOX_RULE_SET_VERSION}\`） | sing-box |`,
         "",
         "## 规则集清单",
         "",
@@ -202,7 +317,7 @@ function buildRulesBranchReadme(manifest, metadata) {
                 ? `suffix=${info.counts.domainSuffixes}, exact=${info.counts.domains}`
                 : `ipv4=${info.counts.ipv4}, ipv6=${info.counts.ipv6}`;
         lines.push(
-            `| \`${rs.id}\` | \`${rs.type}\` | ${info.count} | ${detail} | ${rs.formats.map(f => `\`${f}\``).join(", ")} |`
+            `| \`${rs.id}\` | \`${rs.type}\` | ${info.count} | ${detail} | ${info.formats.map(f => `\`${f}\``).join(", ")} |`
         );
     }
 
@@ -210,7 +325,7 @@ function buildRulesBranchReadme(manifest, metadata) {
     return `${lines.join("\n")}`;
 }
 
-function writeGithubStepSummary(manifest, metadata, safetyResult) {
+function writeGithubStepSummary(manifest, metadata, safetyResult, diagnostics) {
     const summaryFile = process.env.GITHUB_STEP_SUMMARY;
     if (!summaryFile) return;
 
@@ -222,10 +337,21 @@ function writeGithubStepSummary(manifest, metadata, safetyResult) {
         `- **二进制编译**：${metadata.binaryCompiled ? "已完成（`.mrs` + `.srs`）" : "已跳过（`--skip-binary`）"}`,
         `- **内容哈希**：\`${metadata.contentHash}\``,
         `- **熔断校验**：通过（已对比 ${safetyResult.checked} 个历史规则集）`,
+        `- **剪枝与合并**：剪除子后缀 ${diagnostics.pruneStats.prunedSubSuffixes}、剪除冗余精确域 ${diagnostics.pruneStats.prunedDomains}、合并 IPv4 ${diagnostics.pruneStats.mergedIpv4}、合并 IPv6 ${diagnostics.pruneStats.mergedIpv6}`,
+        `- **自定义补丁**：追加 ${diagnostics.patchStats.extraFiles} 文件（${diagnostics.patchStats.extraEntries} 条）、排除 ${diagnostics.patchStats.excludeFiles} 文件（${diagnostics.patchStats.excludeEntries} 条）`
+    ];
+
+    if (metadata.tools) {
+        lines.push(
+            `- **编译工具**：\`mihomo=${metadata.tools.mihomo}\` · \`sing-box=${metadata.tools.singBox}\``
+        );
+    }
+
+    lines.push(
         "",
         "| ID | 类型 | 条目数 | 较上次变化 | 格式数 |",
         "| --- | --- | ---: | ---: | ---: |"
-    ];
+    );
 
     for (const rs of manifest.rulesets) {
         const info = metadata.rulesets[rs.id];
@@ -236,8 +362,15 @@ function writeGithubStepSummary(manifest, metadata, safetyResult) {
                   ? `+${info.delta}`
                   : `${info.delta}`;
         lines.push(
-            `| \`${rs.id}\` | \`${rs.type}\` | ${info.count} | ${deltaStr} | ${rs.formats.length} |`
+            `| \`${rs.id}\` | \`${rs.type}\` | ${info.count} | ${deltaStr} | ${info.formats.length} |`
         );
+    }
+
+    if (diagnostics.warnings.length > 0) {
+        lines.push("", "### 解析与补丁告警", "");
+        for (const warn of diagnostics.warnings) {
+            lines.push(`- ${warn}`);
+        }
     }
 
     lines.push("");
@@ -247,14 +380,31 @@ function writeGithubStepSummary(manifest, metadata, safetyResult) {
 async function main() {
     const args = parseArgs(process.argv.slice(2));
     const manifest = JSON.parse(fs.readFileSync(args.manifest, "utf8"));
-    const customDir = path.resolve(ROOT, manifest.customDir || "rules/custom");
+    const manifestDir = path.dirname(args.manifest);
+    const customDir = manifest.customDir
+        ? path.resolve(path.isAbsolute(manifest.customDir) ? manifest.customDir : ROOT, manifest.customDir)
+        : path.resolve(manifestDir, "custom");
     const prevMetadata = loadPreviousMetadata(args.prevMetadata);
 
     if (!Array.isArray(manifest.rulesets) || manifest.rulesets.length === 0) {
         throw new Error("manifest.json 中缺少有效的 rulesets 列表");
     }
 
-    // 1. 收集并并发拉取所有原子上游 URL
+    const warnings = [];
+    const pruneStats = {
+        prunedSubSuffixes: 0,
+        prunedDomains: 0,
+        mergedIpv4: 0,
+        mergedIpv6: 0
+    };
+    const patchStats = {
+        extraFiles: 0,
+        extraEntries: 0,
+        excludeFiles: 0,
+        excludeEntries: 0
+    };
+
+    // 1. 收集并按受控并发池拉取所有原子上游 URL
     const atomicRulesets = manifest.rulesets.filter(rs => !Array.isArray(rs.compose));
     const composedRulesets = manifest.rulesets.filter(rs => Array.isArray(rs.compose));
 
@@ -266,29 +416,41 @@ async function main() {
         rulesetUrlMap.set(rs.id, url);
     }
 
-    console.log(`[sync] 准备拉取 ${urlSet.size} 个上游规则文件（共 ${manifest.rulesets.length} 个规则集）...`);
-    const fetchedTexts = new Map();
-    await Promise.all(
-        [...urlSet].map(async url => {
-            const text = await fetchTextWithRetry(url);
-            fetchedTexts.set(url, text);
-        })
+    console.log(
+        `[sync] 准备拉取 ${urlSet.size} 个上游规则文件（共 ${manifest.rulesets.length} 个规则集，并发 ${FETCH_CONCURRENCY}）...`
     );
+    const fetchedTexts = new Map();
+    await runWithConcurrency([...urlSet], FETCH_CONCURRENCY, async url => {
+        const text = await fetchTextWithRetry(url);
+        fetchedTexts.set(url, text);
+    });
     console.log(`[sync] 上游拉取完成。`);
 
-    // 2. 构建所有原子规则集 IR（叠加 extra 与 exclude 补丁）
+    // 2. 构建所有原子规则集 IR（按 upstream.format 解析并叠加 extra/exclude 补丁）
     const irMap = new Map();
     for (const rs of atomicRulesets) {
         const url = rulesetUrlMap.get(rs.id);
-        let ir = parseRulesetText(fetchedTexts.get(url), rs.type, rs.id);
+        const format = resolveUpstreamFormat(manifest, rs);
+        let ir = parseRulesetText(fetchedTexts.get(url), rs.type, rs.id, {
+            format,
+            warnings,
+            stats: pruneStats
+        });
 
-        const extraIR = readOptionalPatch(customDir, "extra", rs.id, rs.type);
-        if (extraIR) {
-            ir = mergeIR(ir, extraIR);
+        const extraPatch = readOptionalPatch(customDir, "extra", rs.id, rs.type);
+        if (extraPatch) {
+            patchStats.extraFiles += 1;
+            patchStats.extraEntries += extraPatch.count;
+            ir = mergeIR(ir, extraPatch.ir);
         }
-        const excludeIR = readOptionalPatch(customDir, "exclude", rs.id, rs.type);
-        if (excludeIR) {
-            ir = applyExcludePatch(ir, excludeIR);
+        const excludePatch = readOptionalPatch(customDir, "exclude", rs.id, rs.type);
+        if (excludePatch) {
+            patchStats.excludeFiles += 1;
+            patchStats.excludeEntries += excludePatch.count;
+            ir = applyExcludePatch(ir, excludePatch.ir, {
+                sourceName: excludePatch.sourceName,
+                warnings
+            });
         }
         ir = normalizeIR(ir);
         irMap.set(rs.id, ir);
@@ -305,13 +467,20 @@ async function main() {
         });
         let ir = mergeIR(...parts);
 
-        const extraIR = readOptionalPatch(customDir, "extra", rs.id, rs.type);
-        if (extraIR) {
-            ir = mergeIR(ir, extraIR);
+        const extraPatch = readOptionalPatch(customDir, "extra", rs.id, rs.type);
+        if (extraPatch) {
+            patchStats.extraFiles += 1;
+            patchStats.extraEntries += extraPatch.count;
+            ir = mergeIR(ir, extraPatch.ir);
         }
-        const excludeIR = readOptionalPatch(customDir, "exclude", rs.id, rs.type);
-        if (excludeIR) {
-            ir = applyExcludePatch(ir, excludeIR);
+        const excludePatch = readOptionalPatch(customDir, "exclude", rs.id, rs.type);
+        if (excludePatch) {
+            patchStats.excludeFiles += 1;
+            patchStats.excludeEntries += excludePatch.count;
+            ir = applyExcludePatch(ir, excludePatch.ir, {
+                sourceName: excludePatch.sourceName,
+                warnings
+            });
         }
         ir = normalizeIR(ir);
         irMap.set(rs.id, ir);
@@ -328,28 +497,44 @@ async function main() {
         currentCounts[rs.id] = count;
     }
 
-    const maxDropRatio = manifest.safetyGate?.maxDropRatio ?? 0.5;
-    const safetyResult = checkSafetyGate(currentCounts, prevMetadata, { maxDropRatio });
+    const safetyResult = checkSafetyGate(currentCounts, prevMetadata, {
+        maxDropRatio: manifest.safetyGate?.maxDropRatio ?? 0.5,
+        maxGrowthMultiplier: manifest.safetyGate?.maxGrowthMultiplier ?? 3,
+        minGrowthBaseline: manifest.safetyGate?.minGrowthBaseline ?? 50
+    });
     console.log(`[sync] 熔断校验通过（历史对比项: ${safetyResult.checked}）。`);
 
-    // 5. 清空并重建输出目录
-    fs.rmSync(args.out, { recursive: true, force: true });
-    fs.mkdirSync(args.out, { recursive: true });
-
+    // 5. 在同父目录的临时 staging 目录完成全部编译与校验，再原子替换 --out
+    const outParent = path.dirname(args.out);
+    fs.mkdirSync(outParent, { recursive: true });
+    const stagingDir = fs.mkdtempSync(path.join(outParent, `.${path.basename(args.out)}.stage-`));
     const tmpCompileDir = fs.mkdtempSync(path.join(os.tmpdir(), "proxy-rule-compile-"));
-    const fileDigests = new Map();
-    const rulesetsMetadata = {};
 
+    const fileDigests = new Map();
+    const rulesetFileLists = new Map();
+    const rulesetActualFormats = new Map();
+    const binaryJobs = [];
+
+    const tools = !args.skipBinary
+        ? {
+              mihomo: await detectToolVersion(args.mihomo, ["-v"]),
+              singBox: await detectToolVersion(args.singBox, ["version"])
+          }
+        : null;
+
+    let stagingCommitted = false;
     try {
         for (const rs of manifest.rulesets) {
             const ir = irMap.get(rs.id);
-            const totalCount = countIR(ir);
             const noResolve = Boolean(rs.noResolve);
             const formats = new Set(rs.formats || []);
             const generatedFiles = [];
+            const actualFormats = [];
+            rulesetFileLists.set(rs.id, generatedFiles);
+            rulesetActualFormats.set(rs.id, actualFormats);
 
             const recordFile = (relPath, data) => {
-                const fullPath = path.join(args.out, relPath);
+                const fullPath = path.join(stagingDir, relPath);
                 writeFileEnsureDir(fullPath, data);
                 const posixRel = relPath.split(path.sep).join("/");
                 fileDigests.set(posixRel, sha256(data));
@@ -367,6 +552,7 @@ async function main() {
                     noResolve
                 });
                 recordFile(path.join("surge", `${rs.id}.list`), text);
+                actualFormats.push("surge");
 
                 if (rs.noResolveVariant === true) {
                     const variantId = `${rs.id}-no-resolve`;
@@ -397,6 +583,7 @@ async function main() {
                     minCount: rs.minCount
                 });
                 recordFile(path.join("domain-set", `${rs.id}.list`), text);
+                actualFormats.push("domain-set");
             }
 
             if (formats.has("quantumult-x")) {
@@ -409,6 +596,7 @@ async function main() {
                     minCount: rs.minCount
                 });
                 recordFile(path.join("quantumult-x", `${rs.id}.list`), text);
+                actualFormats.push("quantumult-x");
             }
 
             if (formats.has("egern")) {
@@ -422,6 +610,7 @@ async function main() {
                     noResolve
                 });
                 recordFile(path.join("egern", `${rs.id}.yaml`), text);
+                actualFormats.push("egern");
             }
 
             if (formats.has("mrs")) {
@@ -437,24 +626,19 @@ async function main() {
                 if (!args.skipBinary) {
                     const tmpSrc = path.join(tmpCompileDir, `${rs.id}.mrs.txt`);
                     const relOut = path.join("mrs", rs.type, `${rs.id}.mrs`);
-                    const fullOut = path.join(args.out, relOut);
+                    const fullOut = path.join(stagingDir, relOut);
                     fs.writeFileSync(tmpSrc, mrsSource, "utf8");
                     fs.mkdirSync(path.dirname(fullOut), { recursive: true });
                     const behavior = rs.type === "domain" ? "domain" : "ipcidr";
-                    execFileSync(args.mihomo, ["convert-ruleset", behavior, "text", tmpSrc, fullOut], {
-                        stdio: ["ignore", "pipe", "pipe"]
-                    });
-                    const buf = fs.readFileSync(fullOut);
-                    validateCompiledOutput({
+                    actualFormats.push("mrs");
+                    binaryJobs.push({
+                        ruleset: rs,
                         format: "mrs",
-                        content: buf,
-                        type: rs.type,
-                        id: rs.id,
-                        minCount: rs.minCount
+                        relOut,
+                        fullOut,
+                        bin: args.mihomo,
+                        cmdArgs: ["convert-ruleset", behavior, "text", tmpSrc, fullOut]
                     });
-                    const posixRel = relOut.split(path.sep).join("/");
-                    fileDigests.set(posixRel, sha256(buf));
-                    generatedFiles.push(posixRel);
                 }
             }
 
@@ -471,33 +655,51 @@ async function main() {
                 if (!args.skipBinary) {
                     const tmpSrc = path.join(tmpCompileDir, `${rs.id}.sing-box.json`);
                     const relOut = path.join("sing-box", rs.type, `${rs.id}.srs`);
-                    const fullOut = path.join(args.out, relOut);
+                    const fullOut = path.join(stagingDir, relOut);
                     fs.writeFileSync(tmpSrc, sbJson, "utf8");
                     fs.mkdirSync(path.dirname(fullOut), { recursive: true });
-                    execFileSync(args.singBox, ["rule-set", "compile", "--output", fullOut, tmpSrc], {
-                        stdio: ["ignore", "pipe", "pipe"]
-                    });
-                    const buf = fs.readFileSync(fullOut);
-                    validateCompiledOutput({
+                    actualFormats.push("sing-box");
+                    binaryJobs.push({
+                        ruleset: rs,
                         format: "srs",
-                        content: buf,
-                        type: rs.type,
-                        id: rs.id,
-                        minCount: rs.minCount
+                        relOut,
+                        fullOut,
+                        bin: args.singBox,
+                        cmdArgs: ["rule-set", "compile", "--output", fullOut, tmpSrc]
                     });
-                    const posixRel = relOut.split(path.sep).join("/");
-                    fileDigests.set(posixRel, sha256(buf));
-                    generatedFiles.push(posixRel);
                 }
             }
+        }
 
+        if (binaryJobs.length > 0) {
+            console.log(
+                `[sync] 开始并发编译 ${binaryJobs.length} 个二进制规则集（并发 ${BINARY_COMPILE_CONCURRENCY}）...`
+            );
+            await runWithConcurrency(binaryJobs, BINARY_COMPILE_CONCURRENCY, async job => {
+                await execFileAsync(job.bin, job.cmdArgs);
+                const buf = fs.readFileSync(job.fullOut);
+                validateCompiledOutput({
+                    format: job.format,
+                    content: buf,
+                    type: job.ruleset.type,
+                    id: job.ruleset.id,
+                    minCount: job.ruleset.minCount
+                });
+                const posixRel = job.relOut.split(path.sep).join("/");
+                fileDigests.set(posixRel, sha256(buf));
+                rulesetFileLists.get(job.ruleset.id).push(posixRel);
+            });
+        }
+
+        const rulesetsMetadata = {};
+        for (const rs of manifest.rulesets) {
+            const ir = irMap.get(rs.id);
+            const totalCount = countIR(ir);
+            const generatedFiles = rulesetFileLists.get(rs.id).slice().sort();
+            const actualFormats = (rs.formats || []).filter(f => rulesetActualFormats.get(rs.id).includes(f));
             const change = safetyResult.changes[rs.id];
             const perRulesetHash = sha256(
-                generatedFiles
-                    .slice()
-                    .sort()
-                    .map(f => `${f}:${fileDigests.get(f)}`)
-                    .join("\n")
+                generatedFiles.map(f => `${f}:${fileDigests.get(f)}`).join("\n")
             );
 
             rulesetsMetadata[rs.id] = {
@@ -512,49 +714,78 @@ async function main() {
                     ipv6: ir.ipv6.length
                 },
                 delta: change ? change.delta : null,
-                formats: [...rs.formats],
-                files: generatedFiles.sort(),
+                formats: actualFormats,
+                files: generatedFiles,
                 sha256: perRulesetHash
             };
         }
+
+        // 6. 计算全局确定性内容哈希（不含 metadata.json 与 README.md 时间戳）
+        const sortedDigestLines = [...fileDigests.entries()]
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([file, digest]) => `${file}:${digest}`);
+        const contentHash = sha256(sortedDigestLines.join("\n"));
+
+        const domainRulesets = manifest.rulesets.filter(rs => rs.type === "domain").length;
+        const ipRulesets = manifest.rulesets.filter(rs => rs.type === "ip").length;
+        const totalRules = Object.values(rulesetsMetadata).reduce((acc, item) => acc + item.count, 0);
+
+        const metadata = {
+            generatedAt: new Date().toISOString(),
+            binaryCompiled: !args.skipBinary,
+            singBoxRuleSetVersion: SINGBOX_RULE_SET_VERSION,
+            contentHash,
+            ...(tools ? { tools } : {}),
+            summary: {
+                totalRulesets: manifest.rulesets.length,
+                domainRulesets,
+                ipRulesets,
+                totalRules,
+                totalFiles: fileDigests.size
+            },
+            diagnostics: {
+                pruneStats,
+                patchStats,
+                warningCount: warnings.length
+            },
+            upstreams: manifest.upstreams,
+            rulesets: rulesetsMetadata
+        };
+
+        writeFileEnsureDir(path.join(stagingDir, "metadata.json"), `${JSON.stringify(metadata, null, 2)}\n`);
+        writeFileEnsureDir(path.join(stagingDir, "README.md"), buildRulesBranchReadme(manifest, metadata));
+
+        replaceDirectoryAtomically(stagingDir, args.out);
+        stagingCommitted = true;
+
+        const diagnostics = { pruneStats, patchStats, warnings };
+        writeGithubStepSummary(manifest, metadata, safetyResult, diagnostics);
+
+        console.log(
+            `[sync] 剪枝/合并统计：subSuffix=${pruneStats.prunedSubSuffixes}, ` +
+                `redundantDomain=${pruneStats.prunedDomains}, ` +
+                `mergedIpv4=${pruneStats.mergedIpv4}, mergedIpv6=${pruneStats.mergedIpv6}`
+        );
+        console.log(
+            `[sync] 自定义补丁统计：extra=${patchStats.extraFiles} 文件 (${patchStats.extraEntries} 条), ` +
+                `exclude=${patchStats.excludeFiles} 文件 (${patchStats.excludeEntries} 条)`
+        );
+        if (tools) {
+            console.log(`[sync] 编译工具版本：mihomo="${tools.mihomo}", sing-box="${tools.singBox}"`);
+        }
+        for (const warn of warnings) {
+            console.warn(`[sync] 告警：${warn}`);
+        }
+        console.log(
+            `[sync] 完成：${metadata.summary.totalRulesets} 个规则集，` +
+                `生成 ${metadata.summary.totalFiles} 个规则文件，contentHash=${contentHash.slice(0, 12)}`
+        );
     } finally {
         fs.rmSync(tmpCompileDir, { recursive: true, force: true });
+        if (!stagingCommitted) {
+            fs.rmSync(stagingDir, { recursive: true, force: true });
+        }
     }
-
-    // 6. 计算全局确定性内容哈希（不含 metadata.json 与 README.md 时间戳）
-    const sortedDigestLines = [...fileDigests.entries()]
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([file, digest]) => `${file}:${digest}`);
-    const contentHash = sha256(sortedDigestLines.join("\n"));
-
-    const domainRulesets = manifest.rulesets.filter(rs => rs.type === "domain").length;
-    const ipRulesets = manifest.rulesets.filter(rs => rs.type === "ip").length;
-    const totalRules = Object.values(rulesetsMetadata).reduce((acc, item) => acc + item.count, 0);
-
-    const metadata = {
-        generatedAt: new Date().toISOString(),
-        binaryCompiled: !args.skipBinary,
-        contentHash,
-        summary: {
-            totalRulesets: manifest.rulesets.length,
-            domainRulesets,
-            ipRulesets,
-            totalRules,
-            totalFiles: fileDigests.size
-        },
-        upstreams: manifest.upstreams,
-        rulesets: rulesetsMetadata
-    };
-
-    writeFileEnsureDir(path.join(args.out, "metadata.json"), `${JSON.stringify(metadata, null, 2)}\n`);
-    writeFileEnsureDir(path.join(args.out, "README.md"), buildRulesBranchReadme(manifest, metadata));
-
-    writeGithubStepSummary(manifest, metadata, safetyResult);
-
-    console.log(
-        `[sync] 完成：${metadata.summary.totalRulesets} 个规则集，` +
-            `生成 ${metadata.summary.totalFiles} 个规则文件，contentHash=${contentHash.slice(0, 12)}`
-    );
 }
 
 main().catch(err => {

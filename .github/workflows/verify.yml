@@ -1,4 +1,4 @@
-# push / PR 时运行 scripts/verify.mjs（零外部依赖）
+# push / PR 时运行离线回归校验（scripts/verify.mjs）与 mihomo / Concord 真实内核配置校验
 name: Verify
 
 on:
@@ -31,3 +31,186 @@ jobs:
 
       - name: Run verify
         run: node scripts/verify.mjs
+
+  kernel-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - name: Download mihomo and concord binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/bin
+
+          # 1. 下载并校验官方 MetaCubeX/mihomo Linux amd64 最新稳定版
+          read -r MIHOMO_URL MIHOMO_SHA256 < <(
+            curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" \
+            | node -e '
+                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                const assets = Array.isArray(data.assets) ? data.assets : [];
+                const pick =
+                  assets.find(a => /^mihomo-linux-amd64-compatible-v[\d.]+\.gz$/.test(a.name)) ||
+                  assets.find(a => /^mihomo-linux-amd64-v[\d.]+\.gz$/.test(a.name));
+                if (!pick) {
+                  console.error("未在 MetaCubeX/mihomo 最新 Release 中找到匹配的 Linux amd64 资产:", assets.map(a => a.name));
+                  process.exit(1);
+                }
+                if (typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
+                  console.error(`mihomo 资产 ${pick.name} 缺少有效的 SHA-256 digest: ${String(pick.digest)}`);
+                  process.exit(1);
+                }
+                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
+              '
+          )
+          curl -fsSL -o .tmp/bin/mihomo.gz "${MIHOMO_URL}"
+          printf '%s  %s\n' "${MIHOMO_SHA256}" ".tmp/bin/mihomo.gz" | sha256sum -c -
+          gzip -dc .tmp/bin/mihomo.gz > .tmp/bin/mihomo
+          chmod +x .tmp/bin/mihomo
+          .tmp/bin/mihomo -v
+
+          # 2. 下载并校验官方 concord-net/concord Linux x86_64 glibc 最新稳定版
+          read -r CONCORD_URL CONCORD_SHA256 < <(
+            curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/concord-net/concord/releases/latest" \
+            | node -e '
+                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                const assets = Array.isArray(data.assets) ? data.assets : [];
+                const pick = assets.find(a => /^concord-v[\d.]+-x86_64-unknown-linux-gnu$/.test(a.name));
+                if (!pick) {
+                  console.error("未在 concord-net/concord 最新 Release 中找到匹配的 Linux x86_64 glibc 资产:", assets.map(a => a.name));
+                  process.exit(1);
+                }
+                if (typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
+                  console.error(`concord 资产 ${pick.name} 缺少有效的 SHA-256 digest: ${String(pick.digest)}`);
+                  process.exit(1);
+                }
+                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
+              '
+          )
+          curl -fsSL -o .tmp/bin/concord "${CONCORD_URL}"
+          printf '%s  %s\n' "${CONCORD_SHA256}" ".tmp/bin/concord" | sha256sum -c -
+          chmod +x .tmp/bin/concord
+          .tmp/bin/concord --version
+
+      - name: Validate Clash and Concord configs with real kernels
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const vm = require("node:vm");
+            const cp = require("node:child_process");
+
+            const workDir = path.resolve(".tmp/kernel-validate");
+            const mihomoHome = path.join(workDir, "mihomo-home");
+            fs.mkdirSync(mihomoHome, { recursive: true });
+
+            const PLACEHOLDER = "订阅链接填写处";
+            const FIXTURE_URL = "https://example.invalid/subscription";
+
+            function prepareStaticYaml(srcRel, outName) {
+              const raw = fs.readFileSync(srcRel, "utf8");
+              if (!raw.includes(PLACEHOLDER)) {
+                throw new Error(`${srcRel} 缺少预期的占位订阅链接「${PLACEHOLDER}」`);
+              }
+              const outPath = path.join(workDir, outName);
+              fs.writeFileSync(outPath, raw.replaceAll(PLACEHOLDER, FIXTURE_URL), "utf8");
+              return outPath;
+            }
+
+            function renderScriptConfig(srcRel, outName) {
+              const code = fs.readFileSync(srcRel, "utf8");
+              const mod = { exports: {} };
+              vm.runInNewContext(
+                code,
+                { module: mod, exports: mod.exports, console: { log() {}, warn() {}, error() {} } },
+                { filename: srcRel }
+              );
+              const main = mod.exports.main || mod.exports;
+              if (typeof main !== "function") {
+                throw new Error(`${srcRel} 未导出 main 函数`);
+              }
+              const result = main({
+                tun: { enable: true },
+                proxies: [
+                  {
+                    name: "HK 01",
+                    type: "vless",
+                    server: "198.51.100.1",
+                    port: 443,
+                    uuid: "00000000-0000-0000-0000-000000000000",
+                    tls: true,
+                    servername: "example.com",
+                    network: "tcp",
+                    "reality-opts": { "public-key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
+                  },
+                  { name: "HK 02", type: "ss", server: "198.51.100.2", port: 443, cipher: "aes-128-gcm", password: "pass" },
+                  { name: "US 01", type: "ss", server: "198.51.100.3", port: 443, cipher: "aes-128-gcm", password: "pass" },
+                  { name: "US 02", type: "ss", server: "198.51.100.4", port: 443, cipher: "aes-128-gcm", password: "pass" }
+                ]
+              });
+              const outPath = path.join(workDir, outName);
+              fs.writeFileSync(outPath, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+              return outPath;
+            }
+
+            function runMihomoCheck(label, configPath) {
+              const r = cp.spawnSync(".tmp/bin/mihomo", ["-d", mihomoHome, "-t", "-f", configPath], { encoding: "utf8" });
+              const output = `${r.stdout || ""}${r.stderr || ""}`;
+              process.stdout.write(`=== mihomo -t [${label}] (exit=${r.status}) ===\n${output}\n`);
+              if (r.status !== 0) {
+                throw new Error(`mihomo -t 校验失败 (${label}), exit=${r.status}`);
+              }
+              if (/\blevel=(?:error|fatal|warning)\b/i.test(output)) {
+                throw new Error(`mihomo -t 输出包含错误或告警 (${label})`);
+              }
+            }
+
+            function runConcordCheck(label, configPath, extraArgs = []) {
+              const args = ["-t", "-c", configPath, ...extraArgs];
+              const r = cp.spawnSync(".tmp/bin/concord", args, { encoding: "utf8" });
+              const stdout = (r.stdout || "").trim();
+              const stderr = (r.stderr || "").trim();
+              process.stdout.write(`=== concord ${args.join(" ")} [${label}] (exit=${r.status}) ===\n${stdout}\n`);
+              if (stderr) process.stderr.write(`${stderr}\n`);
+              if (r.status !== 0) {
+                throw new Error(`concord -t 校验失败 (${label}), exit=${r.status}`);
+              }
+              const parsed = JSON.parse(stdout);
+              if (parsed.error) {
+                throw new Error(`concord -t 返回错误 (${label}): ${parsed.error}`);
+              }
+              const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+              const severe = warnings.filter(w => w && w.level !== "info");
+              if (severe.length > 0) {
+                throw new Error(`concord -t 返回非 info 级别告警 (${label}): ${JSON.stringify(severe)}`);
+              }
+            }
+
+            const clashYaml = prepareStaticYaml("clients/Clash/ClashRule.yaml", "ClashRule.test.yaml");
+            const concordYaml = prepareStaticYaml("clients/Concord/ConcordRule.yaml", "ConcordRule.test.yaml");
+            const clashScriptYaml = renderScriptConfig("clients/Clash/ClashRule.js", "ClashRule.script.yaml");
+            const concordScriptYaml = renderScriptConfig("clients/Concord/ConcordRule.js", "ConcordRule.script.yaml");
+
+            runMihomoCheck("ClashRule.yaml", clashYaml);
+            runMihomoCheck("ClashRule.js output", clashScriptYaml);
+            runConcordCheck("ConcordRule.yaml", concordYaml);
+            runConcordCheck("ConcordRule.yaml --android", concordYaml, ["--android"]);
+            runConcordCheck("ConcordRule.js output", concordScriptYaml);
+            runConcordCheck("ConcordRule.js output --android", concordScriptYaml, ["--android"]);
+          '

@@ -85,21 +85,6 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/surge/ai.list
 
 </details>
 
-<details>
-<summary>本地校验与规则试跑命令</summary>
-<br />
-
-仓库脚本仅依赖 Node.js 内置模块，无需安装第三方 npm 依赖：
-
-```bash
-node scripts/verify.mjs
-node scripts/build-yaml.mjs --check
-node scripts/rules/sync.mjs --out .tmp/rules-smoke --skip-binary
-node scripts/check-urls.mjs
-```
-
-</details>
-
 ---
 
 以 [MIT License](./LICENSE) 开源 · 上游规则与图标版权归原作者所有 · 仅供网络路由测试与技术交流，不提供任何节点，请遵守当地法律法规。

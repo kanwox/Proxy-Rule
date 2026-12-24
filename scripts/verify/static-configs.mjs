@@ -12,7 +12,9 @@ import {
     EGERN_RULES_BASE,
     ADS_MRS_URL,
     CLIENT_ORDERED_RULE_SETS,
+    QURE_ICON_SHA,
     QX_PARSER_SHA,
+    BUSINESS_GROUP_ORDER,
     check,
     readRaw,
     readUtf8,
@@ -77,7 +79,7 @@ function listRepoTextFiles() {
     return walk(ROOT);
 }
 
-check("encoding-and-lf: 全部文本文件为严格 UTF-8 无 BOM、LF 换行且末尾含换行符", () => {
+check("encoding-and-lf: 全部文本文件为严格 UTF-8 无 BOM、LF 换行、零 Tab、非 Markdown 无尾随空格且末尾含换行符", () => {
     const textFiles = listRepoTextFiles();
     assert.ok(textFiles.length > 0, "应至少扫描到一个文本文件");
     for (const rel of textFiles) {
@@ -87,14 +89,23 @@ check("encoding-and-lf: 全部文本文件为严格 UTF-8 无 BOM、LF 换行且
             !(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf),
             `${rel} 包含 UTF-8 BOM`
         );
+        let decoded = "";
         try {
-            utf8Decoder.decode(buf);
+            decoded = utf8Decoder.decode(buf);
         } catch (err) {
             assert.fail(`${rel} 包含非法 UTF-8 字节序列: ${err instanceof Error ? err.message : String(err)}`);
         }
-        const crlfIdx = buf.indexOf(Buffer.from("\r\n"));
-        assert.equal(crlfIdx, -1, `${rel} 包含 CRLF（首个偏移 ${crlfIdx}）`);
+        const crIdx = buf.indexOf(0x0d);
+        assert.equal(crIdx, -1, `${rel} 包含 CR/CRLF 字节（首个偏移 ${crIdx}）`);
+        const tabIdx = buf.indexOf(0x09);
+        assert.equal(tabIdx, -1, `${rel} 包含 Tab 制表符（首个偏移 ${tabIdx}）`);
         assert.ok(buf.length > 0 && buf[buf.length - 1] === 0x0a, `${rel} 缺少末尾 LF 换行符`);
+        if (!/\.md$/i.test(rel)) {
+            const lines = decoded.split("\n");
+            for (let i = 0; i < lines.length; i++) {
+                assert.ok(!/[ \t]+$/.test(lines[i]), `${rel}:${i + 1} 存在尾随空格`);
+            }
+        }
     }
 });
 
@@ -112,8 +123,9 @@ check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、20 DOMAIN-SET +
     assert.match(surge, /^#!REQUIREMENT CORE_VERSION>=6011000 block-quic = per-policy$/m);
     assert.ok(!/^loglevel\s*=/m.test(surge), "Surge 不应包含 loglevel");
     assert.match(surge, /^hijack-dns = \*:53$/m);
+    assert.match(surge, /^disable-geoip-db-auto-update = true$/m);
     assert.match(surge, /^exclude-simple-hostnames = true$/m);
-    assert.match(surge, /^skip-proxy = .*127\.0\.0\.1, ::1/m);
+    assert.match(surge, /^skip-proxy = .*127\.0\.0\.0\/8, ::1/m);
     assert.match(surge, /^always-real-ip = <simple-hostname>,/m, "Surge always-real-ip 应包含 <simple-hostname>");
 
     const hostSection = sliceSection(surge, "\n[Host]\n", "\n[Proxy Group]\n", "Surge [Host]");
@@ -168,7 +180,7 @@ check("surge: DoH3+DoH、Surge 6 #!REQUIREMENT QUIC、category、20 DOMAIN-SET +
     assertCirclePngFlags(surge, "Surge");
 });
 
-check("surfboard: DoH3+DoH、20 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve 在 QUIC 前、Portal [Host] 与无 GEOIP", () => {
+check("surfboard: DoH3+DoH、20 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve 在 QUIC 前、双栈黑洞与 Android Portal", () => {
     assert.match(surfboard, /^FINAL,兜底$/m);
     assert.ok(!surfboard.includes("dns-failed"), "Surfboard 不应包含 dns-failed");
     assert.ok(!surfboard.includes("icon-url"), "Surfboard 不应包含无效的 icon-url");
@@ -182,12 +194,17 @@ check("surfboard: DoH3+DoH、20 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve �
     assert.match(surfboard, /^test-timeout = 5$/m);
 
     const hostSection = sliceSection(surfboard, "\n[Host]\n", "\n[Proxy Group]\n", "Surfboard [Host]");
-    for (const pat of ["*.lan", "*.local", "*.home.arpa", "*.home", "captive.apple.com", "*.msftconnecttest.com", "*.msftncsi.com", "lancache.steamcontent.com"]) {
+    for (const pat of [
+        "*.lan", "*.local", "*.home.arpa", "*.home",
+        "captive.apple.com", "*.msftconnecttest.com", "*.msftncsi.com",
+        "connectivitycheck.gstatic.com", "connectivitycheck.android.com", "clients3.google.com",
+        "lancache.steamcontent.com"
+    ]) {
         assert.ok(hostSection.includes(`${pat} = server:system`), `Surfboard [Host] 缺少 ${pat}`);
     }
     assert.ok(
-        hostSection.includes(`DOMAIN-SET:${DOMAIN_SET_BASE}/ads.list = 0.0.0.0`),
-        "Surfboard [Host] 应通过 DOMAIN-SET 将广告域名映射为 0.0.0.0"
+        hostSection.includes(`DOMAIN-SET:${DOMAIN_SET_BASE}/ads.list = 0.0.0.0, ::`),
+        "Surfboard [Host] 应通过 DOMAIN-SET 将广告域名映射为双栈 0.0.0.0, ::"
     );
 
     const groupSection = sliceSection(surfboard, "\n[Proxy Group]\n", "\n[Rule]\n", "Surfboard [Proxy Group]");
@@ -206,6 +223,9 @@ check("surfboard: DoH3+DoH、20 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve �
         "DOMAIN-SUFFIX,lan,DIRECT",
         "DOMAIN-SUFFIX,home,DIRECT",
         "DOMAIN-SUFFIX,home.arpa,DIRECT",
+        "DOMAIN,connectivitycheck.gstatic.com,DIRECT",
+        "DOMAIN,connectivitycheck.android.com,DIRECT",
+        "DOMAIN,clients3.google.com,DIRECT",
         "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
         "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
         "IP-CIDR,169.254.0.0/16,DIRECT,no-resolve",
@@ -214,9 +234,10 @@ check("surfboard: DoH3+DoH、20 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve �
         "IP-CIDR,224.0.0.0/4,DIRECT,no-resolve",
         "IP-CIDR,255.255.255.255/32,DIRECT,no-resolve",
         "IP-CIDR6,fc00::/7,DIRECT,no-resolve",
-        "IP-CIDR6,fe80::/10,DIRECT,no-resolve"
+        "IP-CIDR6,fe80::/10,DIRECT,no-resolve",
+        "IP-CIDR6,ff00::/8,DIRECT,no-resolve"
     ]) {
-        assert.ok(ruleSection.includes(lanRule), `Surfboard [Rule] 缺少内联 LAN/组播规则: ${lanRule}`);
+        assert.ok(ruleSection.includes(lanRule), `Surfboard [Rule] 缺少内联 LAN/组播/Android Portal 规则: ${lanRule}`);
     }
     assert.ok(ruleSection.includes("AND,((DEST-PORT,123),(PROTOCOL,UDP)),DIRECT"), "Surfboard 缺少 NTP 直连规则");
 
@@ -352,8 +373,10 @@ check("shadowrocket: #no-h3 异构回退、20 DOMAIN-SET + 2 IP RULE-SET、无 G
     );
     const filterMatches = shadowrocket.match(/policy-regex-filter=\(\?i\)/g) || [];
     assert.equal(filterMatches.length, 20, "Shadowrocket 应有 20 个未加引号的 policy-regex-filter");
-    const selectNames = shadowrocket.match(/,policy-select-name=代理,/g) || [];
-    assert.equal(selectNames.length, 14, "Shadowrocket 13 个业务组与兜底组均应设置 policy-select-name=代理");
+    const selectProxyNames = shadowrocket.match(/,policy-select-name=代理,/g) || [];
+    assert.equal(selectProxyNames.length, 12, "Shadowrocket 11 个代理业务组与兜底组均应设置 policy-select-name=代理");
+    const selectDirectNames = shadowrocket.match(/,policy-select-name=DIRECT,/g) || [];
+    assert.equal(selectDirectNames.length, 2, "Shadowrocket Apple 与 Microsoft 组应设置 policy-select-name=DIRECT");
     const httpUrlTests = shadowrocket.match(/url=http:\/\/www\.gstatic\.com\/generate_204/g) || [];
     assert.equal(httpUrlTests.length, 5, "Shadowrocket 5 个地区 url-test 组均应使用 http:// 测速地址");
 
@@ -388,7 +411,7 @@ check("shadowrocket: #no-h3 异构回退、20 DOMAIN-SET + 2 IP RULE-SET、无 G
     assert.equal(domainSetLines.length, 20, "Shadowrocket 20 个域名规则集应全部使用 DOMAIN-SET");
 });
 
-check("quantumultx: SHA 钉死解析器、22 条全部 opt-parser=false、无 FILTER_REGION、无回环 IP 规则与锁 SHA 图标", () => {
+check("quantumultx: SHA 钉死解析器、23 条全部 opt-parser=false（含 private-ip）、无 filter_local IP、9 条 NTP DNS 与锁 SHA 图标", () => {
     const generalSection = sliceSection(qx, "\n[general]\n", "\n[dns]\n", "QX [general]");
     assert.match(
         generalSection,
@@ -398,8 +421,8 @@ check("quantumultx: SHA 钉死解析器、22 条全部 opt-parser=false、无 FI
     assert.ok(!generalSection.includes("QuantumultX@master/"), "QX resource_parser_url 不应使用漂移的 @master");
     assert.match(generalSection, /^udp_drop_list = QUIC$/m);
     assert.match(generalSection, /^icmp_auto_reply = true$/m);
-    assert.match(generalSection, /^excluded_routes = .*127\.0\.0\.0\/8.*224\.0\.0\.0\/4/m, "QX excluded_routes 应含回环与 224.0.0.0/4");
-    assert.match(generalSection, /^dns_exclusion_list = localhost,.*\*\.cmpassport\.com/m, "QX dns_exclusion_list 应含 localhost 与运营商域名");
+    assert.match(generalSection, /^excluded_routes = .*127\.0\.0\.0\/8.*224\.0\.0\.0\/4.*255\.255\.255\.255\/32/m, "QX excluded_routes 应含回环、224.0.0.0/4 与 255.255.255.255/32");
+    assert.match(generalSection, /^dns_exclusion_list = localhost,.*\*\.cmpassport\.com.*\*\.3gppnetwork\.org.*\*\.push\.apple\.com/m, "QX dns_exclusion_list 应含 localhost、运营商域名、3gppnetwork 与 push.apple.com");
 
     const dnsSection = sliceSection(qx, "\n[dns]\n", "\n[server_remote]\n", "QX [dns]");
     assert.ok(!/^\s*no-ipv6\b/m.test(dnsSection), "QX [dns] 不应禁用 IPv6（no-ipv6）");
@@ -414,9 +437,23 @@ check("quantumultx: SHA 钉死解析器、22 条全部 opt-parser=false、无 FI
     for (const pat of ["localhost", "*.lan", "*.local", "*.home.arpa", "*.home", "*.localhost", "captive.apple.com", "*.msftconnecttest.com", "*.msftncsi.com", "lancache.steamcontent.com"]) {
         assert.ok(dnsSection.includes(`server = /${pat}/system`), `QX [dns] 缺少系统解析: ${pat}`);
     }
+    const qxNtpDomains = [
+        "*.ntp.org",
+        "time.apple.com",
+        "time.asia.apple.com",
+        "time.windows.com",
+        "time.android.com",
+        "time.nist.gov",
+        "ntp.aliyun.com",
+        "ntp.tencent.com",
+        "ntp.ntsc.ac.cn"
+    ];
+    for (const pat of qxNtpDomains) {
+        assert.ok(dnsSection.includes(`server = /${pat}/223.5.5.5`), `QX [dns] 缺少 NTP 明文解析: ${pat}`);
+    }
     const serverLines = dnsSection.split("\n").map(l => l.trim()).filter(l => /^server\s*=/.test(l));
     for (const line of serverLines) {
-        assert.match(line, /^server = \/[^/]+\/system$/, `QX [dns] 不应包含会被 doh-server 覆盖的全局 server=: ${line}`);
+        assert.match(line, /^server = \/[^/]+\/(?:system|223\.5\.5\.5)$/, `QX [dns] 不应包含会被 doh-server 覆盖的全局 server=: ${line}`);
     }
 
     assert.ok(!qx.includes("hidden=1"), "QX 不支持隐藏策略组，不应包含 hidden=1");
@@ -426,20 +463,22 @@ check("quantumultx: SHA 钉死解析器、22 条全部 opt-parser=false、无 FI
     const filterRemote = sliceSection(qx, "\n[filter_remote]\n", "\n[filter_local]\n", "QX [filter_remote]");
     assert.ok(!filterRemote.includes("FILTER_REGION"), "QX [filter_remote] 不应包含 FILTER_REGION");
     assert.ok(!filterRemote.includes("inserted-resource=true"), "QX [filter_remote] 不应包含 inserted-resource=true");
-    assert.ok(!filterRemote.includes("opt-parser=true"), "QX [filter_remote] 全部 22 条均为原生格式，不应包含 opt-parser=true");
+    assert.ok(!filterRemote.includes("opt-parser=true"), "QX [filter_remote] 全部 23 条均为原生格式，不应包含 opt-parser=true");
 
     const remoteLines = filterRemote
         .split("\n")
         .map(l => l.trim())
         .filter(l => l && !l.startsWith("#") && !l.startsWith(";") && !l.startsWith("["));
-    assert.equal(remoteLines.length, 22, `QX [filter_remote] 应正好包含 22 条远程规则集（实际 ${remoteLines.length}）`);
+    assert.equal(remoteLines.length, 23, `QX [filter_remote] 应正好包含 23 条远程规则集（实际 ${remoteLines.length}）`);
     for (const line of remoteLines) {
         assert.ok(line.includes("opt-parser=false"), `QX [filter_remote] 须设置 opt-parser=false: ${line}`);
         assert.ok(line.includes("enabled=true"), `QX [filter_remote] 须设置 enabled=true: ${line}`);
     }
 
+    const qxPrivateIpEntry = { id: "private-ip", type: "ip", policy: "DIRECT", qxPolicy: "direct" };
     const qxOrderedRuleSets = [
         ...CLIENT_ORDERED_RULE_SETS.filter(rs => rs.id !== "telegram-ip" && rs.id !== "cn-ip"),
+        qxPrivateIpEntry,
         CLIENT_ORDERED_RULE_SETS.find(rs => rs.id === "telegram-ip"),
         CLIENT_ORDERED_RULE_SETS.find(rs => rs.id === "cn-ip")
     ];
@@ -448,7 +487,7 @@ check("quantumultx: SHA 钉死解析器、22 条全部 opt-parser=false、无 FI
         needle: `${QX_RULES_BASE}/${rs.id}.list`
     }));
     assertOrderedRuleNeedles(filterRemote, expectedEntries, "QuantumultX");
-    for (const rs of CLIENT_ORDERED_RULE_SETS) {
+    for (const rs of qxOrderedRuleSets) {
         const interval = rs.id === "ads" ? 86400 : 604800;
         const lineRe = new RegExp(
             `^${escapeRegExp(`${QX_RULES_BASE}/${rs.id}.list`)},\\s*tag=[^,]+,\\s*force-policy=${escapeRegExp(rs.qxPolicy)},\\s*update-interval=${interval},\\s*opt-parser=false,\\s*enabled=true$`,
@@ -465,8 +504,8 @@ check("quantumultx: SHA 钉死解析器、22 条全部 opt-parser=false、无 FI
     assert.ok(!/,\s*no-resolve\b/i.test(filterLocal), "QX [filter_local] 不应包含无效的 no-resolve 参数");
     assert.ok(!/^\s*geoip\s*,/im.test(filterLocal), "QX [filter_local] 不应包含 geoip 规则");
     assert.ok(
-        !/^\s*ip6?-cidr,\s*(127\.0\.0\.0\/8|0\.0\.0\.0\/8|0\.0\.0\.0\/32|::1\/128|::\/128)\b/im.test(filterLocal),
-        "QX [filter_local] 不应包含会触发解析的回环 ip-cidr/ip6-cidr 规则"
+        !/^\s*ip6?-cidr\s*,/im.test(filterLocal),
+        "QX [filter_local] 不应包含 ip-cidr/ip6-cidr 规则（私网 IP 须在远程域名规则之后由 private-ip.list 匹配）"
     );
     assertNoInlineSynologyOrAppleTV(filterLocal, "QuantumultX");
     for (const inlineRule of [
@@ -474,17 +513,9 @@ check("quantumultx: SHA 钉死解析器、22 条全部 opt-parser=false、无 FI
         "host-suffix, lan, direct",
         "host-suffix, home, direct",
         "host-suffix, home.arpa, direct",
-        "host, localhost, direct",
-        "ip-cidr, 10.0.0.0/8, direct",
-        "ip-cidr, 100.64.0.0/10, direct",
-        "ip-cidr, 169.254.0.0/16, direct",
-        "ip-cidr, 172.16.0.0/12, direct",
-        "ip-cidr, 192.168.0.0/16, direct",
-        "ip-cidr, 224.0.0.0/4, direct",
-        "ip6-cidr, fc00::/7, direct",
-        "ip6-cidr, fe80::/10, direct"
+        "host, localhost, direct"
     ]) {
-        assert.ok(filterLocal.includes(inlineRule), `QX [filter_local] 缺少内联局域网/私网规则: ${inlineRule}`);
+        assert.ok(filterLocal.includes(inlineRule), `QX [filter_local] 缺少内联局域网域名规则: ${inlineRule}`);
     }
     assert.match(filterLocal, /^host, time\.apple\.com, direct$/m, "QX 应有对时域名本地直连规则");
     assert.match(filterLocal, /^host-suffix, ntp\.org, direct$/m);
@@ -581,39 +612,72 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、本仓 .mrs（tv-domain/p
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,private-ip,DIRECT,no-resolve$/m, "Stash rules 应使用 RULE-SET,private-ip,DIRECT,no-resolve");
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,telegram-ip,Telegram,no-resolve$/m);
     assert.match(rulesBlock, /^\s+-\s+RULE-SET,cn-ip,DIRECT,no-resolve$/m);
-    for (const [cnRule, mainRule] of [
-        ["RULE-SET,games-download-cn-domain,DIRECT", "RULE-SET,steam-domain,Steam"],
-        ["RULE-SET,apple-cn-domain,DIRECT", "RULE-SET,apple-domain,Apple"],
-        ["RULE-SET,microsoft-cn-domain,DIRECT", "RULE-SET,microsoft-domain,Microsoft"]
-    ]) {
-        const cnIdx = ruleItems.indexOf(cnRule);
-        const mainIdx = ruleItems.indexOf(mainRule);
-        assert.ok(cnIdx !== -1 && mainIdx !== -1 && cnIdx < mainIdx, `Stash ${cnRule} 须位于 ${mainRule} 之前`);
-    }
+    const stashOrderedEntries = [
+        { label: "private-domain", needle: "- RULE-SET,private-domain,DIRECT" },
+        { label: "private-ip", needle: "- RULE-SET,private-ip,DIRECT,no-resolve" },
+        ...CLIENT_ORDERED_RULE_SETS.flatMap(rs => {
+            const rsName = rs.type === "domain" ? `${rs.id}-domain` : rs.id;
+            const suffix = rs.id === "ads" ? ",no-track" : (rs.type === "ip" ? ",no-resolve" : "");
+            const entry = {
+                label: rsName,
+                needle: `- RULE-SET,${rsName},${rs.policy}${suffix}`
+            };
+            if (rs.id === "microsoft-cn") {
+                return [entry, { label: "ntp", needle: "- AND,((DST-PORT,123),(NETWORK,udp)),DIRECT" }];
+            }
+            return [entry];
+        }),
+        { label: "MATCH", needle: "- MATCH,兜底" }
+    ];
+    assertOrderedRuleNeedles(rulesBlock, stashOrderedEntries, "Stash");
     assertMrsRuleSets(providerSet, ruleItems, "Stash");
     assertAIBeforeGithub(ruleItems, "Stash");
     assertCirclePngFlags(stash, "Stash");
 });
 
-check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、22 条本仓 egern/*.yaml、无 geoip: CN 与锁 SHA 图标", () => {
+check("egern: YAML 1.2 锚点、隐藏载体组与 flatten、vif_excluded_routes、22 条本仓 egern/*.yaml 与锁 SHA 图标", () => {
     assert.match(egern, /^ipv6:\s*true$/m);
     assert.match(egern, /^close_connections_on_policy_change:\s*true$/m);
     assert.match(egern, /^proxy_latency_test_url:\s*http:\/\/www\.gstatic\.com\/generate_204$/m);
     assert.match(egern, /^hijack_dns:\n\s+-\s+"?\*"?$/m, "Egern 应配置 hijack_dns");
     assertNoLegacyThirdPartySources(egern, "Egern");
 
-    const bypassBlock = sliceSection(egern, "\nbypass_tunnel_proxy:\n", "\nreal_ip_domains:\n", "Egern bypass_tunnel_proxy:");
+    const bypassBlock = sliceSection(egern, "\nbypass_tunnel_proxy:\n", "\nvif_excluded_routes:\n", "Egern bypass_tunnel_proxy:");
     assert.ok(bypassBlock.includes('"224.0.0.0/4"'), "Egern bypass_tunnel_proxy 应包含 224.0.0.0/4");
+    assert.ok(bypassBlock.includes('"255.255.255.255/32"'), "Egern bypass_tunnel_proxy 应包含 255.255.255.255/32");
     assert.ok(bypassBlock.includes('"ff00::/8"'), "Egern bypass_tunnel_proxy 应包含 ff00::/8");
+
+    const vifBlock = sliceSection(egern, "\nvif_excluded_routes:\n", "\nreal_ip_domains:\n", "Egern vif_excluded_routes:");
+    for (const cidr of ["10.0.0.0/8", "127.0.0.0/8", "192.168.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fe80::/10", "fc00::/7", "ff00::/8"]) {
+        assert.ok(vifBlock.includes(`"${cidr}"`), `Egern vif_excluded_routes 缺少 ${cidr}`);
+    }
 
     const realIpBlock = sliceSection(egern, "\nreal_ip_domains:\n", "\ndns:\n", "Egern real_ip_domains:");
     assert.ok(realIpBlock.includes('"*.push.apple.com"'), "Egern real_ip_domains 应包含 *.push.apple.com");
+    assert.ok(realIpBlock.includes('"*.3gppnetwork.org"'), "Egern real_ip_domains 应包含 *.3gppnetwork.org");
     assert.ok(realIpBlock.includes('"stun.*"'), "Egern real_ip_domains 应包含 stun.*");
     assert.ok(realIpBlock.includes('"*.stun.*"'), "Egern real_ip_domains 应包含 *.stun.*");
 
     const groupsBlock = sliceSection(egern, "\npolicy_groups:\n", "\nrules:\n", "Egern policy_groups:");
+    assert.match(
+        groupsBlock,
+        /- select:\n\s+name: 订阅节点\n\s+urls: &sub_urls\n[\s\S]*?\n\s+filter: &exclude_filter "[^"]+"\n[\s\S]*?\n\s+hidden: true/,
+        "Egern 应配置隐藏载体组 订阅节点（hidden: true、&sub_urls、&exclude_filter）"
+    );
+    assert.match(
+        groupsBlock,
+        /- select:\n\s+name: 静态\n\s+policies: \[订阅节点\]\n\s+flatten: true/,
+        "Egern 静态组应通过 policies: [订阅节点] + flatten: true 复用载体组"
+    );
+    for (const region of ["香港", "日本", "新加坡", "台湾", "美国"]) {
+        assert.match(
+            groupsBlock,
+            new RegExp(`- smart:\\n\\s+name: ${region}\\n\\s+policies: \\[订阅节点\\]\\n\\s+flatten: true\\n\\s+filter: "[^"]+"`),
+            `Egern ${region} smart 组应通过 policies: [订阅节点] + flatten: true 复用载体组`
+        );
+    }
     const businessGroups = groupsBlock.match(
-        /policies:\s*\[代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国\]\n\s+urls:\s*\*sub_urls\n\s+filter:\s*(?:&other_filter "[^"]+"|\*other_filter)/g
+        /policies:\s*\[(?:代理, DIRECT|DIRECT, 代理), 香港, 日本, 新加坡, 台湾, 美国\]\n\s+urls:\s*\*sub_urls\n\s+filter:\s*(?:&other_filter "[^"]+"|\*other_filter)/g
     ) || [];
     assert.equal(businessGroups.length, 14, "Egern 13 业务组 + 兜底组应全部使用 policies + *sub_urls + other_filter");
     assert.ok(groupsBlock.includes("urls: &sub_urls"), "Egern 应定义 &sub_urls 锚点");
@@ -654,12 +718,16 @@ check("egern: YAML 1.2 锚点、HTTP 测速、ff00::/8、22 条本仓 egern/*.ya
     }
 });
 
-check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与国内直连集、Portal/LANCache system、NTP bootstrap、foreign 无 h3 与 block_ips 无回环", () => {
+check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与国内直连集（含 synology）、forward 目标存在、NTP bootstrap 与 block_ips 无回环", () => {
     const dnsBlock = sliceSection(egern, "\ndns:\n", "\nproxies: []\n", "Egern dns:");
     const blockIpsSection = sliceSection(dnsBlock, "\n  block_ips:\n", "\n  upstreams:\n", "Egern dns.block_ips:");
     assert.ok(blockIpsSection.includes('"0.0.0.0"'), "Egern dns.block_ips 应包含 0.0.0.0");
     assert.ok(!/^\s+-\s+"?127\.0\.0\.1"?/m.test(blockIpsSection), "Egern dns.block_ips 不应包含 127.0.0.1");
     assert.ok(!/^\s+-\s+"?::1"?/m.test(blockIpsSection), "Egern dns.block_ips 不应包含 ::1");
+
+    const upstreamsBlock = sliceSection(dnsBlock, "\n  upstreams:\n", "\n  proxy_nameservers:\n", "Egern dns.upstreams:");
+    const definedUpstreams = new Set([...upstreamsBlock.matchAll(/^    ([A-Za-z0-9_-]+):\s*$/gm)].map(m => m[1]));
+    const allowedForwardValues = new Set(["system", "bootstrap", "reject", ...definedUpstreams]);
 
     const foreignBlock = sliceSection(dnsBlock, "\n    foreign:\n", "\n  proxy_nameservers:\n", "Egern dns.upstreams.foreign:");
     const foreignCode = foreignBlock.split("\n").filter(l => !l.trim().startsWith("#")).join("\n");
@@ -669,6 +737,14 @@ check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与国内�
     assert.ok(dnsBlock.includes("proxy_nameservers:"), "应配置 proxy_nameservers 固定节点解析，避免循环依赖");
     assert.ok(dnsBlock.includes("h3://223.5.5.5/dns-query"), "应配置国内 DoH3 上游");
     const forwardBlock = sliceSection(dnsBlock, "\n  forward:\n", null, "Egern dns.forward:");
+    const forwardValues = [...forwardBlock.matchAll(/^\s+value:\s*([^\s#]+)/gm)].map(m => m[1].trim());
+    assert.ok(forwardValues.length > 0, "Egern dns.forward 应至少包含一条转发规则");
+    for (const val of forwardValues) {
+        assert.ok(
+            allowedForwardValues.has(val),
+            `Egern dns.forward 引用了未定义的上游目标: ${val}（允许: ${[...allowedForwardValues].join(", ")}）`
+        );
+    }
     assert.match(
         forwardBlock,
         new RegExp(`proxy_rule_set:\\n\\s+match: "${escapeRegExp(`${EGERN_RULES_BASE}/ads.yaml`)}"\\n\\s+value: reject\\n\\s+update_interval: 86400`),
@@ -711,7 +787,7 @@ check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与国内�
         /domain_suffix:\n\s+match: cn\n\s+value: china/,
         "Egern dns.forward 应包含 domain_suffix: cn -> china"
     );
-    for (const cnSet of ["games-download-cn", "apple-cn", "microsoft-cn", "cn"]) {
+    for (const cnSet of ["synology", "games-download-cn", "apple-cn", "microsoft-cn", "cn"]) {
         const m = new RegExp(`proxy_rule_set:\\n\\s+match: "${escapeRegExp(`${EGERN_RULES_BASE}/${cnSet}.yaml`)}"\\n\\s+value: china(?:\\n\\s+update_interval: 604800)?`).exec(forwardBlock);
         assert.ok(m && m.index < fallbackIdx, `Egern dns.forward 应在兜底转发前将 egern/${cnSet}.yaml 拆分到国内上游`);
     }
@@ -754,6 +830,12 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
         }
         assert.equal(quote, null, `${label} 存在未闭合引号`);
         return line.trimEnd();
+    }
+
+    function stripQuotedStrings(segment) {
+        return segment
+            .replace(/"(?:\\.|[^"\\])*"/g, " ")
+            .replace(/'(?:''|[^'])*'/g, " ");
     }
 
     function extractYamlKey(segment) {
@@ -820,15 +902,14 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
                 }
             }
 
-            // 解析锚点定义 (&name) 与别名引用 (*name)，支持尾随注释（已由 codePart 剥离）
-            const anchorMatch = /:\s+&([A-Za-z0-9_-]+)(?:\s|$)/.exec(codePart);
-            if (anchorMatch) {
-                assert.ok(!anchors.has(anchorMatch[1]), `${name}:${i + 1} 重复定义锚点: &${anchorMatch[1]}`);
-                anchors.add(anchorMatch[1]);
+            // 解析锚点定义 (&name) 与别名引用 (*name)，兼容标量、数组项 (- *alias) 与流式序列 ([*alias])
+            const unquotedPart = stripQuotedStrings(codePart);
+            for (const m of unquotedPart.matchAll(/(?:^|[\s:[-])&([A-Za-z0-9_-]+)(?=[\s,\]}]|$)/g)) {
+                assert.ok(!anchors.has(m[1]), `${name}:${i + 1} 重复定义锚点: &${m[1]}`);
+                anchors.add(m[1]);
             }
-            const aliasMatch = /:\s+\*([A-Za-z0-9_-]+)\s*$/.exec(codePart);
-            if (aliasMatch) {
-                const alias = aliasMatch[1];
+            for (const m of unquotedPart.matchAll(/(?:^|[\s,:[-])\*([A-Za-z0-9_-]+)(?=[\s,\]}]|$)/g)) {
+                const alias = m[1];
                 assert.ok(anchors.has(alias), `${name}:${i + 1} 引用了未定义或尚未声明的锚点: *${alias}`);
                 aliasCounts.set(alias, (aliasCounts.get(alias) || 0) + 1);
             }
@@ -839,15 +920,40 @@ check("yaml-structure: YAML 无制表符、缩进与列表合法、无未闭合�
         }
 
         if (name === "clients/Egern/Egern.yaml") {
-            assert.equal(aliasCounts.get("sub_urls"), 19, "clients/Egern/Egern.yaml 应有 19 处 *sub_urls 引用");
+            assert.equal(aliasCounts.get("sub_urls"), 14, "clients/Egern/Egern.yaml 应有 14 处 *sub_urls 引用");
             assert.equal(aliasCounts.get("other_filter"), 13, "clients/Egern/Egern.yaml 应有 13 处 *other_filter 引用");
+        }
+        if (name === "clients/Clash/ClashRule.yaml" || name === "clients/Concord/ConcordRule.yaml") {
+            assert.equal(aliasCounts.get("core_region_exclude"), 13, `${name} 应有 13 处 *core_region_exclude 引用`);
         }
     }
 });
 
 // 2c. 7 端静态配置策略组/规则集交叉引用完整性、规则选项/关键字白名单、无重名组与 DAG 无环检查
-check("static-cross-references: 7 端静态配置策略组无重名/无环、规则关键字/选项合规与交叉引用完整", () => {
+check("static-cross-references: 7 端静态配置策略组完整有序/无重名/无环、规则关键字/选项合规与交叉引用完整", () => {
     const surgeBuiltins = new Set(["DIRECT", "REJECT", "REJECT-DROP", "REJECT-TINYGIF", "REJECT-NO-DROP"]);
+    const coreRegions = ["香港", "日本", "新加坡", "台湾", "美国"];
+    function assertCanonicalGroupOrder(orderedNames, client, { expectCarrier = false } = {}) {
+        assert.equal(orderedNames[0], "代理", `${client} 首个策略组应为 代理`);
+        assert.equal(orderedNames[1], "静态", `${client} 静态 策略组应紧跟在 代理 之下`);
+        if (expectCarrier) {
+            assert.equal(orderedNames[2], "订阅节点", `${client} 隐藏载体组 订阅节点 应位于 静态 之后`);
+        }
+        const expectedCore = [
+            "代理",
+            "静态",
+            ...(expectCarrier ? ["订阅节点"] : []),
+            ...BUSINESS_GROUP_ORDER,
+            ...coreRegions,
+            "兜底"
+        ];
+        assert.deepEqual(
+            orderedNames,
+            expectedCore,
+            `${client} 策略组集合或顺序偏离规范（应为 代理/静态/${expectCarrier ? "订阅节点/" : ""}13 业务组/5 地区/兜底）`
+        );
+    }
+
     const iniClientSpecs = {
         Surge: {
             ruleOptions: new Set(["no-resolve", "pre-matching", "extended-matching", "dns-failed", "force-remote-dns"]),
@@ -893,13 +999,12 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
             definedGroups.add(name);
             groupLines.push([name, line.slice(eq + 1).trim(), line]);
         }
-        assert.ok(definedGroups.has("代理") && definedGroups.has("静态") && definedGroups.has("兜底"), `${client} 缺少核心策略组`);
-        assert.equal(groupLines[0][0], "代理", `${client} 首个策略组应为 代理`);
-        assert.equal(groupLines[1][0], "静态", `${client} 静态 策略组应紧跟在 代理 之下`);
-        if (client === "Surge" || client === "Surfboard") {
-            assert.ok(definedGroups.has("订阅节点"), `${client} 缺少隐藏载体组 订阅节点`);
-        }
-        for (const region of ["香港", "日本", "新加坡", "台湾", "美国"]) {
+        assertCanonicalGroupOrder(
+            groupLines.map(([name]) => name),
+            client,
+            { expectCarrier: client === "Surge" || client === "Surfboard" }
+        );
+        for (const region of coreRegions) {
             const match = groupLines.find(([name]) => name === region);
             assert.ok(match && !/\bhidden\s*=/.test(match[1]), `${client} 地区组 ${region} 不应配置 hidden`);
         }
@@ -983,6 +1088,7 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
             definedGroups.add(name);
             groupLines.push([name, line.slice(eq + 1).trim(), line]);
         }
+        assertCanonicalGroupOrder(groupLines.map(([name]) => name), "Loon");
         const groupEdges = new Map([...definedGroups].map(g => [g, []]));
         for (const [groupName, rhs, line] of groupLines) {
             const tokens = splitTopLevelCsv(rhs);
@@ -1043,6 +1149,7 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
             definedPolicies.add(tokens[0]);
             policyLines.push([tokens[0], tokens.slice(1), line]);
         }
+        assertCanonicalGroupOrder(policyLines.map(([name]) => name), "QuantumultX");
 
         const policyEdges = new Map([...definedPolicies].map(p => [p, []]));
         for (const [policyName, members, line] of policyLines) {
@@ -1092,11 +1199,14 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
 
         const groupsSec = sliceSection(stash, "\nproxy-groups:\n", "\nrule-providers:\n", "Stash proxy-groups:");
         const definedGroups = new Set();
+        const orderedGroups = [];
         for (const m of groupsSec.matchAll(/^  - name:\s*(.+)$/gm)) {
             const name = m[1].trim();
             assert.ok(!definedGroups.has(name), `Stash proxy-groups 存在重复策略组名: ${name}`);
             definedGroups.add(name);
+            orderedGroups.push(name);
         }
+        assertCanonicalGroupOrder(orderedGroups, "Stash");
         const groupEdges = new Map([...definedGroups].map(g => [g, []]));
         let curGroup = null;
         for (const rawLine of groupsSec.split("\n")) {
@@ -1159,11 +1269,14 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
         const egernBuiltins = new Set(["DIRECT", "REJECT", "REJECT_DROP"]);
         const groupsSec = sliceSection(egern, "\npolicy_groups:\n", "\nrules:\n", "Egern policy_groups:");
         const definedGroups = new Set();
+        const orderedGroups = [];
         for (const m of groupsSec.matchAll(/^\s+name:\s*(.+)$/gm)) {
             const name = m[1].trim();
             assert.ok(!definedGroups.has(name), `Egern policy_groups 存在重复策略组名: ${name}`);
             definedGroups.add(name);
+            orderedGroups.push(name);
         }
+        assertCanonicalGroupOrder(orderedGroups, "Egern", { expectCarrier: true });
         const groupEdges = new Map([...definedGroups].map(g => [g, []]));
         let curGroup = null;
         for (const rawLine of groupsSec.split("\n")) {
@@ -1192,8 +1305,31 @@ check("static-cross-references: 7 端静态配置策略组无重名/无环、规
     }
 });
 
-// 2d. 全 9 端核心 real-ip / Portal 系统 DNS / .home 直连 / 私网旁路横向一致性校验
-check("cross-client-parity: 全 9 端核心 real-ip、Portal/LANCache 系统解析、.home 直连与私网旁路一致", () => {
+// 2d. 全 9 端核心 real-ip / Portal 系统 DNS / .home 与 Portal 规则直连 / 6 端回环 REJECT / Apple & Microsoft 默认直连 / Qure SHA 锁定
+check("cross-client-parity: 全 9 端 real-ip、Portal/LANCache、回环 REJECT、Apple/Microsoft 默认直连与 Qure SHA 锁定一致", () => {
+    const clashYaml = readUtf8("clients/Clash/ClashRule.yaml");
+    const concordYaml = readUtf8("clients/Concord/ConcordRule.yaml");
+
+    // 全仓配置禁止漂移的 Koolson/Qure@master，全部 Qure 图标锁定至 QURE_ICON_SHA
+    for (const [label, text] of [
+        ["ClashRule.js", clashJs],
+        ["ClashRule.yaml", clashYaml],
+        ["ConcordRule.js", concordJs],
+        ["ConcordRule.yaml", concordYaml],
+        ["Surge.conf", surge],
+        ["Surfboard.conf", surfboard],
+        ["Loon.conf", loon],
+        ["Shadowrocket.conf", shadowrocket],
+        ["QuantumultX.conf", qx],
+        ["Stash.yaml", stash],
+        ["Egern.yaml", egern]
+    ]) {
+        assert.ok(!text.includes("Koolson/Qure@master"), `${label} 禁止使用漂移的 Koolson/Qure@master`);
+        for (const m of text.matchAll(/Koolson\/Qure@([^/\s"'`]+)/g)) {
+            assert.equal(m[1], QURE_ICON_SHA, `${label} Qure 图标未锁定 SHA ${QURE_ICON_SHA}: ${m[1]}`);
+        }
+    }
+
     const coreRealIpNeedles = [
         "home",
         "ntp.org",
@@ -1257,6 +1393,37 @@ check("cross-client-parity: 全 9 端核心 real-ip、Portal/LANCache 系统解�
         }
     }
 
+    // 6 端静态配置回环 REJECT 规则校验
+    const loopbackRules = [
+        "IP-CIDR,127.0.0.0/8,REJECT,no-resolve",
+        "IP-CIDR,0.0.0.0/32,REJECT,no-resolve",
+        "IP-CIDR6,::1/128,REJECT,no-resolve",
+        "IP-CIDR6,::/128,REJECT,no-resolve"
+    ];
+    for (const [client, text] of [
+        ["Surge", surge],
+        ["Surfboard", surfboard],
+        ["Loon", loon],
+        ["Shadowrocket", shadowrocket],
+        ["Stash", stash]
+    ]) {
+        for (const rule of loopbackRules) {
+            assert.ok(text.includes(rule), `${client} 缺少回环阻断规则: ${rule}`);
+        }
+    }
+    for (const [ruleType, cidr] of [
+        ["ip_cidr", "127.0.0.0/8"],
+        ["ip_cidr", "0.0.0.0/32"],
+        ["ip_cidr6", "::1/128"],
+        ["ip_cidr6", "::/128"]
+    ]) {
+        assert.match(
+            egern,
+            new RegExp(`- ${ruleType}:\\n\\s+match: "?${escapeRegExp(cidr)}"?\\n\\s+policy: REJECT\\n\\s+no_resolve: true`),
+            `Egern 缺少回环阻断规则: ${ruleType} ${cidr}`
+        );
+    }
+
     // 全 9 端 .home 直连规则
     assert.ok(surge.includes("DOMAIN-SUFFIX,home,DIRECT"), "Surge 缺少 .home 直连规则");
     assert.ok(surfboard.includes("DOMAIN-SUFFIX,home,DIRECT"), "Surfboard 缺少 .home 直连规则");
@@ -1265,23 +1432,30 @@ check("cross-client-parity: 全 9 端核心 real-ip、Portal/LANCache 系统解�
     assert.ok(qx.includes("host-suffix, home, direct"), "QX 缺少 .home 直连规则");
     assert.ok(stash.includes("DOMAIN-SUFFIX,home,DIRECT"), "Stash 缺少 .home 直连规则");
     assert.match(egern, /- domain_suffix:\n\s+match: home\n\s+policy: DIRECT/, "Egern 缺少 .home 直连规则");
-    assert.ok(clashJs.includes('"DOMAIN-SUFFIX,home,DIRECT"'), "Clash 缺少 .home 直连规则");
-    assert.ok(concordJs.includes('"DOMAIN-SUFFIX,home,DIRECT"'), "Concord 缺少 .home 直连规则");
+    assert.ok(clashJs.includes('"DOMAIN-SUFFIX,home,DIRECT"'), "ClashRule.js 缺少 .home 直连规则");
+    assert.ok(clashYaml.includes("'DOMAIN-SUFFIX,home,DIRECT'"), "ClashRule.yaml 缺少 .home 直连规则");
+    assert.ok(concordJs.includes('"DOMAIN-SUFFIX,home,DIRECT"'), "ConcordRule.js 缺少 .home 直连规则");
+    assert.ok(concordYaml.includes("'DOMAIN-SUFFIX,home,DIRECT'"), "ConcordRule.yaml 缺少 .home 直连规则");
 
-    // 7 端静态配置 Captive Portal 与 Steam LANCache 规则层直连
+    // 全 9 端 Captive Portal 与 Steam LANCache 规则层直连
+    const portalDirectRules = [
+        "DOMAIN,captive.apple.com,DIRECT",
+        "DOMAIN-SUFFIX,msftconnecttest.com,DIRECT",
+        "DOMAIN-SUFFIX,msftncsi.com,DIRECT",
+        "DOMAIN,lancache.steamcontent.com,DIRECT"
+    ];
     for (const [client, text] of [
         ["Surge", surge],
         ["Surfboard", surfboard],
         ["Loon", loon],
         ["Shadowrocket", shadowrocket],
-        ["Stash", stash]
+        ["Stash", stash],
+        ["ClashRule.js", clashJs],
+        ["ClashRule.yaml", clashYaml],
+        ["ConcordRule.js", concordJs],
+        ["ConcordRule.yaml", concordYaml]
     ]) {
-        for (const rule of [
-            "DOMAIN,captive.apple.com,DIRECT",
-            "DOMAIN-SUFFIX,msftconnecttest.com,DIRECT",
-            "DOMAIN-SUFFIX,msftncsi.com,DIRECT",
-            "DOMAIN,lancache.steamcontent.com,DIRECT"
-        ]) {
+        for (const rule of portalDirectRules) {
             assert.ok(text.includes(rule), `${client} 缺少直连规则: ${rule}`);
         }
     }
@@ -1306,13 +1480,71 @@ check("cross-client-parity: 全 9 端核心 real-ip、Portal/LANCache 系统解�
         );
     }
 
-    // 具备 skip-proxy / bypass_tunnel_proxy / excluded_routes 的 6 端私网覆盖
+    // 全 9 端 Apple / Microsoft 默认直连策略一致性
+    const directDefaultGroups = new Set(["Apple", "Microsoft"]);
+    const allAppAndFallback = [...BUSINESS_GROUP_ORDER, "兜底"];
+    for (const group of allAppAndFallback) {
+        const expectDirect = directDefaultGroups.has(group);
+        const expectedFirst = expectDirect ? "DIRECT" : "代理";
+        const expectedSecond = expectDirect ? "代理" : "DIRECT";
+        const expectedQxFirst = expectDirect ? "direct" : "代理";
+        const expectedQxSecond = expectDirect ? "代理" : "direct";
+        assert.match(
+            surge,
+            new RegExp(`^${group} = select, ${expectedFirst}, ${expectedSecond},`, "m"),
+            `Surge ${group} 组首选策略应为 ${expectedFirst}`
+        );
+        assert.match(
+            surfboard,
+            new RegExp(`^${group} = select, ${expectedFirst}, ${expectedSecond},`, "m"),
+            `Surfboard ${group} 组首选策略应为 ${expectedFirst}`
+        );
+        assert.match(
+            loon,
+            new RegExp(`^${group} = select,${expectedFirst},${expectedSecond},`, "m"),
+            `Loon ${group} 组首选策略应为 ${expectedFirst}`
+        );
+        assert.match(
+            shadowrocket,
+            new RegExp(`^${group} = select,${expectedFirst},${expectedSecond},.*policy-select-name=${expectedFirst},`, "m"),
+            `Shadowrocket ${group} 组首选策略与 policy-select-name 应为 ${expectedFirst}`
+        );
+        assert.match(
+            qx,
+            new RegExp(`^static = ${group}, ${expectedQxFirst}, ${expectedQxSecond},`, "m"),
+            `QuantumultX ${group} 组首选策略应为 ${expectedQxFirst}`
+        );
+        assert.match(
+            stash,
+            new RegExp(`name: ${group}\\n[\\s\\S]*?\\n\\s+proxies: \\[${expectedFirst}, ${expectedSecond},`),
+            `Stash ${group} 组首选策略应为 ${expectedFirst}`
+        );
+        assert.match(
+            egern,
+            new RegExp(`name: ${group}\\n\\s+policies: \\[${expectedFirst}, ${expectedSecond},`),
+            `Egern ${group} 组首选策略应为 ${expectedFirst}`
+        );
+    }
+    for (const [label, text] of [
+        ["ClashRule.yaml", clashYaml],
+        ["ConcordRule.yaml", concordYaml]
+    ]) {
+        for (const group of ["Apple", "Microsoft"]) {
+            assert.match(
+                text,
+                new RegExp(`name: ${group}\\n\\s+type: select\\n\\s+default-selected: 直连`),
+                `${label} ${group} 组应默认选中 直连`
+            );
+        }
+    }
+
+    // 具备 skip-proxy / bypass_tunnel_proxy 的 5 端私网覆盖
     for (const [client, block] of [
         ["Surge", extractLineMatch(surge, /^(skip-proxy = .+)$/m, "Surge skip-proxy")],
         ["Surfboard", extractLineMatch(surfboard, /^(skip-proxy = .+)$/m, "Surfboard skip-proxy")],
         ["Loon", extractLineMatch(loon, /^(skip-proxy = .+)$/m, "Loon skip-proxy")],
         ["Shadowrocket", extractLineMatch(shadowrocket, /^(skip-proxy = .+)$/m, "SR skip-proxy")],
-        ["Egern", sliceSection(egern, "\nbypass_tunnel_proxy:\n", "\nreal_ip_domains:\n", "Egern bypass_tunnel_proxy")]
+        ["Egern", sliceSection(egern, "\nbypass_tunnel_proxy:\n", "\nvif_excluded_routes:\n", "Egern bypass_tunnel_proxy")]
     ]) {
         for (const cidr of ["192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "100.64.0.0/10", "fe80::/10", "fc00::/7", "*.home"]) {
             assert.ok(block.includes(cidr), `${client} 私网旁路缺少 ${cidr}`);
@@ -1403,7 +1635,7 @@ check("regex-exclude: 9 端 excludeFilter 行为一致且全部重复行与规�
     const srStatic = extractLineMatch(shadowrocket, /^静态 = select,policy-regex-filter=(.+)$/m, "Shadowrocket excludeFilter");
     const qxStatic = extractLineMatch(qx, /^static = 静态, resource-tag-regex=\^All\$, server-tag-regex=([^,]+),/m, "QX excludeFilter");
     const stashFilter = extractLineMatch(stash, /^\s{4}filter:\s*'(.+)'$/m, "Stash excludeFilter");
-    const egernFilterRaw = extractLineMatch(egern, /name: 静态[\s\S]*?\n\s+filter: &exclude_filter ("[^"]+")/m, "Egern excludeFilter");
+    const egernFilterRaw = extractLineMatch(egern, /name: 订阅节点[\s\S]*?\n\s+filter: &exclude_filter ("[^"]+")/m, "Egern excludeFilter");
     const egernFilter = JSON.parse(egernFilterRaw);
     const clashExcludeRaw = extractLineMatch(clashJs, /const excludeFilter =\s*\n\s*("[^"]+");/m, "Clash excludeFilter");
     const clashExclude = JSON.parse(clashExcludeRaw);
@@ -1464,11 +1696,12 @@ check("regex-exclude: 9 端 excludeFilter 行为一致且全部重复行与规�
         assert.ok(f.startsWith(expectedLookaheadPrefix), `Loon 存在偏离规范的 excludeFilter: ${f.slice(0, 60)}`);
     }
 
-    const egernSmartFilters = [...egern.matchAll(/- smart:[\s\S]*?\n\s+filter: ("[^"]+")/gm)].map(m => JSON.parse(m[1]));
-    assert.equal(egernSmartFilters.length, 5, "Egern 应提取到 5 条 smart 地区 filter");
-    for (const f of egernSmartFilters) {
-        assert.ok(f.startsWith(expectedLookaheadPrefix), `Egern smart 地区组存在偏离规范的 excludeFilter: ${f.slice(0, 60)}`);
-    }
+    const egernOtherFilterRaw = extractLineMatch(egern, /name: AI[\s\S]*?\n\s+filter: &other_filter ("[^"]+")/m, "Egern other_filter");
+    const egernOtherFilter = JSON.parse(egernOtherFilterRaw);
+    assert.ok(
+        egernOtherFilter.startsWith(expectedLookaheadPrefix),
+        `Egern &other_filter 存在偏离规范的 excludeFilter: ${egernOtherFilter.slice(0, 60)}`
+    );
 });
 
 const regionSamples = {
@@ -1533,7 +1766,7 @@ check("regex-regions: 9 端核心 5 地区（香港/日本/新加坡/台湾/美�
     }
 });
 
-check("regex-other-nodes: 9 端业务分流组仅包含未被核心 5 地区组选中的节点", () => {
+check("regex-other-nodes: 9 端全部 13 业务组与兜底组过滤正则一致且仅包含非核心 5 地区节点", () => {
     const nonCoreSamples = [
         "法罗群岛 01",
         "英国 伦敦 01",
@@ -1543,17 +1776,46 @@ check("regex-other-nodes: 9 端业务分流组仅包含未被核心 5 地区组�
         "Southeast Asia SEA 01"
     ];
     const allCoreSamples = Object.values(regionSamples).flat();
+    const allAppAndFallback = [...BUSINESS_GROUP_ORDER, "兜底"];
 
-    const positiveKeepExtractors = [
-        ["Surge", extractLineMatch(surge, /^AI = select, .*?policy-regex-filter=([^,]+),/m, "Surge AI other filter")],
-        ["Surfboard", extractLineMatch(surfboard, /^AI = select, .*?policy-regex-filter="([^"]+)"/m, "Surfboard AI other filter")],
-        ["Loon", extractLineMatch(loon, /^Other_Filter = NameRegex, FilterKey = "(.+)"$/m, "Loon Other_Filter")],
-        ["Shadowrocket", extractLineMatch(shadowrocket, /^AI = select,.*?policy-regex-filter=(.+)$/m, "SR AI other filter")],
-        ["QuantumultX", extractLineMatch(qx, /^static = AI, .*?server-tag-regex=([^,]+),/m, "QX AI other filter")],
-        ["Stash", extractLineMatch(stash, /name: AI[\s\S]*?\n\s+filter:\s*'([^']+)'/m, "Stash AI other filter")],
-        ["Egern", JSON.parse(extractLineMatch(egern, /name: AI[\s\S]*?\n\s+filter: &other_filter ("[^"]+")/m, "Egern AI other filter"))]
+    const perGroupExtractors = [
+        ["Surge", g => extractLineMatch(surge, new RegExp(`^${g} = select, .*?policy-regex-filter=([^,]+),`, "m"), `Surge ${g} other filter`)],
+        ["Surfboard", g => extractLineMatch(surfboard, new RegExp(`^${g} = select, .*?policy-regex-filter="([^"]+)"`, "m"), `Surfboard ${g} other filter`)],
+        ["Shadowrocket", g => extractLineMatch(shadowrocket, new RegExp(`^${g} = select,.*?policy-regex-filter=(.+)$`, "m"), `SR ${g} other filter`)],
+        ["QuantumultX", g => extractLineMatch(qx, new RegExp(`^static = ${g}, .*?server-tag-regex=([^,]+),`, "m"), `QX ${g} other filter`)],
+        ["Stash", g => extractLineMatch(stash, new RegExp(`name: ${g}[\\s\\S]*?\\n\\s+filter:\\s*'([^']+)'`, "m"), `Stash ${g} other filter`)]
     ];
-    for (const [client, raw] of positiveKeepExtractors) {
+
+    const canonicalPositiveClients = [];
+    for (const [client, extract] of perGroupExtractors) {
+        const canonical = extract(allAppAndFallback[0]);
+        for (const g of allAppAndFallback.slice(1)) {
+            assert.equal(extract(g), canonical, `${client} ${g} 组过滤正则与 ${allAppAndFallback[0]} 组不一致`);
+        }
+        canonicalPositiveClients.push([client, canonical]);
+    }
+
+    // Loon: 全部 14 组统一引用 Other_Filter
+    const loonOtherFilter = extractLineMatch(loon, /^Other_Filter = NameRegex, FilterKey = "(.+)"$/m, "Loon Other_Filter");
+    for (const g of allAppAndFallback) {
+        assert.match(loon, new RegExp(`^${g} = select,.*,Other_Filter,`, "m"), `Loon ${g} 组应引用 Other_Filter`);
+    }
+    canonicalPositiveClients.push(["Loon", loonOtherFilter]);
+
+    // Egern: AI 定义 &other_filter，其余 13 组引用 *other_filter
+    const egernOtherFilter = JSON.parse(
+        extractLineMatch(egern, /name: AI[\s\S]*?\n\s+filter: &other_filter ("[^"]+")/m, "Egern AI other filter")
+    );
+    for (const g of allAppAndFallback.slice(1)) {
+        assert.match(
+            egern,
+            new RegExp(`name: ${g}\\n\\s+policies: \\[[^\\]]+\\]\\n\\s+urls: \\*sub_urls\\n\\s+filter: \\*other_filter`),
+            `Egern ${g} 组应引用 *other_filter`
+        );
+    }
+    canonicalPositiveClients.push(["Egern", egernOtherFilter]);
+
+    for (const [client, raw] of canonicalPositiveClients) {
         const re = toJsRegex(raw);
         for (const node of allCoreSamples) {
             assert.equal(re.test(node), false, `${client} 业务组过滤正则不应包含核心地区节点: ${node}`);
@@ -1571,7 +1833,17 @@ check("regex-other-nodes: 9 端业务分流组仅包含未被核心 5 地区组�
         assert.equal(cfg["proxy-groups"][1]["include-all"], true, `${target.outputRel} 静态组应开启 include-all`);
         const aiGroup = cfg["proxy-groups"].find(g => g.name === "AI");
         assert.ok(aiGroup && typeof aiGroup["exclude-filter"] === "string", `${target.outputRel} AI 组应配置 exclude-filter`);
-        const exRe = toJsRegex(aiGroup["exclude-filter"]);
+        const canonicalExclude = aiGroup["exclude-filter"];
+        for (const groupName of allAppAndFallback) {
+            const g = cfg["proxy-groups"].find(item => item.name === groupName);
+            assert.ok(g, `${target.outputRel} 缺少策略组: ${groupName}`);
+            assert.equal(
+                g["exclude-filter"],
+                canonicalExclude,
+                `${target.outputRel} ${groupName} 组 exclude-filter 与 AI 组不一致`
+            );
+        }
+        const exRe = toJsRegex(canonicalExclude);
         for (const node of allCoreSamples) {
             assert.equal(exRe.test(node), true, `${target.outputRel} exclude-filter 未排除核心地区节点: ${node}`);
         }
@@ -1581,7 +1853,7 @@ check("regex-other-nodes: 9 端业务分流组仅包含未被核心 5 地区组�
     }
 });
 
-check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、头部规范、全局指纹、sniffer 与 Concord 合规", () => {
+check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、override-expr、YAML 锚点、sniffer 与 Concord 合规", () => {
     execFileSync(process.execPath, ["--check", path.join(ROOT, "scripts/build-yaml.mjs")], {
         encoding: "utf8",
         stdio: ["pipe", "pipe", "pipe"]
@@ -1612,11 +1884,8 @@ check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、头�
         "external-controller-tls",
         "external-controller-unix",
         "external-controller-pipe",
-        "external-ui",
         "external-ui-url",
-        "external-ui-name",
         "global-client-fingerprint",
-        "auto-redirect",
         "bbr3",
         "sub-rules"
     ];
@@ -1638,32 +1907,50 @@ check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、头�
         assertNoLegacyThirdPartySources(disk, target.outputRel);
 
         const cfg = buildStaticConfigObject(target);
-        const targetAllowedTopKeys = target.id === "clash"
-            ? new Set([...allowedTopKeys, "global-client-fingerprint"])
-            : allowedTopKeys;
         for (const key of Object.keys(cfg)) {
-            assert.ok(targetAllowedTopKeys.has(key), `${target.outputRel} 包含未预期顶层键: ${key}`);
+            assert.ok(allowedTopKeys.has(key), `${target.outputRel} 包含未预期顶层键: ${key}`);
         }
-        if (target.id === "clash") {
-            assert.equal(
-                cfg["global-client-fingerprint"],
-                "chrome",
-                `${target.outputRel} 顶层 global-client-fingerprint 应为 chrome`
-            );
-        } else if (target.id === "concord") {
-            assert.equal(
-                cfg["global-client-fingerprint"],
-                undefined,
-                `${target.outputRel} 不应包含 global-client-fingerprint`
-            );
-        }
+        assert.equal(
+            cfg["global-client-fingerprint"],
+            undefined,
+            `${target.outputRel} 不应包含顶层 global-client-fingerprint`
+        );
+        assert.ok(
+            !/^\s*global-client-fingerprint\s*:/m.test(disk),
+            `${target.outputRel} 文件文本不应出现 global-client-fingerprint`
+        );
         assertSnifferSkipDstAddress(cfg.sniffer, target.outputRel);
 
         const provider = cfg["proxy-providers"]?.All;
         assert.ok(provider, `${target.outputRel} 缺少 proxy-providers.All`);
         assert.equal(provider.type, "http", `${target.outputRel} All.type 应为 http`);
         assert.equal(provider.url, PLACEHOLDER_SUB_URL, `${target.outputRel} All.url 应为占位符`);
-        assert.equal(provider.override?.["ip-version"], "dual", `${target.outputRel} All.override.ip-version 应为 dual`);
+        if (target.id === "clash") {
+            assert.equal(
+                provider.override?.["ip-version"],
+                undefined,
+                `${target.outputRel} 不应包含无条件 override.ip-version`
+            );
+            const overrideExpr = provider.override?.["override-expr"];
+            assert.ok(
+                Array.isArray(overrideExpr) && overrideExpr.length >= 2,
+                `${target.outputRel} 应配置 override.override-expr 条件注入表达式`
+            );
+            assert.ok(
+                overrideExpr.some(e => e.includes(".ip-version")),
+                `${target.outputRel} override-expr 应包含条件 .ip-version 注入`
+            );
+            assert.ok(
+                overrideExpr.some(e => e.includes(".client-fingerprint")),
+                `${target.outputRel} override-expr 应包含条件 .client-fingerprint 注入`
+            );
+        } else if (target.id === "concord") {
+            assert.equal(
+                provider.override,
+                undefined,
+                `${target.outputRel} 不应输出 proxy-providers.All.override`
+            );
+        }
         assert.equal(provider["health-check"]?.enable, true, `${target.outputRel} 应启用 health-check`);
         const excludeRe = toJsRegex(provider["exclude-filter"]);
         for (const sample of excludeSamples.shouldExclude) {
@@ -1723,11 +2010,10 @@ check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、头�
         assert.equal(cfg.rules[cfg.rules.length - 1], "NETWORK,UDP,REJECT", `${target.outputRel} 末条规则应为 NETWORK,UDP,REJECT`);
 
         for (const rule of cfg.rules) {
-            const parts = rule.split(",");
-            const rsIdx = parts.indexOf("RULE-SET");
-            if (rsIdx !== -1) {
-                assert.ok(ruleProviders.has(parts[rsIdx + 1]), `${target.outputRel} rules 规则集缺失: ${parts[rsIdx + 1]}`);
+            for (const m of rule.matchAll(/\bRULE-SET,([^,)]+)/g)) {
+                assert.ok(ruleProviders.has(m[1].trim()), `${target.outputRel} rules 规则集缺失: ${m[1].trim()} (${rule})`);
             }
+            const parts = rule.split(",");
             const tail = parts.filter(part => part !== "no-resolve" && part !== "src");
             const policy = tail[tail.length - 1];
             assert.ok(groupNames.has(policy) || builtins.has(policy), `${target.outputRel} 规则目标缺失: ${policy} (${rule})`);
@@ -1780,5 +2066,105 @@ check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、头�
             }
         }
     }
+});
+
+check("workflows-security: .github/workflows/*.yml Action 锁定 40 位 SHA、最小 permissions、checkout persist-credentials:false 与 job timeout-minutes", () => {
+    const workflowsDir = path.join(ROOT, ".github/workflows");
+    const workflowFiles = fs.readdirSync(workflowsDir)
+        .filter(f => /\.ya?ml$/i.test(f))
+        .sort();
+    assert.ok(workflowFiles.length > 0, ".github/workflows 目录不应为空");
+
+    for (const file of workflowFiles) {
+        const rel = `.github/workflows/${file}`;
+        const content = readUtf8(rel);
+        const lines = content.split("\n");
+
+        // 1. 声明最小 permissions（禁止 write-all / read-all）
+        assert.match(content, /^permissions:\s*(?:\n\s+[a-z-]+:\s*(?:read|write|none)\b|\{\})/m, `${rel} 缺少顶层 permissions 最小权限声明`);
+        assert.ok(!/^permissions:\s*(?:write-all|read-all)\b/m.test(content), `${rel} 禁止使用宽泛 permissions`);
+
+        // 2. 全部 uses: 均锁定 40 位十六进制 Commit SHA
+        let usesCount = 0;
+        for (let i = 0; i < lines.length; i++) {
+            const m = /^\s*(?:-\s+)?uses:\s*([^\s#]+)/.exec(lines[i]);
+            if (!m) continue;
+            usesCount += 1;
+            const ref = m[1].replace(/^['"]|['"]$/g, "");
+            assert.match(
+                ref,
+                /@[0-9a-f]{40}$/i,
+                `${rel}:${i + 1} Action 未锁定 40 位 Commit SHA: ${ref}`
+            );
+            // 3. 每个 actions/checkout 必须配置 with.persist-credentials: false
+            if (/^actions\/checkout@/i.test(ref)) {
+                const usesIndent = lines[i].match(/^ */)[0].length;
+                const isDashLine = /^\s*-\s+uses:/.test(lines[i]);
+                const stepKeyIndent = isDashLine ? usesIndent + 2 : usesIndent;
+                let hasPersistFalse = false;
+                for (let j = i + 1; j < lines.length; j++) {
+                    const next = lines[j];
+                    const nextTrim = next.trim();
+                    if (!nextTrim || nextTrim.startsWith("#")) continue;
+                    const nextIndent = next.match(/^ */)[0].length;
+                    if (nextIndent < stepKeyIndent) break;
+                    if (/^\s+persist-credentials:\s*false\b/.test(next)) {
+                        hasPersistFalse = true;
+                        break;
+                    }
+                }
+                assert.ok(hasPersistFalse, `${rel}:${i + 1} actions/checkout 必须设置 persist-credentials: false`);
+            }
+        }
+        assert.ok(usesCount > 0, `${rel} 应至少包含一条 uses: Action 引用`);
+
+        // 4. 每个 job 均须设置 timeout-minutes
+        const jobsSection = sliceSection(content, "\njobs:\n", null, `${rel} jobs:`);
+        const jobLines = jobsSection.split("\n");
+        const jobs = [];
+        for (let i = 1; i < jobLines.length; i++) {
+            const m = /^  ([A-Za-z0-9_-]+):\s*$/.exec(jobLines[i]);
+            if (m) jobs.push({ name: m[1], lineIdx: i });
+        }
+        assert.ok(jobs.length > 0, `${rel} jobs: 下应至少定义一个 job`);
+        for (let idx = 0; idx < jobs.length; idx++) {
+            const start = jobs[idx].lineIdx + 1;
+            const end = idx + 1 < jobs.length ? jobs[idx + 1].lineIdx : jobLines.length;
+            const body = jobLines.slice(start, end).join("\n");
+            assert.match(
+                body,
+                /^    timeout-minutes:\s*[1-9]\d*\s*$/m,
+                `${rel} job ${jobs[idx].name} 缺少有效的 timeout-minutes 配置`
+            );
+        }
+    }
+});
+
+check("markdown-internal-links: 仓库全部 Markdown 文件站内相对路径链接有效", () => {
+    const mdFiles = listRepoTextFiles().filter(f => /\.md$/i.test(f));
+    assert.ok(mdFiles.length > 0, "应至少扫描到一个 Markdown 文件");
+    let checkedLinks = 0;
+    for (const rel of mdFiles) {
+        const fullPath = path.join(ROOT, rel);
+        if (!fs.existsSync(fullPath)) continue;
+        const stripped = readUtf8(rel)
+            .replace(/```[\s\S]*?```/g, "")
+            .replace(/`[^`\n]+`/g, "");
+        for (const m of stripped.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/g)) {
+            let target = m[1].trim();
+            if (/^<.*>$/.test(target)) target = target.slice(1, -1).trim();
+            target = target.split(/\s+/)[0];
+            if (!target || target.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+            const relTarget = target.split("#")[0].split("?")[0];
+            if (!relTarget) continue;
+            const resolved = path.resolve(path.dirname(fullPath), decodeURIComponent(relTarget));
+            checkedLinks += 1;
+            assert.ok(
+                fs.existsSync(resolved),
+                `${rel} 包含失效的站内相对链接: ${target}（解析路径 ${path.relative(ROOT, resolved)}）`
+            );
+        }
+    }
+    assert.ok(checkedLinks > 0, "应至少校验到一个站内相对链接");
 });
 }

@@ -26,13 +26,14 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
 
 ## 主要特点
 
-- **纯规则分流**：国内外域名与 IP 分流全部使用本仓规则集，无需配置 GeoIP / ASN 数据库。
+- **纯规则分流**：国内外域名与 IP 分流全部使用本仓规则集，无需配置 GeoIP / ASN 数据库；`Apple` 与 `Microsoft` 默认直连。
 - **自动筛点与测速**：自动剔除流量、到期等提示节点，五个地区组使用 `url-test` 自动择优，默认阻断代理 QUIC。
-- **加密 DNS 与内网兼容**：优先使用 DoH3 / DoH 解析并保留系统 DNS 兜底，内置局域网、认证页与常用服务直连白名单。
+- **加密 DNS 与内网兼容**：优先使用 DoH3 / DoH 解析并保留系统 DNS 兜底；局域网与认证页走系统 DNS，NTP 对时域名走明文国内 DNS。
 - **自托管规则**：22 组远程规则全部由本仓库每日更新，涵盖广告拦截、AI、聚合流媒体、国内域名与大陆 IP。
 
 ## 注意事项
 
+- **AI 地区切换**：`AI` 组默认指向 `代理`（首选 `香港`），首次使用请将 `AI` 切至非香港地区（如 `日本`、`新加坡`、`台湾` 或 `美国`）。
 - **Clash 格式订阅**：默认不加载外部解析脚本；如果机场仅提供 Clash YAML 订阅，请先在 `[General]` 配置解析器，再将订阅行的 `parser-enabled=false` 改为 `true`。
 
 <details>

@@ -41,7 +41,7 @@ DOMAIN,exact.example.com
 2001:db8::/32
 ```
 
-在 `exclude/<id>.txt` 中写入后缀（`.example.com` 或 `+.example.com`）会连同其全部子域名一起放行；写入精确域名（`api.example.net`）则只移除该条目本身。
+在 `exclude/<id>.txt` 中写入后缀（`.example.com` 或 `+.example.com`）会连同其全部子域名一起放行；写入精确域名（`api.example.net`）会精确移除该域名及其同名后缀条目。若上游规则集包含更宽泛的父后缀（如 `+.example.net`），仅排除子域无法拆开父后缀，构建时会输出遮蔽告警；IP 类补丁通过 CIDR 差集支持超网剔除与子网拆分。
 
 ## 本地验证
 

@@ -3,7 +3,9 @@
   "cdnBase": "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules",
   "customDir": "rules/custom",
   "safetyGate": {
-    "maxDropRatio": 0.5
+    "maxDropRatio": 0.5,
+    "maxGrowthMultiplier": 3,
+    "minGrowthBaseline": 50
   },
   "upstreams": {
     "metacubex": {
@@ -263,7 +265,7 @@
       "upstream": "metacubex",
       "sourcePath": "geoip/private.list",
       "noResolve": true,
-      "formats": ["mrs", "surge", "egern", "sing-box"],
+      "formats": ["mrs", "surge", "quantumult-x", "egern", "sing-box"],
       "minCount": 10
     },
     {

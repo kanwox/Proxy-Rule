@@ -46,15 +46,15 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules
 | 常用平台（12） | `youtube`、`twitter`、`tiktok`、`telegram`、`spotify`、`ai`、`github`、`steam`、`paypal`、`google`、`apple`、`microsoft` | 常见国际服务与境外 AI 平台 |
 | 国际流媒体（6） | `tv`、`netflix`、`disney`、`primevideo`、`apple-tvplus`、`hbo` | `tv` 合并其余 5 项，便于统一分流 |
 | 基础分流（2） | `proxy`、`cn` | 境外代理域名与中国大陆域名 |
-| IP 段规则（3） | `private-ip`、`telegram-ip`、`cn-ip` | `private-ip` 不提供 Quantumult X 版；`cn-ip` 另含 `surge/cn-ip-no-resolve.list` 供 Surfboard |
+| IP 段规则（3） | `private-ip`、`telegram-ip`、`cn-ip` | `quantumult-x/private-ip.list` 自动通过 CIDR 差集剔除回环与未指定网段；`cn-ip` 另含 `surge/cn-ip-no-resolve.list` 供 Surfboard |
 
 ## 自动校验机制
 
 每次同步推送到 `rules` 分支前，脚本执行四项检查，任一不通过即中止发布：
 
 - **条目下限检查**：每个规则集均设有最低条目门槛，防止上游拉取异常或返回空文件。
-- **格式与防错校验**：核验各格式语法与 `.mrs` / `.srs` 文件头，确保 `domain-set` 无非法前缀、Quantumult X 不含 `no-resolve` 与本地回环网段。
-- **骤降超 50% 自动中止**：与上次发布的统计结果对比，任意规则集条目数骤降超过一半时立即停止更新。
+- **格式与防错校验**：核验各格式语法与 `.mrs` / `.srs` 文件头，确保 `domain-set` 无非法前缀、Quantumult X 不含 `no-resolve` 与本地回环/未指定网段。
+- **变更熔断保护**：与上次发布的统计结果对比，任意规则集意外消失、条目骤降超过 50% 或高基数（>= 50）异常暴增超过 3 倍时立即停止更新。
 - **无变动不提交**：仅当规则内容实际发生变化时更新 `rules` 分支。
 
 <details>

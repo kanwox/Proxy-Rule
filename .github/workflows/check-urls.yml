@@ -1,10 +1,10 @@
-# 每周定时与手动触发：运行 scripts/check-urls.mjs 检查外链存活性、魔数、兼容性、镜像一致性与 Surge 官方校验
+# 每周一 UTC 03:23 与手动触发：运行 scripts/check-urls.mjs 检查外链存活性、魔数、兼容性、镜像一致性与 Surge 官方校验
 # 不在 push / pull_request 触发，确保 PR CI 100% 离线且确定性通过
 name: Check Upstream URLs
 
 on:
   schedule:
-    - cron: '0 3 * * 1'
+    - cron: '23 3 * * 1'
   workflow_dispatch:
 
 permissions:

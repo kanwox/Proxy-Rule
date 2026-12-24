@@ -6,4 +6,5 @@
 *.webp -text
 *.ico -text
 *.mrs -text
+*.srs -text
 *.mmdb -text

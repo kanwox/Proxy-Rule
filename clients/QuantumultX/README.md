@@ -29,14 +29,15 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/Qua
 
 ## 主要特点
 
-- **原生规则直读**：全部 22 条远程规则集均编译为 Quantumult X 原生格式并设为 `opt-parser=false`（含去广告规则），直接读取，不经外部脚本转译。
-- **兼容常见订阅**：锁定 Commit SHA 配置 `resource_parser_url`，支持常见订阅格式；预置地区测速组与 13 个业务组。
-- **国内外分流**：内置群晖直连、聚合流媒体 `TV`、`AI` 及本仓国内域名与 IP 规则，本地规则不含回环地址。
-- **加密 DNS 与双栈支持**：默认开启 IPv6、`prefer-doh3` 与污染响应过滤，局域网、认证门户与运营商一键登录均配置直连兼容。
+- **原生规则直读**：全部 23 条远程规则集均编译为 Quantumult X 原生格式并设为 `opt-parser=false`（含去广告与无回环私网 IP 规则），直接读取，不经外部脚本转译。
+- **防 DNS 泄漏排序**：`[filter_local]` 仅保留本地域名、认证门户与 NTP 规则；全部 IP 规则集（`private-ip.list`、`telegram-ip.list`、`cn-ip.list`）均置于 `[filter_remote]` 的 `cn.list` 之后，避免域名分流前触发本地 DNS 解析。
+- **兼容常见订阅**：锁定 Commit SHA 配置 `resource_parser_url`，支持常见订阅格式；预置地区测速组与 13 个业务组，`Apple` 与 `Microsoft` 默认直连。
+- **加密 DNS 与双栈支持**：默认开启 IPv6、`prefer-doh3` 与污染响应过滤；局域网、认证门户与运营商一键登录走系统 DNS 或真实 IP，NTP 对时域名走明文国内 DNS。
 
 ## 注意事项
 
-- **开启分流匹配优化**：建议在客户端设置中开启「分流匹配优化」，避免 `[filter_local]` 与 `[filter_remote]` 中的 IP 规则抢先触发域名本地 DNS 解析。
+- **AI 地区切换**：`AI` 组默认指向 `代理`（首选 `香港`），首次使用请将 `AI` 切至非香港地区（如 `日本`、`新加坡`、`台湾` 或 `美国`）。
+- **开启分流匹配优化**：建议在客户端设置中开启「分流匹配优化」，减少未收录域名命中尾部 IP 规则时的解析开销。
 - **全局阻断 QUIC**：默认配置 `udp_drop_list = QUIC` 会阻断整条隧道的 QUIC（含国内直连）并回退 TCP；如节点对 UDP 支持良好或希望保留国内 QUIC，可注释该行。
 - **多订阅标签筛选**：策略组默认只匹配 `tag=All` 的订阅；若新增其他标签订阅，请按下方说明调整筛选规则。
 

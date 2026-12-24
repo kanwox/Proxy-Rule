@@ -15,6 +15,11 @@ import {
     assertRegionFixtures
 } from "./shared.mjs";
 
+import {
+    QURE_ICON_BASE,
+    runSharedScriptRuntimeChecks
+} from "./script-runtime-shared.mjs";
+
 // clients/Clash/ClashRule.js vm 沙箱运行回归测试
 export function loadClashMain(sourceOverride = clashJs) {
     const warnings = [];
@@ -130,17 +135,19 @@ check("clash-runtime: 正常订阅、城市识别、本仓 .mrs（tv-domain / ad
     assertScriptCrossReferences(out, "Clash");
 });
 
-check("clash-runtime: anytls 指纹、虚拟出站排除、空 reality-opts 与严格 DNS 域名清洗", () => {
-    const { main } = loadClashMain();
+check("clash-runtime: anytls 指纹、大写 proxy.type 归一、虚拟出站排除、空 reality-opts 与严格 DNS 域名清洗", () => {
+    const patchedInherit = clashJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
+    const { main } = loadClashMain(patchedInherit);
     const out = main({
         proxies: [
-            { name: "AnyTLS 01", type: "anytls", server: "1.1.1.1", port: 443, password: "p" },
-            { name: "VLESS Empty Reality", type: "vless", server: "1.1.1.2", port: 80, uuid: "u", "reality-opts": {} },
+            { name: "AnyTLS 01", type: "AnyTLS", server: "1.1.1.1", port: 443, password: "p" },
+            { name: "Trojan Upper", type: "TROJAN", server: "1.1.1.9", port: 443, password: "p" },
+            { name: "VLESS Empty Reality", type: "VLESS", server: "1.1.1.2", port: 80, uuid: "u", "reality-opts": {} },
             { name: "VLESS Real Reality", type: "vless", server: "1.1.1.3", port: 443, uuid: "u", "reality-opts": { "public-key": "abc" } },
-            { name: "MyDirect", type: "direct" },
-            { name: "MyReject", type: "reject" },
-            { name: "MyDns", type: "dns" },
-            { name: "MyRematch", type: "rematch" }
+            { name: "MyDirect", type: "Direct" },
+            { name: "MyReject", type: "REJECT" },
+            { name: "MyDns", type: "DNS" },
+            { name: "MyRematch", type: "ReMatch" }
         ],
         dns: {
             "fake-ip-filter-mode": "rule",
@@ -156,8 +163,10 @@ check("clash-runtime: anytls 指纹、虚拟出站排除、空 reality-opts 与�
         }
     });
     const byName = new Map(out.proxies.map(p => [p.name, p]));
+    assert.equal(byName.get("AnyTLS 01").type, "anytls", "大写 proxy.type 应统一小写化");
     assert.equal(byName.get("AnyTLS 01")["client-fingerprint"], "chrome", "anytls 应补全 chrome 指纹");
     assert.equal(byName.get("AnyTLS 01")["ip-version"], "dual");
+    assert.equal(byName.get("Trojan Upper")["client-fingerprint"], "chrome", "大写 TROJAN 应补全 chrome 指纹");
     assert.equal(byName.get("VLESS Empty Reality")["client-fingerprint"], undefined, "空 reality-opts 且无 tls 不应加指纹");
     assert.equal(byName.get("VLESS Real Reality")["client-fingerprint"], "chrome", "非空 reality public-key 应补全 chrome 指纹");
     assert.equal(byName.get("MyDirect")["ip-version"], undefined, "direct 不应注入 ip-version");
@@ -165,6 +174,7 @@ check("clash-runtime: anytls 指纹、虚拟出站排除、空 reality-opts 与�
     assert.equal(byName.get("MyDns")["ip-version"], undefined, "dns 不应注入 ip-version");
     assert.equal(byName.get("MyRematch")["ip-version"], undefined, "rematch 虚拟出站不应注入 ip-version");
     assert.ok(!out["proxy-groups"].find(g => g.name === "静态").proxies.includes("MyRematch"), "rematch 不应进入静态节点池");
+    assert.ok(!out["proxy-groups"].find(g => g.name === "静态").proxies.includes("MyDirect"), "大写 Direct 虚拟出站不应进入静态节点池");
 
     // 订阅合法条目置于 apple-domain,fake-ip 之前，非法非域名规则与非法 DomainTrie 均被清洗
     const fif = out.dns["fake-ip-filter"];
@@ -473,10 +483,10 @@ check("clash-runtime: ss TLS 插件顶层指纹、PREFER_H3、name-cert-verify �
     const outQuic = loadClashMain(patchedQuic).main({
         proxies: [{ name: "HK 01", type: "ss", server: "1.1.1.1", port: 443 }]
     });
-    const quicRule = "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((RULE-SET,cn-domain)))),REJECT-DROP";
+    const quicRule = "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((OR,((RULE-SET,cn-domain),(RULE-SET,cn-ip,no-resolve)))))),REJECT-DROP";
     const quicIdx = outQuic.rules.indexOf(quicRule);
     const ytIdx = outQuic.rules.indexOf("RULE-SET,youtube-domain,YouTube");
-    assert.notEqual(quicIdx, -1, "BLOCK_QUIC=true 应输出含 NOT,((RULE-SET,cn-domain)) 的 REJECT-DROP 规则");
+    assert.notEqual(quicIdx, -1, "BLOCK_QUIC=true 应输出含 OR(cn-domain, cn-ip) 的 REJECT-DROP 规则");
     assert.ok(quicIdx < ytIdx, "QUIC 阻断规则须位于 youtube-domain 之前");
 });
 
@@ -540,9 +550,9 @@ check("clash-runtime: 23 地区扩展城市、circle/128 与 Qure 图标及边�
             );
         } else {
             assert.ok(
-                g.icon.startsWith("https://cdn.jsdmirror.com/gh/Koolson/Qure@master/IconSet/Color/") &&
+                g.icon.startsWith(`${QURE_ICON_BASE}/`) &&
                     g.icon.endsWith(".png"),
-                `Clash 非地区组 ${g.name} 应使用 Qure PNG 图标`
+                `Clash 非地区组 ${g.name} 应使用锁定 SHA 的 Qure PNG 图标`
             );
         }
     }
@@ -612,9 +622,9 @@ check("clash-runtime: DNS 自指监听展开、5 段隔离序、非法 #target �
     );
     assertScriptCrossReferences(outSelfDirect, "Clash");
 
-    // 2) 通配监听 0.0.0.0:53 + 127.0.0.1：仅展开原本直连项，并低优先合并直连 subPolicy
+    // 2) 通配监听 0.0.0.0:53 + 127.0.0.1：仅展开原本直连项，并低优先合并命中节点域名的直连 subPolicy
     const outSelfMixed = main({
-        proxies: [okNode],
+        proxies: [{ name: "HK 01", type: "ss", server: "hk.node.example", port: 443 }],
         dns: {
             listen: "0.0.0.0:53",
             "proxy-server-nameserver": ["127.0.0.1"],
@@ -696,9 +706,9 @@ check("clash-runtime: DNS 自指监听展开、5 段隔离序、非法 #target �
     assert.deepEqual(outLocalExternal.dns["proxy-server-nameserver"], ["udp://127.0.0.1:5335"]);
     assertScriptCrossReferences(outLocalExternal, "Clash");
 
-    // 5) nameserver-policy 5 段隔离序 + 未设 subPSN 时仅迁移直连非 rcode:// 策略
+    // 5) nameserver-policy 5 段隔离序 + 未设 subPSN 时仅迁移命中节点域名的直连非 rcode:// 策略
     const outPolicyOrder = main({
-        proxies: [okNode],
+        proxies: [{ name: "HK 01", type: "ss", server: "hk.direct.sub", port: 443 }],
         dns: {
             "nameserver-policy": {
                 "+.cn": ["223.5.5.5"],
@@ -716,6 +726,7 @@ check("clash-runtime: DNS 自指监听展开、5 段隔离序、非法 #target �
     assert.deepEqual(outPolicyOrder.dns["nameserver-policy"]["captive.apple.com"], ["system://"]);
     assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.ad.sub"], undefined);
     assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.overseas.sub"], undefined);
+    assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.com"], undefined, "宽泛 +.com 不应迁入节点解析策略");
     assert.deepEqual(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.direct.sub"], ["https://223.5.5.5/dns-query"]);
     assertScriptCrossReferences(outPolicyOrder, "Clash");
 
@@ -805,7 +816,7 @@ check("clash-runtime: hosts 域名别名展开到节点 server 并保留 TLS SNI
     assert.equal(byName.get("VLESS TLS").server, "real-a.example");
     assert.equal(byName.get("VLESS TLS").servername, "alias-a.example", "未显式设置 servername 的 VLESS TLS 应保留原域名");
     assert.equal(byName.get("IP Host").server, "ip-mapped.example", "映射到 IP 的 hosts 不应改写节点 server");
-    assert.equal(byName.get("Loop Node").server, "loop-b.example", "hosts 别名成环时应安全终止而不死循环");
+    assert.equal(byName.get("Loop Node").server, "loop-a.example", "hosts 别名成环时应中止展开不改写 server");
 });
 
 check("clash-runtime: 节点名零宽字符剥离、国内分发规则拆分与机场私有 DNS 自动提取", () => {
@@ -944,6 +955,14 @@ check("clash-runtime: 节点名零宽字符剥离、国内分发规则拆分与�
         }
     });
     assert.equal(outPublicOnly.dns["proxy-server-nameserver-policy"], undefined);
+});
+
+runSharedScriptRuntimeChecks({
+    label: "clash",
+    sourceCode: clashJs,
+    loadMain: loadClashMain,
+    regionGroupType: "url-test",
+    okNode: { type: "ss", server: "1.1.1.1", port: 443 }
 });
 
 }
