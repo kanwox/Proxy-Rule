@@ -635,7 +635,7 @@ check("stash: 2 路加密 DNS、select 组 lazy:true、本仓 .mrs（tv-domain/p
     assertCirclePngFlags(stash, "Stash");
 });
 
-check("egern: YAML 1.2 锚点、隐藏载体组与 flatten、vif_excluded_routes、22 条本仓 egern/*.yaml 与锁 SHA 图标", () => {
+check("egern: YAML 1.2 锚点、隐藏载体组与 flatten、vif_excluded_routes、23 条本仓 egern/*.yaml（含 private）与锁 SHA 图标", () => {
     assert.match(egern, /^ipv6:\s*true$/m);
     assert.match(egern, /^close_connections_on_policy_change:\s*true$/m);
     assert.match(egern, /^proxy_latency_test_url:\s*http:\/\/www\.gstatic\.com\/generate_204$/m);
@@ -707,8 +707,14 @@ check("egern: YAML 1.2 锚点、隐藏载体组与 flatten、vif_excluded_routes
     }));
     assertOrderedRuleNeedles(rulesBlock, expectedEntries, "Egern");
 
+    assert.match(
+        rulesBlock,
+        new RegExp(`- rule_set:\\n\\s+match: "${escapeRegExp(`${EGERN_RULES_BASE}/private.yaml`)}"\\n\\s+policy: DIRECT\\n\\s+update_interval: 604800`),
+        "Egern rules 应引用本仓 egern/private.yaml 直连"
+    );
+
     const ruleSetMatches = [...rulesBlock.matchAll(/^\s*-\s*rule_set:/gm)];
-    assert.equal(ruleSetMatches.length, 22, `Egern rules 应正好包含 22 条 rule_set（实际 ${ruleSetMatches.length}）`);
+    assert.equal(ruleSetMatches.length, 23, `Egern rules 应正好包含 23 条 rule_set（含 private.yaml，实际 ${ruleSetMatches.length}）`);
     for (const rs of CLIENT_ORDERED_RULE_SETS) {
         const interval = rs.id === "ads" ? 86400 : 604800;
         const re = new RegExp(
@@ -755,6 +761,7 @@ check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与国内�
         ["domain_suffix", "msftconnecttest.com"],
         ["domain_suffix", "msftncsi.com"],
         ["domain", "lancache.steamcontent.com"],
+        ["domain_suffix", "3gppnetwork.org"],
         ["domain_suffix", "home"]
     ]) {
         assert.match(
@@ -763,6 +770,11 @@ check("egern: DNS 国内外拆分——本仓 egern/ads.yaml(86400s) 与国内�
             `Egern dns.forward 应将 ${dom} 指向 system`
         );
     }
+    assert.match(
+        forwardBlock,
+        new RegExp(`proxy_rule_set:\\n\\s+match: "${escapeRegExp(`${EGERN_RULES_BASE}/private.yaml`)}"\\n\\s+value: system\\n\\s+update_interval: 604800`),
+        "Egern dns.forward 应通过本仓 egern/private.yaml 将私有域转发至 system"
+    );
     const fallbackMatch = /match:\s*"\*"\n\s+value:\s*foreign/.exec(forwardBlock);
     assert.ok(fallbackMatch, "兜底转发应指向海外上游组");
     const fallbackIdx = fallbackMatch.index;
@@ -1339,6 +1351,7 @@ check("cross-client-parity: 全 9 端 real-ip、Portal/LANCache、回环 REJECT�
         "msftconnecttest.com",
         "msftncsi.com",
         "steamcontent.com",
+        "battle.net",
         "cmpassport.com",
         "id6.me",
         "10099.com.cn",
@@ -1352,7 +1365,8 @@ check("cross-client-parity: 全 9 端 real-ip、Portal/LANCache、回环 REJECT�
         "captive.apple.com",
         "msftconnecttest.com",
         "msftncsi.com",
-        "lancache.steamcontent.com"
+        "lancache.steamcontent.com",
+        "3gppnetwork.org"
     ];
 
     const staticRealIpBlocks = [
@@ -1705,16 +1719,17 @@ check("regex-exclude: 9 端 excludeFilter 行为一致且全部重复行与规�
 });
 
 const regionSamples = {
-    HK: ["香港 01", "九龍 02", "Hong Kong 01", "HongKong 02", "Kowloon BGP", "Tsuen Wan 01", "HKG 01", "01HK"],
-    JP: ["日本 01", "東京 01", "福岡 02", "札幌 03", "京都 04", "Tokyo 01", "Osaka 02", "Narita", "Haneda", "Kyoto", "Fukuoka", "Nagoya", "Sapporo", "JPN 01", "02JP"],
+    HK: ["香港 01", "九龍 02", "荃湾 03", "荃灣 04", "Hong Kong 01", "HongKong 02", "Kowloon BGP", "Tsuen Wan 01", "HKG 01", "01HK"],
+    JP: ["日本 01", "東京 01", "福岡 02", "札幌 03", "京都 04", "冲绳 05", "沖繩 06", "埼玉 07", "千葉 08", "Tokyo 01", "Osaka 02", "Narita", "Haneda", "Kyoto", "Fukuoka", "Nagoya", "Sapporo", "Okinawa", "JPN 01", "02JP"],
     SG: ["新加坡 01", "獅城 02", "Singapore 01", "SG 01", "SGP 02", "03SG"],
-    TW: ["台湾 01", "臺灣 02", "臺北 03", "臺中 04", "新竹 05", "Taipei 01", "Kaohsiung", "Taichung", "Hsinchu", "TWN 01", "04TW"],
+    TW: ["台湾 01", "臺灣 02", "臺北 03", "桃园 04", "桃園 05", "臺中 06", "台南 07", "臺南 08", "新竹 09", "Taipei 01", "Taoyuan", "Tainan", "Kaohsiung", "Taichung", "Hsinchu", "TWN 01", "04TW"],
     US: [
         "美国 01", "美東 02", "達拉斯 03", "拉斯維加斯 04", "旧金山 05", "舊金山 06",
         "洛杉矶-CA-01", "加州-CA-01", "SFO-CA-01", "硅谷 01", "俄勒冈 01", "波特兰 01", "阿什本 01",
+        "圣荷西 01", "迈阿密 02", "亚特兰大 03", "凤凰城 04", "休斯顿 05", "丹佛 06", "纽瓦克 07", "华盛顿 08", "波士顿 09",
         "Los Angeles", "Los-Angeles", "San Jose", "San Francisco", "San-Francisco", "Silicon Valley",
         "New York", "Seattle", "Dallas", "Chicago", "Fremont", "Phoenix",
-        "Denver", "Atlanta", "Miami", "Oregon", "Ashburn", "Houston", "Newark",
+        "Denver", "Atlanta", "Miami", "Oregon", "Ashburn", "Houston", "Newark", "Washington", "Boston",
         "USA 01", "01US", "NYC 01", "LAX 01", "SJC 01"
     ]
 };
