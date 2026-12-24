@@ -28,6 +28,9 @@ const LEGACY_THIRD_PARTY_RULE_SOURCES = [
 const CLIENT_ORDERED_RULE_SETS = [
     { id: "ads", type: "domain", policy: "REJECT", qxPolicy: "reject" },
     { id: "synology", type: "domain", policy: "DIRECT", qxPolicy: "direct" },
+    { id: "games-download-cn", type: "domain", policy: "DIRECT", qxPolicy: "direct" },
+    { id: "apple-cn", type: "domain", policy: "DIRECT", qxPolicy: "direct" },
+    { id: "microsoft-cn", type: "domain", policy: "DIRECT", qxPolicy: "direct" },
     { id: "youtube", type: "domain", policy: "YouTube", qxPolicy: "YouTube" },
     { id: "twitter", type: "domain", policy: "X", qxPolicy: "X" },
     { id: "tiktok", type: "domain", policy: "TikTok", qxPolicy: "TikTok" },
@@ -50,6 +53,9 @@ const CLIENT_ORDERED_RULE_SETS = [
 const MRS_CORE_RULE_SETS = [
     "private-domain",
     "synology-domain",
+    "games-download-cn-domain",
+    "apple-cn-domain",
+    "microsoft-cn-domain",
     "ads-domain",
     "youtube-domain",
     "twitter-domain",
@@ -278,13 +284,13 @@ function assertOrderedRuleNeedles(section, entries, client) {
     }
 }
 
-function assertMrsRuleSets(providersSet, rulesList, client, extraRequired = []) {
+function assertMrsRuleSets(providersSet, rulesList, client) {
     const referenced = new Set();
     for (const rule of rulesList) {
         const m = /\bRULE-SET,([^,]+),/.exec(rule);
         if (m) referenced.add(m[1].trim());
     }
-    for (const name of [...MRS_CORE_RULE_SETS, ...extraRequired]) {
+    for (const name of MRS_CORE_RULE_SETS) {
         assert.ok(providersSet.has(name), `${client} 缺少核心 rule-provider: ${name}`);
         assert.ok(referenced.has(name), `${client} rules 未引用核心规则集: ${name}`);
     }
@@ -374,6 +380,16 @@ function assertScriptCrossReferences(out, label, extraBuiltins = []) {
     assertAIBeforeGithub(out.rules, label);
     assert.ok(out.rules.includes("RULE-SET,tv-domain,TV"), `${label} 缺少 tv-domain 聚合规则`);
     assert.ok(out.rules.includes("AND,((DST-PORT,123),(NETWORK,udp)),DIRECT"), `${label} 缺少 NTP 直连规则`);
+
+    for (const [cnRule, mainRule] of [
+        ["RULE-SET,games-download-cn-domain,DIRECT", "RULE-SET,steam-domain,Steam"],
+        ["RULE-SET,apple-cn-domain,DIRECT", "RULE-SET,apple-domain,Apple"],
+        ["RULE-SET,microsoft-cn-domain,DIRECT", "RULE-SET,microsoft-domain,Microsoft"]
+    ]) {
+        const cnIdx = out.rules.indexOf(cnRule);
+        const mainIdx = out.rules.indexOf(mainRule);
+        assert.ok(cnIdx !== -1 && mainIdx !== -1 && cnIdx < mainIdx, `${label} ${cnRule} 须位于 ${mainRule} 之前`);
+    }
 
     for (const name of MRS_CORE_RULE_SETS) {
         const provider = out["rule-providers"][name];

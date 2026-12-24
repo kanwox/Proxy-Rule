@@ -29,7 +29,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surfboard/Surfb
 
 ## 主要特点
 
-- **原生 `DOMAIN-SET` 与双层去广告**：17 个域名规则集使用本仓托管的纯域名列表；广告规则同时在 `[Host]` 映射为 `0.0.0.0` 做 DNS 层黑洞并在 `[Rule]` 层拦截。
+- **原生 `DOMAIN-SET` 与双层去广告**：20 个域名规则集使用本仓托管的纯域名列表；广告规则同时在 `[Host]` 映射为 `0.0.0.0` 做 DNS 层黑洞并在 `[Rule]` 层拦截。
 - **地区测速与完整分流**：内置香港 / 日本 / 新加坡 / 台湾 / 美国测速组（关闭切换弹窗）与 13 个独立业务组，流媒体归入 `TV`，国内流量使用本仓 `cn` 与 `cn-ip-no-resolve` 规则集。
 - **加密 DNS**：默认配置 DoH3 与 DoH 并行解析，为局域网、认证门户与运营商一键登录保留系统直连与真实 IP。
 - **规则层 QUIC 阻断**：阻断 YouTube 与未命中直连规则的兜底 QUIC，回落 TCP 传输。

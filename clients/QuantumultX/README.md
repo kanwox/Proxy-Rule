@@ -29,7 +29,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/Qua
 
 ## 主要特点
 
-- **原生规则直读**：全部 19 条远程规则集均编译为 Quantumult X 原生格式并设为 `opt-parser=false`（含去广告规则），直接读取，不经外部脚本转译。
+- **原生规则直读**：全部 22 条远程规则集均编译为 Quantumult X 原生格式并设为 `opt-parser=false`（含去广告规则），直接读取，不经外部脚本转译。
 - **兼容常见订阅**：锁定 Commit SHA 配置 `resource_parser_url`，支持常见订阅格式；预置地区测速组与 13 个业务组。
 - **国内外分流**：内置群晖直连、聚合流媒体 `TV`、`AI` 及本仓国内域名与 IP 规则，本地规则不含回环地址。
 - **加密 DNS 与双栈支持**：默认开启 IPv6、`prefer-doh3` 与污染响应过滤，局域网、认证门户与运营商一键登录均配置直连兼容。

@@ -47,6 +47,9 @@ const EXPECTED_RULESET_IDS = [
     "primevideo",
     "apple-tvplus",
     "hbo",
+    "games-download-cn",
+    "apple-cn",
+    "microsoft-cn",
     "google",
     "apple",
     "microsoft",
@@ -59,7 +62,7 @@ const EXPECTED_RULESET_IDS = [
 ];
 
 export async function runRulesPipelineChecks() {
-    check("rules-manifest: rules/manifest.json 结构完整（26 规则集、QX 不含 private-ip、合法 upstream 与 compose 引用）", () => {
+    check("rules-manifest: rules/manifest.json 结构完整（29 规则集、QX 不含 private-ip、合法 upstream 与 compose 引用）", () => {
         const manifest = JSON.parse(readUtf8("rules/manifest.json"));
         assert.equal(manifest.targetBranch, "rules", "targetBranch 应为 rules");
         assert.equal(
@@ -70,7 +73,7 @@ export async function runRulesPipelineChecks() {
         assert.ok(manifest.upstreams?.metacubex, "manifest 缺少 metacubex 上游定义");
         assert.ok(manifest.upstreams?.awavenue, "manifest 缺少 awavenue 上游定义");
         assert.ok(Array.isArray(manifest.rulesets), "manifest.rulesets 应为数组");
-        assert.equal(manifest.rulesets.length, 26, `manifest.rulesets 应正好包含 26 个规则集（实际 ${manifest.rulesets.length}）`);
+        assert.equal(manifest.rulesets.length, 29, `manifest.rulesets 应正好包含 29 个规则集（实际 ${manifest.rulesets.length}）`);
 
         const byId = new Map();
         for (const rs of manifest.rulesets) {

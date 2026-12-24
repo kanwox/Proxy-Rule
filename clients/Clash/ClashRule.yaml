@@ -89,6 +89,9 @@ dns:
     - 'DOMAIN,ntp.ntsc.ac.cn,real-ip'
     - 'DOMAIN-WILDCARD,stun.*,real-ip'
     - 'DOMAIN-WILDCARD,*.stun.*,real-ip'
+    - 'RULE-SET,games-download-cn-domain,real-ip'
+    - 'RULE-SET,apple-cn-domain,real-ip'
+    - 'RULE-SET,microsoft-cn-domain,real-ip'
     - 'RULE-SET,apple-domain,fake-ip'
     - 'RULE-SET,google-domain,fake-ip'
     - 'RULE-SET,microsoft-domain,fake-ip'
@@ -151,6 +154,15 @@ dns:
       - 119.29.29.29
     'rule-set:private-domain':
       - system://
+    'rule-set:games-download-cn-domain':
+      - https://223.5.5.5/dns-query
+      - https://1.12.12.12/dns-query
+    'rule-set:apple-cn-domain':
+      - https://223.5.5.5/dns-query
+      - https://1.12.12.12/dns-query
+    'rule-set:microsoft-cn-domain':
+      - https://223.5.5.5/dns-query
+      - https://1.12.12.12/dns-query
     'rule-set:cn-domain':
       - https://223.5.5.5/dns-query
       - https://1.12.12.12/dns-query
@@ -356,6 +368,27 @@ rule-providers:
     url: 'https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/synology.mrs'
     path: './ruleset/domain-synology.mrs'
     interval: 604800
+  games-download-cn-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: 'https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/games-download-cn.mrs'
+    path: './ruleset/domain-games-download-cn.mrs'
+    interval: 604800
+  apple-cn-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: 'https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/apple-cn.mrs'
+    path: './ruleset/domain-apple-cn.mrs'
+    interval: 604800
+  microsoft-cn-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: 'https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/microsoft-cn.mrs'
+    path: './ruleset/domain-microsoft-cn.mrs'
+    interval: 604800
   youtube-domain:
     type: http
     behavior: domain
@@ -501,6 +534,9 @@ rules:
   - 'RULE-SET,private-ip,DIRECT,no-resolve'
   - 'RULE-SET,ads-domain,REJECT'
   - 'RULE-SET,synology-domain,DIRECT'
+  - 'RULE-SET,games-download-cn-domain,DIRECT'
+  - 'RULE-SET,apple-cn-domain,DIRECT'
+  - 'RULE-SET,microsoft-cn-domain,DIRECT'
   - 'AND,((DST-PORT,123),(NETWORK,udp)),DIRECT'
   - 'RULE-SET,youtube-domain,YouTube'
   - 'RULE-SET,twitter-domain,X'

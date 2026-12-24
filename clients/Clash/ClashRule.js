@@ -29,6 +29,195 @@ const isPlainObject = value =>
     typeof value === "object" &&
     !Array.isArray(value);
 
+// 剔除节点名中用于干扰匹配的零宽/不可见字符，保留 ZWNJ(200C)/ZWJ(200D) 与变体选择符以维持 emoji 完整
+const INVISIBLE_CHARS_RE =
+    /[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u115F\u1160\u3164\uFFA0]/g;
+const toMatchableName = name =>
+    typeof name === "string" ? name.replace(INVISIBLE_CHARS_RE, "") : "";
+
+const isIpv4 = value => {
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) return false;
+    return value.split(".").every(part => {
+        if (part.length > 1 && part.startsWith("0")) return false;
+        return Number(part) <= 255;
+    });
+};
+
+const isIp = value => {
+    if (typeof value !== "string") return false;
+    let candidate = value.trim();
+    if (!candidate) return false;
+    if (isIpv4(candidate)) return true;
+    if (candidate.startsWith("[") && candidate.endsWith("]")) {
+        candidate = candidate.slice(1, -1);
+    }
+    const zoneIdx = candidate.indexOf("%");
+    if (zoneIdx !== -1) {
+        const zone = candidate.slice(zoneIdx + 1);
+        if (!zone || /[\s%]/.test(zone)) return false;
+        candidate = candidate.slice(0, zoneIdx);
+    }
+    if (!candidate.includes(":")) return false;
+    const halves = candidate.split("::");
+    if (halves.length > 2) return false;
+    const splitGroups = s => (s === "" ? [] : s.split(":"));
+    const left = splitGroups(halves[0]);
+    const right = halves.length === 2 ? splitGroups(halves[1]) : [];
+    if (left.includes("") || right.includes("")) return false;
+    const all = [...left, ...right];
+    const isHex = g => /^[0-9a-fA-F]{1,4}$/.test(g);
+    let hasV4Tail = false;
+    if (all.length > 0 && all[all.length - 1].includes(".")) {
+        if (halves.length === 2 && right.length === 0) return false;
+        if (!isIpv4(all[all.length - 1])) return false;
+        hasV4Tail = true;
+    }
+    const hexGroups = hasV4Tail ? all.slice(0, -1) : all;
+    if (!hexGroups.every(isHex)) return false;
+    const units = hexGroups.length + (hasV4Tail ? 2 : 0);
+    return halves.length === 2 ? units <= 7 : units === 8;
+};
+
+// 将合法 IPv6 压缩为 RFC 5952 规范形式以便精确比对；非 IPv6 或非法写法原样返回
+const canonicalIpv6 = ip => {
+    if (typeof ip !== "string" || !ip.includes(":")) return ip;
+    let candidate = ip.trim().toLowerCase();
+    const zoneIdx = candidate.indexOf("%");
+    if (zoneIdx !== -1) candidate = candidate.slice(0, zoneIdx);
+    const lastColon = candidate.lastIndexOf(":");
+    const tail = candidate.slice(lastColon + 1);
+    if (tail.includes(".")) {
+        if (!isIpv4(tail)) return ip;
+        const o = tail.split(".").map(Number);
+        const hexTail = `${((o[0] << 8) | o[1]).toString(16)}:${((o[2] << 8) | o[3]).toString(16)}`;
+        candidate = `${candidate.slice(0, lastColon + 1)}${hexTail}`;
+    }
+    const halves = candidate.split("::");
+    if (halves.length > 2) return ip;
+    const head = halves[0] ? halves[0].split(":") : [];
+    const end = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+    const fill = 8 - head.length - end.length;
+    if (halves.length === 2 ? fill < 1 : fill !== 0) return ip;
+    const groups = [...head, ...Array(halves.length === 2 ? fill : 0).fill("0"), ...end];
+    if (!groups.every(g => /^[0-9a-f]{1,4}$/.test(g))) return ip;
+    const parts = groups.map(g => parseInt(g, 16).toString(16));
+    let bestStart = -1;
+    let bestLen = 1;
+    for (let i = 0; i < 8; ) {
+        if (parts[i] !== "0") {
+            i++;
+            continue;
+        }
+        let j = i;
+        while (j < 8 && parts[j] === "0") j++;
+        if (j - i > bestLen) {
+            bestStart = i;
+            bestLen = j - i;
+        }
+        i = j;
+    }
+    if (bestStart < 0) return parts.join(":");
+    return `${parts.slice(0, bestStart).join(":")}::${parts.slice(bestStart + bestLen).join(":")}`;
+};
+
+// 主流公共 DNS IP 集合（IPv6 经 canonicalIpv6 归一化），用于反推订阅 nameserver 中的机场私有 DNS
+const COMMON_PUBLIC_DNS_IPS = new Set(
+    [
+        // 阿里 / 腾讯 / 114 / 百度 / CNNIC / 360 / 火山 / OneDNS / 教育网 / Quad101
+        "223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1",
+        "119.29.29.29", "119.28.28.28", "182.254.116.116",
+        "1.12.12.12", "120.53.53.53", "2402:4e00::", "2402:4e00:1::",
+        "114.114.114.114", "114.114.115.115",
+        "180.76.76.76", "2400:da00::6666",
+        "1.2.4.8", "210.2.4.8",
+        "101.226.4.6", "218.30.118.6", "123.125.81.6",
+        "180.184.1.1", "180.184.2.2",
+        "117.50.10.10", "117.50.11.11", "52.80.52.52", "52.80.66.66",
+        "101.6.6.6", "2001:da8::666", "240c::6666", "240c::6644",
+        "202.141.162.123", "202.141.178.13",
+        "101.101.101.101", "2001:de4::101",
+        // Cloudflare / Google / Quad9 / OpenDNS / AdGuard / DNS.SB / Level3
+        "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001",
+        "8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844",
+        "9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9",
+        "208.67.222.222", "208.67.220.220",
+        "94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff",
+        "185.222.222.222", "45.11.45.11", "2a09::", "2a11::",
+        "4.2.2.1", "4.2.2.2"
+    ].map(canonicalIpv6)
+);
+
+// 主流公共 DNS 域名后缀（按精确或子域后缀匹配，避免误判机场域名）
+const COMMON_PUBLIC_DNS_DOMAINS = [
+    "alidns.com", "doh.pub", "dot.pub", "dns.pub", "dnspod.cn",
+    "dns.baidu.com", "sdns.cn", "doh.360.cn", "dot.360.cn", "dns.360.cn",
+    "onedns.net", "quad101.net", "dns.twnic.tw",
+    "cloudflare-dns.com", "dns.cloudflare.com", "one.one.one.one",
+    "dns.google", "quad9.net", "opendns.com", "adguard-dns.com", "adguard.com",
+    "controld.com", "dns.sb", "doh.sb", "nextdns.io", "dns.apple.com"
+];
+
+// 常见双段公共后缀：简化同后缀节点域名策略时保留三段，避免合并为 .com.cn 等公共后缀
+const MULTI_PART_TLDS = new Set([
+    "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn",
+    "co.jp", "ne.jp", "or.jp", "co.uk", "org.uk", "ac.uk",
+    "com.hk", "org.hk", "edu.hk", "com.tw", "org.tw", "edu.tw",
+    "com.sg", "com.au", "net.au", "org.au", "com.br", "co.kr",
+    "com.my", "com.tr", "co.in"
+]);
+
+const extractDnsHost = entry => {
+    const base = String(entry || "")
+        .split("#")[0]
+        .trim()
+        .toLowerCase();
+    if (
+        !base ||
+        base === "system" ||
+        /^(system|dhcp|rcode|et|easytier|ts|tailscale):\/\//.test(base)
+    ) {
+        return "";
+    }
+    let rest = base.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").split(/[/?]/)[0];
+    const atIdx = rest.lastIndexOf("@");
+    if (atIdx !== -1) rest = rest.slice(atIdx + 1);
+    if (!rest) return "";
+    if (rest.startsWith("[")) {
+        const close = rest.indexOf("]");
+        if (close === -1) return "";
+        return canonicalIpv6(rest.slice(1, close));
+    }
+    const firstColon = rest.indexOf(":");
+    const lastColon = rest.lastIndexOf(":");
+    if (firstColon !== -1 && firstColon === lastColon) {
+        return rest.slice(0, lastColon);
+    }
+    return canonicalIpv6(rest);
+};
+
+const isLoopbackOrUnspecifiedHost = host => {
+    if (!host) return true;
+    if (
+        host === "localhost" ||
+        host === "0.0.0.0" ||
+        host === "::" ||
+        host === "::1"
+    ) {
+        return true;
+    }
+    if (host.startsWith("127.") && isIpv4(host)) return true;
+    return /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(host);
+};
+
+const isPublicOrSpecialDns = entry => {
+    const host = extractDnsHost(entry);
+    if (isLoopbackOrUnspecifiedHost(host)) return true;
+    if (COMMON_PUBLIC_DNS_IPS.has(host)) return true;
+    return COMMON_PUBLIC_DNS_DOMAINS.some(
+        domain => host === domain || host.endsWith("." + domain)
+    );
+};
+
 function main(params, profileName) {
     if (!params || typeof params !== "object") params = {};
     if (!Array.isArray(params.proxies)) params.proxies = [];
@@ -408,7 +597,9 @@ function main(params, profileName) {
         Number(proxy.port) === 1;
 
     const usableProxies = allProxies.filter(
-        proxy => !excludeRe.test(proxy.name) && !isPlaceholderProxy(proxy)
+        proxy =>
+            !excludeRe.test(toMatchableName(proxy.name)) &&
+            !isPlaceholderProxy(proxy)
     );
     const usableNames = usableProxies.map(proxy => proxy.name);
 
@@ -427,16 +618,18 @@ function main(params, profileName) {
     compiledRegions.forEach(item => {
         if (item.region.excludeOtherRegions) return;
         const matched = usableProxies
-            .filter(
-                proxy =>
-                    item.re.test(proxy.name) ||
+            .filter(proxy => {
+                const matchName = toMatchableName(proxy.name);
+                return (
+                    item.re.test(matchName) ||
                     (item.codeRe &&
-                        item.codeRe.test(proxy.name) &&
+                        item.codeRe.test(matchName) &&
                         !(
                             item.codeExcludeRe &&
-                            item.codeExcludeRe.test(proxy.name)
+                            item.codeExcludeRe.test(matchName)
                         ))
-            )
+                );
+            })
             .map(proxy => proxy.name);
         rawRegionMatches.set(item.region.name, matched);
         matched.forEach(name => matchedByOtherRegion.add(name));
@@ -446,17 +639,19 @@ function main(params, profileName) {
     compiledRegions.forEach(item => {
         if (!item.region.excludeOtherRegions) return;
         const matched = usableProxies
-            .filter(
-                proxy =>
-                    item.re.test(proxy.name) ||
+            .filter(proxy => {
+                const matchName = toMatchableName(proxy.name);
+                return (
+                    item.re.test(matchName) ||
                     (item.codeRe &&
-                        item.codeRe.test(proxy.name) &&
+                        item.codeRe.test(matchName) &&
                         !matchedByOtherRegion.has(proxy.name) &&
                         !(
                             item.codeExcludeRe &&
-                            item.codeExcludeRe.test(proxy.name)
+                            item.codeExcludeRe.test(matchName)
                         ))
-            )
+                );
+            })
             .map(proxy => proxy.name);
         rawRegionMatches.set(item.region.name, matched);
     });
@@ -1037,6 +1232,154 @@ function main(params, profileName) {
             subDNS.fallback !== undefined ||
             subDNS["fallback-filter"] !== undefined;
 
+        // 收集有效节点的最终域名（展开精确域名→域名 hosts 别名，排除 IP 字面量与非法域名）
+        const mergedHostsForDomains = Object.assign(
+            {},
+            isPlainObject(subDNS.hosts) ? subDNS.hosts : {},
+            isPlainObject(params.hosts) ? params.hosts : {}
+        );
+        const exactHostAlias = new Map();
+        for (const key of Object.keys(mergedHostsForDomains)) {
+            const normKey = key.trim().toLowerCase();
+            if (
+                !normKey ||
+                normKey.includes("*") ||
+                normKey.startsWith("+.") ||
+                normKey.startsWith(".")
+            ) {
+                continue;
+            }
+            const rawVal = mergedHostsForDomains[key];
+            const valStr =
+                typeof rawVal === "string"
+                    ? rawVal
+                    : Array.isArray(rawVal) &&
+                        rawVal.length === 1 &&
+                        typeof rawVal[0] === "string"
+                      ? rawVal[0]
+                      : "";
+            const target = valStr.trim();
+            if (
+                !target ||
+                target === "lan" ||
+                target.startsWith("script:") ||
+                /\s/.test(target) ||
+                isIp(target)
+            ) {
+                continue;
+            }
+            exactHostAlias.set(normKey, target);
+        }
+
+        const proxyDomains = new Set();
+        for (const proxy of params.proxies) {
+            if (
+                !proxy ||
+                proxy.type === "direct" ||
+                proxy.type === "reject" ||
+                proxy.type === "dns" ||
+                proxy.type === "rematch" ||
+                typeof proxy.server !== "string"
+            ) {
+                continue;
+            }
+            let cur = proxy.server.trim().replace(/\.+$/, "");
+            if (!cur) continue;
+            const seen = new Set([cur.toLowerCase()]);
+            while (exactHostAlias.has(cur.toLowerCase())) {
+                const next = exactHostAlias
+                    .get(cur.toLowerCase())
+                    .replace(/\.+$/, "");
+                if (!next || seen.has(next.toLowerCase())) break;
+                seen.add(next.toLowerCase());
+                cur = next;
+            }
+            const lower = cur.toLowerCase();
+            if (
+                !isIp(lower) &&
+                !lower.includes("*") &&
+                !lower.includes("+") &&
+                !lower.startsWith(".") &&
+                isValidDomainPattern(lower)
+            ) {
+                proxyDomains.add(lower);
+            }
+        }
+
+        const domainMatchesSinglePattern = (domain, rawPattern) => {
+            const pattern = String(rawPattern || "").trim().toLowerCase();
+            if (!pattern) return false;
+            if (pattern === "*") return !domain.includes(".");
+            if (pattern.startsWith("+.")) {
+                const suffix = pattern.slice(2);
+                return domain === suffix || domain.endsWith("." + suffix);
+            }
+            if (pattern.startsWith(".")) {
+                const suffix = pattern.slice(1);
+                return domain !== suffix && domain.endsWith("." + suffix);
+            }
+            if (pattern.includes("*")) {
+                const pLabels = pattern.split(".");
+                const dLabels = domain.split(".");
+                return (
+                    pLabels.length === dLabels.length &&
+                    pLabels.every(
+                        (label, i) => label === "*" || label === dLabels[i]
+                    )
+                );
+            }
+            return domain === pattern;
+        };
+
+        const domainMatchesPolicyKey = (domain, policyKey) =>
+            parsePolicyKey(policyKey).some(
+                seg =>
+                    seg.kind === "domain" &&
+                    domainMatchesSinglePattern(domain, seg.value)
+            );
+
+        // 将提取到的机场私有 DNS 定向写入 proxy-server-nameserver-policy（仅覆盖未被既有策略命中的节点域名）
+        const mergePrivateNodeDns = (basePolicy, privateDns) => {
+            const merged = Object.assign({}, basePolicy || {});
+            if (privateDns.length > 0 && proxyDomains.size > 0) {
+                const existingKeys = Object.keys(merged);
+                const uncovered = [...proxyDomains].filter(
+                    domain =>
+                        domain.includes(".") &&
+                        !existingKeys.some(key =>
+                            domainMatchesPolicyKey(domain, key)
+                        )
+                );
+                const suffixGroups = new Map();
+                const exactOnly = [];
+                for (const domain of uncovered) {
+                    const parts = domain.split(".");
+                    const tail2 = parts.slice(-2).join(".");
+                    const baseLen = MULTI_PART_TLDS.has(tail2) ? 3 : 2;
+                    if (parts.length > baseLen) {
+                        const parent = parts.slice(-baseLen).join(".");
+                        if (!suffixGroups.has(parent)) {
+                            suffixGroups.set(parent, []);
+                        }
+                        suffixGroups.get(parent).push(domain);
+                    } else {
+                        exactOnly.push(domain);
+                    }
+                }
+                for (const [parent, list] of suffixGroups.entries()) {
+                    if (list.length >= 2) {
+                        mergePolicyEntry(merged, "." + parent, privateDns);
+                    } else {
+                        mergePolicyEntry(merged, list[0], privateDns);
+                    }
+                }
+                for (const domain of exactOnly) {
+                    mergePolicyEntry(merged, domain, privateDns);
+                }
+            }
+            return Object.keys(merged).length > 0 ? merged : undefined;
+        };
+
         // 检测指向源 dns.listen（覆写后已无监听）或最终 DNS_LISTEN（会与 #代理 成环）的明文自指上游；
         // 不匹配本机其他端口（如 127.0.0.1:5335 本地 DNS），避免误杀
         const subListenEp = parseListenEndpoint(subDNS.listen);
@@ -1060,26 +1403,29 @@ function main(params, profileName) {
             .filter(item => !isSelfListen(item))
             .map(cleanWithRules);
 
-        // 源 nameserver 中原本直连、非自指、非 rcode:// 的上游（存在 fallback 时保守不展开）
-        const directSubNS = hasFallbackComplexity
-            ? []
-            : [
-                  ...new Set(
-                      rawSubNS
-                          .filter(item =>
-                              isOriginallyDirectDns(
-                                  item,
-                                  subRespectRules,
-                                  isSelfListen
-                              )
-                          )
-                          .map(stripProxyRefs)
-                  )
-              ];
+        // 源 nameserver 中原本直连、非自指、非 rcode:// 的上游（存在 fallback 时全局展开保持保守，但仍提取私有 DNS 供节点域名使用）
+        const allDirectSubNS = [
+            ...new Set(
+                rawSubNS
+                    .filter(item =>
+                        isOriginallyDirectDns(
+                            item,
+                            subRespectRules,
+                            isSelfListen
+                        )
+                    )
+                    .map(stripProxyRefs)
+            )
+        ];
+        const directSubNS = hasFallbackComplexity ? [] : allDirectSubNS;
+        const privateNodeDns = allDirectSubNS.filter(
+            item => !isPublicOrSpecialDns(item)
+        );
 
         const rawPolicy = asPlainObject(subDNS["nameserver-policy"]);
         const subPolicy = {};
         const directSubPolicy = {};
+        const fallbackNodeDirectPolicy = {};
 
         // 统一输出 fake-ip-filter-mode: rule；
         // 订阅为缺省/blacklist 时逐项转换为 rule 条目，已为 rule 时清洗并保留合法条目，whitelist 语义相反直接跳过
@@ -1101,7 +1447,7 @@ function main(params, profileName) {
                   : [];
 
         // 逐键按逗号分段清洗：丢弃通吃段、非法 DomainTrie 模式、rule-set:/geosite:/geoip: 段、自指上游与空服务器列表；
-        // 另提取原本直连且非 rcode:// 的子集 directSubPolicy 供节点解析借道/迁移
+        // 另提取原本直连且非 rcode:// 的子集 directSubPolicy 供节点解析借道/迁移（含 fallback 时仅提取命中节点域名的条目）
         for (const key of Object.keys(rawPolicy)) {
             const rawServers = stringList(rawPolicy[key]).filter(
                 item => !isSelfListen(item)
@@ -1125,18 +1471,28 @@ function main(params, profileName) {
                 rawServers.map(cleanWithRules)
             );
 
-            if (!hasFallbackComplexity) {
-                const directServers = rawServers
-                    .filter(item =>
-                        isOriginallyDirectDns(
-                            item,
-                            subRespectRules,
-                            isSelfListen
-                        )
+            const directServers = rawServers
+                .filter(item =>
+                    isOriginallyDirectDns(
+                        item,
+                        subRespectRules,
+                        isSelfListen
                     )
-                    .map(stripProxyRefs);
-                if (directServers.length > 0) {
+                )
+                .map(stripProxyRefs);
+            if (directServers.length > 0) {
+                if (!hasFallbackComplexity) {
                     mergePolicyEntry(directSubPolicy, normKey, directServers);
+                } else if (
+                    [...proxyDomains].some(domain =>
+                        domainMatchesPolicyKey(domain, normKey)
+                    )
+                ) {
+                    mergePolicyEntry(
+                        fallbackNodeDirectPolicy,
+                        normKey,
+                        directServers
+                    );
                 }
             }
         }
@@ -1215,9 +1571,12 @@ function main(params, profileName) {
 
         const mergeWithDirectSubPolicy = basePolicy => {
             const merged = Object.assign({}, basePolicy);
-            for (const key of Object.keys(directSubPolicy)) {
+            const sourcePolicy = hasFallbackComplexity
+                ? fallbackNodeDirectPolicy
+                : directSubPolicy;
+            for (const key of Object.keys(sourcePolicy)) {
                 if (!hasOwn(merged, key)) {
-                    merged[key] = directSubPolicy[key];
+                    merged[key] = sourcePolicy[key];
                 }
             }
             return Object.keys(merged).length > 0 ? merged : undefined;
@@ -1235,39 +1594,39 @@ function main(params, profileName) {
                 ? mergeWithDirectSubPolicy(subPSNPolicy)
                 : subPSNPolicy;
         } else if (psnExpanded.hadSelfListen) {
-            // 源节点 DNS 全部为自指且无可用直连 nameserver 展开：安全回退国内 DoH，保留合法节点 policy 并低优先并入直连 subPolicy
+            // 源节点 DNS 全部为自指且无可用直连 nameserver 展开：安全回退国内 DoH，保留合法节点 policy 并补齐私有 DNS
             proxyServerNameserver = [...CN_DNS_DOH];
-            proxyServerNameserverPolicy =
-                mergeWithDirectSubPolicy(subPSNPolicy);
+            proxyServerNameserverPolicy = mergePrivateNodeDns(
+                mergeWithDirectSubPolicy(subPSNPolicy),
+                privateNodeDns
+            );
         } else {
             // 节点 policy 视为未设置：放弃已收集的订阅 rule-set 依赖，避免无引用的 provider 凭空下载
             for (const key of Object.keys(carriedRuleProviders)) {
                 delete carriedRuleProviders[key];
             }
 
-            // 未显式设置节点 DNS 时，以源直连解析策略为迁移来源
-            if (hasFallbackComplexity) {
-                // fallback 无法在单一列表等价表达，忽略；节点解析直接用国内 DoH
-                proxyServerNameserver = [...CN_DNS_DOH];
-                proxyServerNameserverPolicy = undefined;
-            } else if (
-                directSubNS.length > 0 ||
-                Object.keys(directSubPolicy).length > 0
+            // 未显式设置节点 DNS 时：仅在 INHERIT_SUB_DNS 且无 fallback 时继承整组直连 nameserver，
+            // 其余场景节点解析默认使用国内 DoH，并把提取出的机场私有 DNS 定向绑定至节点域名策略
+            if (
+                INHERIT_SUB_DNS &&
+                !hasFallbackComplexity &&
+                directSubNS.length > 0
             ) {
-                // 仅迁移原本直连且非 rcode:// 的条目，避免将代理海外 DoH 剥代理变为墙内直连或引入广告拒答
-                proxyServerNameserver =
-                    INHERIT_SUB_DNS && directSubNS.length > 0
-                        ? [...directSubNS]
-                        : [...CN_DNS_DOH];
-
+                proxyServerNameserver = [...directSubNS];
                 proxyServerNameserverPolicy =
                     Object.keys(directSubPolicy).length > 0
                         ? directSubPolicy
                         : undefined;
             } else {
-                // 无可继承信息，用默认公共 DNS
                 proxyServerNameserver = [...CN_DNS_DOH];
-                proxyServerNameserverPolicy = undefined;
+                const baseNodePolicy = hasFallbackComplexity
+                    ? fallbackNodeDirectPolicy
+                    : directSubPolicy;
+                proxyServerNameserverPolicy = mergePrivateNodeDns(
+                    baseNodePolicy,
+                    privateNodeDns
+                );
             }
         }
 
@@ -1360,8 +1719,8 @@ function main(params, profileName) {
                 : true,
         // rule 模式按从上到下顺序决策：
         // 1) ads-domain 最先放行 real-ip，确保命中 nameserver-policy 的 rcode://name_error 直接拒答（防被下方 apple/google/microsoft fake-ip 遮蔽）
-        // 2) 窄范围 real-ip 刚需（局域网含 .home、Captive Portal/NCSI、运营商认证、LANCache/游戏平台、NTP、STUN 及订阅自定义项）置顶
-        // 3) Apple / Google / Microsoft / AI 强制 fake-ip（早于 cn-domain，避免其 @cn 国内 CDN 域名拿到真实 IP 绕过策略组分流）
+        // 2) 窄范围 real-ip 刚需（局域网含 .home、Captive Portal/NCSI、运营商认证、LANCache/游戏平台、NTP、STUN 及订阅自定义项）与国内大厂直连拆分集置顶
+        // 3) Apple / Google / Microsoft / AI 强制 fake-ip（早于 cn-domain，避免其余海外或国际服务域名拿到真实 IP 绕过策略组分流）
         // 4) private-domain / cn-domain 兜底 real-ip，其余一律 fake-ip
         "fake-ip-filter": [
             ...new Set([
@@ -1399,6 +1758,9 @@ function main(params, profileName) {
                 "DOMAIN-WILDCARD,stun.*,real-ip",
                 "DOMAIN-WILDCARD,*.stun.*,real-ip",
                 ...subFilter,
+                "RULE-SET,games-download-cn-domain,real-ip",
+                "RULE-SET,apple-cn-domain,real-ip",
+                "RULE-SET,microsoft-cn-domain,real-ip",
                 "RULE-SET,apple-domain,fake-ip",
                 "RULE-SET,google-domain,fake-ip",
                 "RULE-SET,microsoft-domain,fake-ip",
@@ -1431,7 +1793,7 @@ function main(params, profileName) {
         // true：DIRECT 命中域名先走 nameserver-policy，未被覆盖才落到 direct-nameserver
         "direct-nameserver-follow-policy": true,
         // 按 5 段顺序构造（连续域名合并为单个 DomainTrie，遇 rule-set 切段）：
-        // 广告拒答 → 本地/Portal/LANCache/NTP 独立 Trie → private-domain 隔离段 → 订阅 subPolicy 独立 Trie → 国内域名 IP-DoH
+        // 广告拒答 → 本地/Portal/LANCache/NTP 独立 Trie → private-domain 隔离段 → 订阅 subPolicy 独立 Trie → 国内分发与国内域名 IP-DoH
         "nameserver-policy": mergeOrderedPolicy(
             {
                 "rule-set:ads-domain": ["rcode://name_error"],
@@ -1453,6 +1815,9 @@ function main(params, profileName) {
             },
             subPolicy,
             {
+                "rule-set:games-download-cn-domain": [...CN_DNS_DOH],
+                "rule-set:apple-cn-domain": [...CN_DNS_DOH],
+                "rule-set:microsoft-cn-domain": [...CN_DNS_DOH],
                 "rule-set:cn-domain": [...CN_DNS_DOH]
             }
         )
@@ -1488,10 +1853,13 @@ function main(params, profileName) {
         interval: RS_INTERVAL
     });
 
-    // 引用名 → rules 分支规则集 ID（共 18 个域名集，ads-domain 单独使用 ADS_INTERVAL）
+    // 引用名 → rules 分支规则集 ID（共 21 个域名集，ads-domain 单独使用 ADS_INTERVAL）
     const DOMAIN_SETS = {
         "private-domain": "private",
         "synology-domain": "synology",
+        "games-download-cn-domain": "games-download-cn",
+        "apple-cn-domain": "apple-cn",
+        "microsoft-cn-domain": "microsoft-cn",
         "youtube-domain": "youtube",
         "twitter-domain": "twitter",
         "tiktok-domain": "tiktok",
@@ -1994,8 +2362,8 @@ function main(params, profileName) {
 
     fixInbounds();
 
-    // 规则先命中先决定，顺序：私网/广告 → NAS 厂商服务 → 传输层兜底（NTP、QUIC，须先于应用分流）→ 应用分流 → 国内直连 → MATCH
-    // cn-domain 排在 Google / Apple / Microsoft 之后，避免其国内 CDN 域名被直连截胡
+    // 规则先命中先决定，顺序：私网/广告 → NAS 与国内大厂分发直连 → 传输层兜底（NTP、QUIC，须先于应用分流）→ 应用分流 → 国内直连 → MATCH
+    // cn-domain 排在 Google / Apple / Microsoft 之后，避免其海外或国际服务域名被直连截胡
     params.rules = [
         // 防止代理回环
         "IP-CIDR,127.0.0.0/8,REJECT,no-resolve",
@@ -2010,6 +2378,10 @@ function main(params, profileName) {
         "RULE-SET,ads-domain,REJECT",
         // 群晖官方服务及其 DDNS 直连；须早于 proxy-domain 和 MATCH
         "RULE-SET,synology-domain,DIRECT",
+        // 游戏平台及 Apple / Microsoft 中国大陆服务直连；须早于 Steam / Apple / Microsoft 分流组
+        "RULE-SET,games-download-cn-domain,DIRECT",
+        "RULE-SET,apple-cn-domain,DIRECT",
+        "RULE-SET,microsoft-cn-domain,DIRECT",
         // 系统对时优先于业务分流：很多节点丢弃/限制 UDP 123，时间偏差会连带导致全局 TLS 证书校验失败
         "AND,((DST-PORT,123),(NETWORK,udp)),DIRECT",
         ...(BLOCK_QUIC

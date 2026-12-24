@@ -177,6 +177,33 @@
       "minCount": 20
     },
     {
+      "id": "games-download-cn",
+      "name": "游戏平台中国大陆下载分发",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/category-game-platforms-download@cn.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 10
+    },
+    {
+      "id": "apple-cn",
+      "name": "Apple 中国大陆服务",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/apple@cn.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 100
+    },
+    {
+      "id": "microsoft-cn",
+      "name": "Microsoft 中国大陆服务",
+      "type": "domain",
+      "upstream": "metacubex",
+      "sourcePath": "geosite/microsoft@cn.list",
+      "formats": ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"],
+      "minCount": 50
+    },
+    {
       "id": "google",
       "name": "Google",
       "type": "domain",

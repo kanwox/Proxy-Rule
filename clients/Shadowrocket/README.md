@@ -27,7 +27,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Shadowrocket/Sh
 ## 主要特点
 
 - **免改配置**：直接复用客户端已有订阅，自动过滤提示节点并按地区测速。
-- **原生规则集**：17 组域名规则使用本仓库每日更新的原生 `DOMAIN-SET`（广告规则开启 `pre-matching` 预匹配拦截），配合大陆 IP 规则集实现统一分流。
+- **原生规则集**：20 组域名规则使用本仓库每日更新的原生 `DOMAIN-SET`（广告规则开启 `pre-matching` 预匹配拦截），配合大陆 IP 规则集实现统一分流。
 - **加密 DNS 与回退机制**：主 DNS 同时启用 DoH3 与 DoH 并在 UDP 受限时自动回退，系统与国内明文 DNS 作为兜底，兼容内网与认证页访问。
 - **代理 QUIC 拦截**：默认阻断代理流量的 QUIC 连接。
 

@@ -41,6 +41,9 @@ dns:
     - https://1.12.12.12/dns-query
   fake-ip-filter:
     - 'rule-set:cn-domain'
+    - 'rule-set:games-download-cn-domain'
+    - 'rule-set:apple-cn-domain'
+    - 'rule-set:microsoft-cn-domain'
     - 'rule-set:private-domain'
     - 'rule-set:ads-domain'
     - '+.home'
@@ -264,6 +267,24 @@ rule-providers:
     path: ./rules/synology-domain.mrs
     url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/synology.mrs"
     interval: 604800
+  games-download-cn-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/games-download-cn-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/games-download-cn.mrs"
+    interval: 604800
+  apple-cn-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/apple-cn-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/apple-cn.mrs"
+    interval: 604800
+  microsoft-cn-domain:
+    behavior: domain
+    format: mrs
+    path: ./rules/microsoft-cn-domain.mrs
+    url: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/mrs/domain/microsoft-cn.mrs"
+    interval: 604800
   ads-domain:
     behavior: domain
     format: mrs
@@ -389,6 +410,9 @@ rules:
   # 广告规则兜底拦截（Stash 5.0+ 可追加 ,pre-matching 提前至建连前拦截）
   - RULE-SET,ads-domain,REJECT,no-track
   - RULE-SET,synology-domain,DIRECT
+  - RULE-SET,games-download-cn-domain,DIRECT
+  - RULE-SET,apple-cn-domain,DIRECT
+  - RULE-SET,microsoft-cn-domain,DIRECT
   - AND,((DST-PORT,123),(NETWORK,udp)),DIRECT
   - RULE-SET,youtube-domain,YouTube
   - RULE-SET,twitter-domain,X

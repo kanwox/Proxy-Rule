@@ -8,7 +8,7 @@
 
 | 上游 | 仓库与分支 | 用途 |
 | --- | --- | --- |
-| MetaCubeX | [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)（`meta`） | 21 个基础域名集与 3 个 IP 段规则集 |
+| MetaCubeX | [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)（`meta`） | 24 个基础域名集与 3 个 IP 段规则集 |
 | 秋风广告规则 | [TG-Twilight/AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)（`main`） | `ads` 广告拦截规则集 |
 
 ## 订阅地址
@@ -38,11 +38,11 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules
 
 ## 规则集分类
 
-共包含 26 个规则集（完整配置与条目下限见 [rules/manifest.json](manifest.json)）：
+共包含 29 个规则集（完整配置与条目下限见 [rules/manifest.json](manifest.json)）：
 
 | 分类 | 规则集 ID | 说明 |
 | --- | --- | --- |
-| 广告与隐私（3） | `ads`、`private`、`synology` | 广告拦截（支持白名单）、局域网域名与群晖服务 |
+| 广告与直连服务（6） | `ads`、`private`、`synology`、`games-download-cn`、`apple-cn`、`microsoft-cn` | 广告拦截（支持白名单）、局域网域名、群晖服务及游戏下载/苹果/微软中国大陆分发 |
 | 常用平台（12） | `youtube`、`twitter`、`tiktok`、`telegram`、`spotify`、`ai`、`github`、`steam`、`paypal`、`google`、`apple`、`microsoft` | 常见国际服务与境外 AI 平台 |
 | 国际流媒体（6） | `tv`、`netflix`、`disney`、`primevideo`、`apple-tvplus`、`hbo` | `tv` 合并其余 5 项，便于统一分流 |
 | 基础分流（2） | `proxy`、`cn` | 境外代理域名与中国大陆域名 |

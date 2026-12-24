@@ -27,7 +27,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surge/Surge.con
 ## 主要特点
 
 - **智能选点与分组展示**：香港 / 日本 / 新加坡 / 台湾 / 美国五个地区组采用 `smart` 策略自动优选节点，可见策略组按核心、常用服务、社媒影音分类呈现。
-- **原生规则集**：17 组域名规则使用本仓 `DOMAIN-SET`；广告规则每日更新，其余规则每周更新。
+- **原生规则集**：20 组域名规则使用本仓 `DOMAIN-SET`；广告规则每日更新，其余规则每周更新。
 - **加密 DNS 与内网兼容**：默认启用 DoH3 / DoH 加密解析，保留局域网、认证页与常用服务直连白名单。
 - **版本自适应 QUIC**：通过 `#!REQUIREMENT` 适配不同版本——Surge 5 代理流量阻断 QUIC，Surge 6 切换为自适应模式。
 

@@ -134,10 +134,22 @@ dns:
     - domain:
         match: ntp.ntsc.ac.cn
         value: bootstrap
-    # 国内域名走国内 DoH（先覆盖未收录 .cn 后缀，再按 cn.yaml 细分）
+    # 国内域名走国内 DoH（先覆盖未收录 .cn 后缀，再按 cn 规则集细分）
     - domain_suffix:
         match: cn
         value: china
+    - proxy_rule_set:
+        match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/games-download-cn.yaml"
+        value: china
+        update_interval: 604800
+    - proxy_rule_set:
+        match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/apple-cn.yaml"
+        value: china
+        update_interval: 604800
+    - proxy_rule_set:
+        match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/microsoft-cn.yaml"
+        value: china
+        update_interval: 604800
     - proxy_rule_set:
         match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/cn.yaml"
         value: china
@@ -389,6 +401,18 @@ rules:
       no_resolve: true
   - rule_set:
       match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/synology.yaml"
+      policy: DIRECT
+      update_interval: 604800
+  - rule_set:
+      match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/games-download-cn.yaml"
+      policy: DIRECT
+      update_interval: 604800
+  - rule_set:
+      match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/apple-cn.yaml"
+      policy: DIRECT
+      update_interval: 604800
+  - rule_set:
+      match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/microsoft-cn.yaml"
       policy: DIRECT
       update_interval: 604800
   - and:
