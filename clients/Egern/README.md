@@ -32,7 +32,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Egern/Egern.yam
 
 ## 主要特点
 
-- **原生 YAML 规则集**：全部 22 条分流规则与 DNS 转发规则均引用本仓每日生成的 Egern 原生 YAML，覆盖去广告、群晖、游戏下载及 Apple / Microsoft 中国大陆直连、AI、流媒体 `TV` 与国内规则。
+- **原生 YAML 规则集**：全部 23 条分流规则（含私有域 `private.yaml`）与 DNS 转发规则均引用本仓每日生成的 Egern 原生 YAML，覆盖去广告、群晖、游戏下载及 Apple / Microsoft 中国大陆直连、AI、流媒体 `TV` 与国内规则。
 - **DNS 与规则双层去广告**：国内域名（含群晖与国内分发集）走加密 DoH3 / DoH 并发解析，海外域名经代理走独立 DoH，广告域名在 DNS 层拒绝；`bootstrap` 同时配置系统与国内公共 DNS 保障 NTP 对时。
 - **Smart 智能选优与默认直连**：香港 / 日本 / 新加坡 / 台湾 / 美国地区组采用 `smart` 策略自动择优，`Apple` 与 `Microsoft` 默认直连，策略切换自动断连。
 - **局域网与推送兼容**：配置 `bypass_tunnel_proxy`、`vif_excluded_routes` 与 `real_ip_domains`，兼容局域网、认证门户、NTP、Apple 推送、VoWiFi、STUN 与运营商一键登录。

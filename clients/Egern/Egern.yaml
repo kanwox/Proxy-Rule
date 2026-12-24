@@ -60,7 +60,8 @@ real_ip_domains:
   - "*.cmpassport.com"
   - id6.me
   - "*.10099.com.cn"
-  - lancache.steamcontent.com
+  - "*.steamcontent.com"
+  - "*.battle.net"
   - "stun.*"
   - "*.stun.*"
   - "*.xboxlive.com"
@@ -109,7 +110,14 @@ dns:
     - domain:
         match: lancache.steamcontent.com
         value: system
+    - domain_suffix:
+        match: 3gppnetwork.org
+        value: system
     # 局域网/私网域名交给系统 DNS
+    - proxy_rule_set:
+        match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/private.yaml"
+        value: system
+        update_interval: 604800
     - domain_suffix:
         match: lan
         value: system
@@ -202,7 +210,7 @@ policy_groups:
       name: AI
       policies: [代理, DIRECT, 香港, 日本, 新加坡, 台湾, 美国]
       urls: *sub_urls
-      filter: &other_filter "(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*[MGT]B?|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*$))(?!.*((香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)|(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo)|(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)|(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu)|(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark))).*$"
+      filter: &other_filter "(?i)^(?!.*(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*[MGT]B?|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*$))(?!.*((香港|九龙|九龍|荃湾|荃灣|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan)|(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|冲绳|沖繩|埼玉|千叶|千葉|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo|Okinawa)|(新加坡|狮城|獅城|🇸🇬|(^|[^A-Za-z])SGP?([^A-Za-z]|$)|Singapore)|(台湾|台灣|臺灣|台北|臺北|新北|桃园|桃園|台中|臺中|台南|臺南|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu|Taoyuan|Tainan)|(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|圣荷西|聖荷西|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|迈阿密|邁阿密|亚特兰大|亞特蘭大|凤凰城|鳳凰城|休斯顿|休斯頓|丹佛|纽瓦克|紐瓦克|华盛顿|華盛頓|波士顿|波士頓|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark|Washington|Boston))).*$"
       update_interval: 86400
       icon: https://cdn.jsdmirror.com/gh/Koolson/Qure@4ec0bc969be9b0c12356f483a069cf02f9806c23/IconSet/Color/ChatGPT.png
   - select:
@@ -294,13 +302,13 @@ policy_groups:
       name: 香港
       policies: [订阅节点]
       flatten: true
-      filter: "(?i)^.*(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan).*$"
+      filter: "(?i)^.*(香港|九龙|九龍|荃湾|荃灣|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan).*$"
       icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
   - smart:
       name: 日本
       policies: [订阅节点]
       flatten: true
-      filter: "(?i)^.*(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo).*$"
+      filter: "(?i)^.*(日本|东京|東京|大阪|名古屋|福冈|福岡|札幌|京都|冲绳|沖繩|埼玉|千叶|千葉|🇯🇵|(^|[^A-Za-z])JPN?([^A-Za-z]|$)|Japan|Tokyo|Osaka|Narita|Haneda|Kyoto|Fukuoka|Nagoya|Sapporo|Okinawa).*$"
       icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/jp.png
   - smart:
       name: 新加坡
@@ -312,13 +320,13 @@ policy_groups:
       name: 台湾
       policies: [订阅节点]
       flatten: true
-      filter: "(?i)^.*(台湾|台灣|臺灣|台北|臺北|新北|台中|臺中|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu).*$"
+      filter: "(?i)^.*(台湾|台灣|臺灣|台北|臺北|新北|桃园|桃園|台中|臺中|台南|臺南|高雄|新竹|🇹🇼|(^|[^A-Za-z])TWN?([^A-Za-z]|$)|Taiwan|Taipei|Kaohsiung|Taichung|Hsinchu|Taoyuan|Tainan).*$"
       icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/tw.png
   - smart:
       name: 美国
       policies: [订阅节点]
       flatten: true
-      filter: "(?i)^.*(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark).*$"
+      filter: "(?i)^.*(美国|美國|美西|美东|美東|加州|达拉斯|達拉斯|芝加哥|拉斯维加斯|拉斯維加斯|洛杉矶|洛杉磯|圣何塞|聖何塞|圣荷西|聖荷西|旧金山|舊金山|硅谷|矽谷|圣克拉拉|聖克拉拉|西雅图|西雅圖|纽约|紐約|波特兰|波特蘭|俄勒冈|俄勒岡|弗吉尼亚|弗吉尼亞|维吉尼亚|維吉尼亞|阿什本|迈阿密|邁阿密|亚特兰大|亞特蘭大|凤凰城|鳳凰城|休斯顿|休斯頓|丹佛|纽瓦克|紐瓦克|华盛顿|華盛頓|波士顿|波士頓|🇺🇸|(^|[^A-Za-z])(USA?|SFO|LAX|SJC|NYC)([^A-Za-z]|$)|United[ -]?States|California|Los[ -]?Angeles|San[ -]?Jose|San[ -]?Francisco|Silicon[ -]?Valley|Santa[ -]?Clara|New[ -]?York|Seattle|Dallas|Chicago|Fremont|Phoenix|Denver|Atlanta|Miami|Las[ -]?Vegas|Portland|Oregon|Ashburn|Virginia|Houston|Newark|Washington|Boston).*$"
       icon: https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/us.png
   - select:
       name: 兜底
@@ -346,7 +354,11 @@ rules:
       match: "::/128"
       policy: REJECT
       no_resolve: true
-  # 局域网/私网内联规则（IP 规则加 no_resolve 避免触发同步 DNS 解析）
+  # 局域网/私网规则（含本仓 private.yaml 路由器/内网域，IP 规则加 no_resolve 避免触发同步 DNS 解析）
+  - rule_set:
+      match: "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/egern/private.yaml"
+      policy: DIRECT
+      update_interval: 604800
   - domain_suffix:
       match: local
       policy: DIRECT
