@@ -15,6 +15,7 @@ import vm from "node:vm";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export const CORE_REGIONS = ["香港", "日本", "新加坡", "台湾", "美国"];
+const CORE_REGION_SET = new Set(CORE_REGIONS);
 export const PLACEHOLDER_SUB_URL = "订阅链接填写处";
 
 export const YAML_TARGETS = [
@@ -142,7 +143,7 @@ function serializeYamlValue(
     value,
     indent,
     lines,
-    { inlineArraysForKeys = new Set(), keyName = "", anchorState = null } = {}
+    { inlineArraysForKeys = new Set(), anchorState = null } = {}
 ) {
     const pad = " ".repeat(indent);
 
@@ -175,7 +176,6 @@ function serializeYamlValue(
                         lines.push(`${pad}- ${firstFormattedKey}:`);
                         serializeYamlValue(firstVal, indent + 4, lines, {
                             inlineArraysForKeys,
-                            keyName: firstKey,
                             anchorState
                         });
                     }
@@ -187,7 +187,6 @@ function serializeYamlValue(
                         lines.push(`${pad}- ${firstFormattedKey}:`);
                         serializeYamlValue(firstVal, indent + 4, lines, {
                             inlineArraysForKeys,
-                            keyName: firstKey,
                             anchorState
                         });
                     }
@@ -247,7 +246,7 @@ function writeKeyValue(key, value, indent, lines, { inlineArraysForKeys, anchorS
             return;
         }
         lines.push(`${pad}${formattedKey}:`);
-        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, keyName: key, anchorState });
+        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, anchorState });
         return;
     }
 
@@ -258,7 +257,7 @@ function writeKeyValue(key, value, indent, lines, { inlineArraysForKeys, anchorS
             return;
         }
         lines.push(`${pad}${formattedKey}:`);
-        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, keyName: key, anchorState });
+        serializeYamlValue(value, indent + 2, lines, { inlineArraysForKeys, anchorState });
         return;
     }
 
@@ -298,7 +297,6 @@ export function buildStaticConfigObject(target) {
     const defaultIpVersion = extractStringConst(sourceCode, "DEFAULT_IP_VERSION", target.sourceRel);
     const testUrlProxy = extractStringConst(sourceCode, "TEST_URL_PROXY", target.sourceRel);
     const regionRegexes = extractCoreRegionRegexes(sourceCode, target.sourceRel);
-    const coreRegionSet = new Set(CORE_REGIONS);
     const coreRegionsExcludeFilter = `(?i)(${CORE_REGIONS.map(r => regionRegexes.get(r).slice(4)).join("|")})`;
 
     const proxyGroups = out["proxy-groups"].map(group => {
@@ -332,7 +330,7 @@ export function buildStaticConfigObject(target) {
             };
         }
 
-        if (coreRegionSet.has(group.name)) {
+        if (CORE_REGION_SET.has(group.name)) {
             const next = {
                 name: group.name,
                 type: group.type,
@@ -419,8 +417,7 @@ export function buildStaticConfigObject(target) {
     };
 }
 
-export function renderStaticYaml(target) {
-    const config = buildStaticConfigObject(target);
+export function renderStaticYaml(target, config = buildStaticConfigObject(target)) {
     const lines = [
         `# 使用说明：将 proxy-providers.All.url 中的「${PLACEHOLDER_SUB_URL}」替换为真实订阅链接。`
     ];

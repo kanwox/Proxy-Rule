@@ -4,12 +4,11 @@ import { loadClashMain } from "./clash-runtime.mjs";
 import {
     ADS_MRS_URL,
     MRS_DOMAIN_BASE,
-    FLAG_COMMIT_SHA,
     FLAG_ICON_BASE,
+    QURE_ICON_BASE,
     REGION_ORDER,
     REGION_ICON_CODES,
     check,
-    clashJs,
     concordJs,
     assertNoLegacyThirdPartySources,
     assertSnifferSkipDstAddress,
@@ -17,10 +16,7 @@ import {
     assertRegionFixtures
 } from "./shared.mjs";
 
-import {
-    QURE_ICON_BASE,
-    runSharedScriptRuntimeChecks
-} from "./script-runtime-shared.mjs";
+import { runSharedScriptRuntimeChecks } from "./script-runtime-shared.mjs";
 
 export function runConcordRuntimeChecks() {
 // clients/Concord/ConcordRule.js 契约与运行时回归测试
@@ -41,6 +37,9 @@ function loadConcord(source = concordJs) {
 }
 
 const C_OK = { name: "OK", type: "ss", server: "1.1.1.1", port: 443, cipher: "aes-128-gcm", password: "p" };
+const CONCORD_EXTRA_BUILTINS = [
+    "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-IMG", "REJECT-DICT", "REJECT-ARRAY", "REJECT-200", "REJECT-VIDEO"
+];
 
 check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对齐、ts://、ECH、chrome120）", () => {
     const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
@@ -610,15 +609,6 @@ check("concord-contract: 顶层 ss 指纹、Tailscale/GLOBAL 门控、shadowquic
     });
     assert.equal(outH3.dns["prefer-h3"], true, "Concord PREFER_H3=true 应输出 dns.prefer-h3: true");
     assert.ok(!outH3.dns.nameserver.some(s => s.includes("name-cert-verify=true")), "Concord name-cert-verify 不应被误归一化为 =true");
-
-    const patchedQuic = concordJs.replace(/const BLOCK_QUIC = false;/, "const BLOCK_QUIC = true;");
-    assert.notEqual(patchedQuic, concordJs);
-    const outQuic = loadConcord(patchedQuic).main({ proxies: [C_OK] });
-    const quicRule = "AND,((DST-PORT,443),(NETWORK,udp),(NOT,((OR,((RULE-SET,cn-domain),(RULE-SET,cn-ip,no-resolve)))))),REJECT-DROP";
-    const quicIdx = outQuic.rules.indexOf(quicRule);
-    const ytIdx = outQuic.rules.indexOf("RULE-SET,youtube-domain,YouTube");
-    assert.notEqual(quicIdx, -1, "Concord BLOCK_QUIC=true 应输出含 OR(cn-domain, cn-ip) 的 REJECT-DROP 规则");
-    assert.ok(quicIdx < ytIdx, "Concord QUIC 阻断规则须位于 youtube-domain 之前");
 });
 
 check("concord-contract: 规则、规则集、dialer-proxy 与 hosts 引用完整性", () => {
@@ -659,9 +649,7 @@ check("concord-contract: 规则、规则集、dialer-proxy 与 hosts 引用完�
     assert.equal(out.hosts["cyc-a.lan"], undefined);
     assert.equal(out.hosts["cyc-b.lan"], undefined);
 
-    assertScriptCrossReferences(out, "Concord", [
-        "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-IMG", "REJECT-DICT", "REJECT-ARRAY", "REJECT-200", "REJECT-VIDEO"
-    ]);
+    assertScriptCrossReferences(out, "Concord", CONCORD_EXTRA_BUILTINS);
 });
 
 check("concord-contract: 23 地区、circle/128 与 Qure 图标及边界匹配", () => {
@@ -785,48 +773,10 @@ check("concord-contract: 无可用节点时提示一次", () => {
     assert.deepEqual(out["proxy-groups"].find(g => g.name === "静态").proxies, ["REJECT"]);
 });
 
-check("concord-contract: 应用组 default-selected 生效且保持 proxies 顺序不变", () => {
-    const { main } = loadConcord();
-    const withUs = main({
-        proxies: [
-            { ...C_OK, name: "HK 01", server: "1.1.1.1" },
-            { ...C_OK, name: "HK 02", server: "1.1.1.2" },
-            { ...C_OK, name: "US 01", server: "1.1.1.3" },
-            { ...C_OK, name: "US 02", server: "1.1.1.4" }
-        ]
-    });
-    const aiWithUs = withUs["proxy-groups"].find(g => g.name === "AI");
-    const appleWithUs = withUs["proxy-groups"].find(g => g.name === "Apple");
-    const msWithUs = withUs["proxy-groups"].find(g => g.name === "Microsoft");
-    const ytWithUs = withUs["proxy-groups"].find(g => g.name === "YouTube");
-
-    assert.equal(aiWithUs["default-selected"], "美国", "AI 在存在 美国 组时应默认选中 美国");
-    assert.equal(appleWithUs["default-selected"], "直连", "Apple 应默认选中 直连");
-    assert.equal(msWithUs["default-selected"], "直连", "Microsoft 应默认选中 直连");
-    assert.equal(ytWithUs["default-selected"], undefined, "未配置默认项的策略组不应输出 default-selected");
-    assert.deepEqual(aiWithUs.proxies.slice(0, 4), ["代理", "直连", "香港", "美国"], "AI 的 proxies 顺序不应被改变");
-    assert.deepEqual(appleWithUs.proxies.slice(0, 2), ["代理", "直连"], "Apple 的 proxies 顺序不应被改变");
-    assert.deepEqual(msWithUs.proxies.slice(0, 2), ["代理", "直连"], "Microsoft 的 proxies 顺序不应被改变");
-
-    const withoutUs = main({
-        proxies: [
-            { ...C_OK, name: "HK 01", server: "1.1.1.1" },
-            { ...C_OK, name: "HK 02", server: "1.1.1.2" }
-        ]
-    });
-    const aiNoUs = withoutUs["proxy-groups"].find(g => g.name === "AI");
-    assert.equal(aiNoUs["default-selected"], undefined, "缺少 美国 组时 AI 不应输出悬空的 default-selected");
-    assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Apple")["default-selected"], "直连");
-    assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Microsoft")["default-selected"], "直连");
-});
-
 check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #target 与前置协议清洗", () => {
     const { main } = loadConcord();
     const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
     const { main: mainInherit } = loadConcord(patchedInherit);
-    const concordExtraBuiltins = [
-        "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-IMG", "REJECT-DICT", "REJECT-ARRAY", "REJECT-200", "REJECT-VIDEO"
-    ];
 
     // 1) 自指源 dns.listen（如 127.0.0.1:7874）：展开为源直连 nameserver（自建 DoH），同时 nameserver 锁定海外代理 DoH
     const outSelfDirect = main({
@@ -852,7 +802,7 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
         outSelfDirect.dns.nameserver,
         ["https://1.1.1.1/dns-query#代理", "https://8.8.8.8/dns-query#代理"]
     );
-    assertScriptCrossReferences(outSelfDirect, "Concord", concordExtraBuiltins);
+    assertScriptCrossReferences(outSelfDirect, "Concord", CONCORD_EXTRA_BUILTINS);
 
     // 2) 通配监听 0.0.0.0:53 + 省略默认端口 127.0.0.1：仅展开原本直连项，不把 #Proxy 剥代理，且同步低优先并入命中节点域名的直连 subPolicy
     const outSelfMixed = main({
@@ -876,7 +826,7 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
     assert.deepEqual(outSelfMixed.dns["proxy-server-nameserver-policy"], {
         "+.node.example": ["223.5.5.5"]
     });
-    assertScriptCrossReferences(outSelfMixed, "Concord", concordExtraBuiltins);
+    assertScriptCrossReferences(outSelfMixed, "Concord", CONCORD_EXTRA_BUILTINS);
 
     // 3) 自指但源 nameserver 全带 #Proxy / 开启 respect-rules / 含 fallback 时，安全回退 CN_DNS_DOH
     const outSelfProxyOnly = main({
@@ -928,7 +878,7 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
     assert.deepEqual(outLoop1053.dns.nameserver, ["https://9.9.9.9/dns-query#代理"]);
     assert.equal(outLoop1053.dns["nameserver-policy"]["dead.example"], undefined);
     assert.deepEqual(outLoop1053.dns["nameserver-policy"]["alive.example"], ["127.0.0.1:5335"]);
-    assertScriptCrossReferences(outLoop1053, "Concord", concordExtraBuiltins);
+    assertScriptCrossReferences(outLoop1053, "Concord", CONCORD_EXTRA_BUILTINS);
 
     const outLocalExternal = main({
         proxies: [C_OK],
@@ -942,7 +892,7 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
         ["udp://127.0.0.1:5335"],
         "非监听端口的本地 DNS（如 5335）不应被误杀"
     );
-    assertScriptCrossReferences(outLocalExternal, "Concord", concordExtraBuiltins);
+    assertScriptCrossReferences(outLocalExternal, "Concord", CONCORD_EXTRA_BUILTINS);
 
     // 5) nameserver-policy 5 段隔离序 + 未设 subPSN 时仅迁移命中节点域名的直连非 rcode:// 策略
     const outPolicyOrder = main({
@@ -966,7 +916,7 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
     assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.overseas.sub"], undefined, "原本走代理的策略不应剥代理迁入节点解析");
     assert.equal(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.com"], undefined, "宽泛 +.com 不应迁入节点解析策略");
     assert.deepEqual(outPolicyOrder.dns["proxy-server-nameserver-policy"]["+.direct.sub"], ["https://223.5.5.5/dns-query"]);
-    assertScriptCrossReferences(outPolicyOrder, "Concord", concordExtraBuiltins);
+    assertScriptCrossReferences(outPolicyOrder, "Concord", CONCORD_EXTRA_BUILTINS);
 
     // 6) 非法 DNS #target（Concord 禁 GLOBAL / PASS / PASS-RULE / REJECT*）与 ts:// 前置清洗不留幽灵 provider
     const outTargetsAndPreClean = mainInherit({
@@ -1011,188 +961,7 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
         { "+.corp.example": ["223.5.5.5"] },
         "纯 ts:// proxy-server-nameserver 清空后应回退迁移直连 nameserver-policy"
     );
-    assertScriptCrossReferences(outTargetsAndPreClean, "Concord", concordExtraBuiltins);
-});
-
-check("concord-contract: tcp-concurrent 默认开启，订阅关闭 IPv6 时不注入 ip-version 且过滤占位死节点", () => {
-    const { main } = loadConcord();
-    const outDnsV4 = main({
-        ipv6: true,
-        dns: { ipv6: false },
-        proxies: [
-            { name: "HK 01", type: "anytls", server: "1.1.1.1", port: 443, password: "p" },
-            { name: "HK 02", type: "anytls", server: "1.1.1.2", port: 443, password: "p", "ip-version": "ipv4" },
-            { name: "HK 03 [Premium]", type: "anytls", server: "9.9.9.9", port: 1, password: "p" },
-            { name: "HK 04 [Dummy]", type: "anytls", server: "127.0.0.1", port: 1, password: "p" }
-        ]
-    });
-    assert.equal(outDnsV4["tcp-concurrent"], true, "tcp-concurrent 默认应为 true");
-    assert.equal(outDnsV4.dns.ipv6, false);
-    const byNameDnsV4 = new Map(outDnsV4.proxies.map(p => [p.name, p]));
-    assert.equal(byNameDnsV4.get("HK 01")["ip-version"], undefined, "dns.ipv6=false 时不应注入 ip-version");
-    assert.equal(byNameDnsV4.get("HK 02")["ip-version"], "ipv4", "节点已显式设置的 ip-version 应保留");
-    const staticProxies = outDnsV4["proxy-groups"].find(g => g.name === "静态").proxies;
-    const hkProxies = outDnsV4["proxy-groups"].find(g => g.name === "香港").proxies;
-    assert.ok(!staticProxies.includes("HK 03 [Premium]") && !staticProxies.includes("HK 04 [Dummy]"), "占位死节点不应进入静态组");
-    assert.deepEqual(hkProxies, ["HK 01", "HK 02"], "占位死节点不应进入地区组");
-
-    const outTopV4 = main({
-        ipv6: false,
-        proxies: [
-            { name: "JP 01", type: "trojan", server: "2.2.2.2", port: 443, password: "p" }
-        ]
-    });
-    assert.equal(outTopV4.proxies[0]["ip-version"], undefined, "顶层 ipv6=false 时不应注入 ip-version");
-});
-
-check("concord-contract: hosts 域名别名展开到节点 server 并保留 TLS SNI/servername", () => {
-    const { main } = loadConcord();
-    const out = main({
-        hosts: {
-            "alias-a.example": "mid-a.example",
-            "mid-a.example": ["real-a.example"],
-            "ip-mapped.example": "1.2.3.4"
-        },
-        proxies: [
-            { name: "AnyTLS Explicit", type: "anytls", server: "alias-a.example", port: 443, password: "p", sni: "cdn.example" },
-            { name: "Trojan NoSNI", type: "trojan", server: "alias-a.example", port: 443, password: "p" },
-            { name: "VLESS TLS", type: "vless", server: "alias-a.example", port: 443, uuid: "u", tls: true },
-            { name: "IP Host", type: "trojan", server: "ip-mapped.example", port: 443, password: "p" }
-        ]
-    });
-    const byName = new Map(out.proxies.map(p => [p.name, p]));
-    assert.equal(byName.get("AnyTLS Explicit").server, "real-a.example", "链式域名别名应展开到最终目标域名");
-    assert.equal(byName.get("AnyTLS Explicit").sni, "cdn.example", "已显式设置的 sni 不应被覆盖");
-    assert.equal(byName.get("Trojan NoSNI").server, "real-a.example");
-    assert.equal(byName.get("Trojan NoSNI").sni, "alias-a.example", "未显式设置 sni 的 trojan 应保留原域名作为 sni");
-    assert.equal(byName.get("VLESS TLS").server, "real-a.example");
-    assert.equal(byName.get("VLESS TLS").servername, "alias-a.example", "未显式设置 servername 的 VLESS TLS 应保留原域名");
-    assert.equal(byName.get("IP Host").server, "ip-mapped.example", "映射到 IP 的 hosts 不应改写节点 server");
-});
-
-check("concord-contract: 节点名零宽字符剥离、国内分发规则拆分与节点解析策略边界", () => {
-    const { main } = loadConcord();
-    const concordExtraBuiltins = [
-        "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-IMG", "REJECT-DICT", "REJECT-ARRAY", "REJECT-200", "REJECT-VIDEO"
-    ];
-
-    // 1) 零宽/不可见字符干扰不影响地区分类与信息节点排除，且原节点名与 dialer-proxy 引用不被篡改
-    const zwHk1 = "H\u200BK 01";
-    const zwHk2 = "香\u200B港\uFEFF 02";
-    const zwInfo = "剩\u200B余\u2060流量：50GB";
-    const outZw = main({
-        proxies: [
-            { ...C_OK, name: zwHk1, server: "1.1.1.1" },
-            { ...C_OK, name: zwHk2, server: "1.1.1.2", "dialer-proxy": zwHk1 },
-            { ...C_OK, name: zwInfo, server: "1.1.1.3" }
-        ]
-    });
-    assert.deepEqual(
-        outZw["proxy-groups"].find(g => g.name === "香港").proxies,
-        [zwHk1, zwHk2],
-        "Concord 含零宽字符的香港节点应准确归入 香港 组并保留原名"
-    );
-    assert.ok(
-        !outZw["proxy-groups"].find(g => g.name === "静态").proxies.includes(zwInfo),
-        "Concord 含零宽字符的信息节点应被 excludeFilter 过滤"
-    );
-    assert.equal(
-        outZw.proxies.find(p => p.name === zwHk2)["dialer-proxy"],
-        zwHk1,
-        "Concord 不改写节点名时 dialer-proxy 引用应保持完整"
-    );
-
-    // 2) games-download-cn / apple-cn / microsoft-cn 拆分规则在 rules / fake-ip-filter / nameserver-policy 顺序正确
-    const fif = outZw.dns["fake-ip-filter"];
-    const appleFakeIdx = fif.indexOf("RULE-SET,apple-domain,fake-ip");
-    for (const cnSplit of [
-        "RULE-SET,games-download-cn-domain,real-ip",
-        "RULE-SET,apple-cn-domain,real-ip",
-        "RULE-SET,microsoft-cn-domain,real-ip"
-    ]) {
-        const idx = fif.indexOf(cnSplit);
-        assert.ok(idx !== -1 && idx < appleFakeIdx, `Concord fake-ip-filter ${cnSplit} 须位于 apple-domain,fake-ip 之前`);
-    }
-    const nsp = outZw.dns["nameserver-policy"];
-    for (const key of [
-        "rule-set:games-download-cn-domain",
-        "rule-set:apple-cn-domain",
-        "rule-set:microsoft-cn-domain"
-    ]) {
-        assert.deepEqual(
-            nsp[key],
-            ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"],
-            `Concord nameserver-policy ${key} 应指向国内 IP-DoH`
-        );
-    }
-
-    // 3) 订阅 nameserver 中的非公共上游不自动绑定节点解析；仅迁移 nameserver-policy 中命中节点域名（含 hosts 别名展开）的直连条目
-    const outPolicy = main({
-        hosts: {
-            "alias-node.edge.example": "hk2.jichang.example"
-        },
-        proxies: [
-            { ...C_OK, name: "HK 01", server: "hk1.jichang.example" },
-            { ...C_OK, name: "HK 02", server: "alias-node.edge.example" },
-            { ...C_OK, name: "JP 01", server: "solo.other.example" },
-            { ...C_OK, name: "Covered 01", server: "special.jichang.example" }
-        ],
-        dns: {
-            nameserver: [
-                "223.5.5.5",
-                "https://dns.jichang.example/dns-query",
-                "https://proxy-dns.example/dns-query#PROXY"
-            ],
-            "nameserver-policy": {
-                "special.jichang.example": ["10.20.30.40"],
-                "hk2.jichang.example": ["10.20.30.41"],
-                "+.unrelated.example": ["223.5.5.5"]
-            }
-        }
-    });
-    assert.deepEqual(
-        outPolicy.dns.nameserver,
-        ["https://1.1.1.1/dns-query#代理", "https://8.8.8.8/dns-query#代理"],
-        "Concord 全局防泄漏 nameserver 应保持锁定"
-    );
-    assert.deepEqual(
-        outPolicy.dns["proxy-server-nameserver"],
-        ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
-    );
-    assert.deepEqual(outPolicy.dns["proxy-server-nameserver-policy"], {
-        "special.jichang.example": ["10.20.30.40"],
-        "hk2.jichang.example": ["10.20.30.41"]
-    });
-    assertScriptCrossReferences(outPolicy, "Concord", concordExtraBuiltins);
-
-    // 4) 含 fallback 的订阅仍仅迁移命中节点域名的直连 policy，不从 nameserver 提取上游
-    const outFallback = main({
-        proxies: [
-            { ...C_OK, name: "HK 01", server: "hk1.fb.example" },
-            { ...C_OK, name: "JP 01", server: "jp1.special.example" }
-        ],
-        dns: {
-            nameserver: ["223.5.5.5", "https://priv.fb.example/dns-query"],
-            fallback: ["https://1.1.1.1/dns-query"],
-            "nameserver-policy": {
-                "+.special.example": ["10.99.0.1"],
-                "+.unrelated.example": ["223.5.5.5"]
-            }
-        }
-    });
-    assert.deepEqual(outFallback.dns["proxy-server-nameserver-policy"], {
-        "+.special.example": ["10.99.0.1"]
-    });
-    assertScriptCrossReferences(outFallback, "Concord", concordExtraBuiltins);
-
-    // 5) 未配置节点 policy 时，即使订阅 nameserver 含非公共上游也不生成 proxy-server-nameserver-policy
-    const outNoPolicy = main({
-        proxies: [{ ...C_OK, name: "HK 01", server: "hk1.pub.example" }],
-        dns: {
-            nameserver: ["223.5.5.5", "https://custom-dns.example/dns-query"]
-        }
-    });
-    assert.equal(outNoPolicy.dns["proxy-server-nameserver-policy"], undefined);
+    assertScriptCrossReferences(outTargetsAndPreClean, "Concord", CONCORD_EXTRA_BUILTINS);
 });
 
 runSharedScriptRuntimeChecks({
@@ -1200,6 +969,7 @@ runSharedScriptRuntimeChecks({
     sourceCode: concordJs,
     loadMain: loadConcord,
     regionGroupType: "smart",
-    okNode: { type: "ss", server: "1.1.1.1", port: 443, cipher: "aes-128-gcm", password: "p" }
+    okNode: { type: "ss", server: "1.1.1.1", port: 443, cipher: "aes-128-gcm", password: "p" },
+    extraBuiltins: CONCORD_EXTRA_BUILTINS
 });
 }

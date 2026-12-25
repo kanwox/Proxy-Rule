@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { check } from "./shared.mjs";
-
-export const QURE_COMMIT_SHA = "4ec0bc969be9b0c12356f483a069cf02f9806c23";
-export const QURE_ICON_BASE =
-    `https://cdn.jsdmirror.com/gh/Koolson/Qure@${QURE_COMMIT_SHA}/IconSet/Color`;
+import {
+    QURE_ICON_SHA,
+    QURE_ICON_BASE,
+    check,
+    assertScriptCrossReferences
+} from "./shared.mjs";
 
 // 双端共享运行时回归测试：强约束 ClashRule.js 与 ConcordRule.js 共用逻辑保持一致
 export function runSharedScriptRuntimeChecks({
@@ -11,8 +12,10 @@ export function runSharedScriptRuntimeChecks({
     sourceCode,
     loadMain,
     regionGroupType,
-    okNode
+    okNode,
+    extraBuiltins = []
 }) {
+    const crossRefLabel = label === "concord" ? "Concord" : label === "clash" ? "Clash" : label;
     const patchConst = (name, fromVal, toVal) => {
         const re = new RegExp(`const ${name} = ${fromVal};`);
         const patched = sourceCode.replace(re, `const ${name} = ${toVal};`);
@@ -48,7 +51,7 @@ export function runSharedScriptRuntimeChecks({
             if (g.type !== regionGroupType) {
                 assert.ok(
                     g.icon.startsWith(`${QURE_ICON_BASE}/`) && g.icon.endsWith(".png"),
-                    `${label} 组 ${g.name} 图标应锁定 Qure SHA ${QURE_COMMIT_SHA}`
+                    `${label} 组 ${g.name} 图标应锁定 Qure SHA ${QURE_ICON_SHA}`
                 );
             }
         }
@@ -327,5 +330,213 @@ export function runSharedScriptRuntimeChecks({
         assert.equal(hMap.get("XHTTP Node").server, "real-dot.example");
         assert.equal(hMap.get("XHTTP Node")["xhttp-opts"].host, "alias-dot.example");
         assert.equal(hMap.get("Loop Node").server, "loop-a.example", `${label}: hosts 成环时应中止展开不改写 server`);
+    });
+
+    check(`${label}-shared: 应用组 default-selected 生效且保持 proxies 顺序不变`, () => {
+        const { main } = loadMain();
+        const withUs = main({
+            proxies: [
+                { ...okNode, name: "HK 01", server: "1.1.1.1" },
+                { ...okNode, name: "HK 02", server: "1.1.1.2" },
+                { ...okNode, name: "US 01", server: "1.1.1.3" },
+                { ...okNode, name: "US 02", server: "1.1.1.4" }
+            ]
+        });
+        const aiWithUs = withUs["proxy-groups"].find(g => g.name === "AI");
+        const appleWithUs = withUs["proxy-groups"].find(g => g.name === "Apple");
+        const msWithUs = withUs["proxy-groups"].find(g => g.name === "Microsoft");
+        const ytWithUs = withUs["proxy-groups"].find(g => g.name === "YouTube");
+
+        assert.equal(aiWithUs["default-selected"], "美国", `${crossRefLabel} AI 在存在 美国 组时应默认选中 美国`);
+        assert.equal(appleWithUs["default-selected"], "直连", `${crossRefLabel} Apple 应默认选中 直连`);
+        assert.equal(msWithUs["default-selected"], "直连", `${crossRefLabel} Microsoft 应默认选中 直连`);
+        assert.equal(ytWithUs["default-selected"], undefined, `${crossRefLabel} 未配置默认项的策略组不应输出 default-selected`);
+        assert.deepEqual(aiWithUs.proxies.slice(0, 4), ["代理", "直连", "香港", "美国"], `${crossRefLabel} AI 的 proxies 顺序不应被改变`);
+        assert.deepEqual(appleWithUs.proxies.slice(0, 2), ["代理", "直连"], `${crossRefLabel} Apple 的 proxies 顺序不应被改变`);
+        assert.deepEqual(msWithUs.proxies.slice(0, 2), ["代理", "直连"], `${crossRefLabel} Microsoft 的 proxies 顺序不应被改变`);
+
+        const withoutUs = main({
+            proxies: [
+                { ...okNode, name: "HK 01", server: "1.1.1.1" },
+                { ...okNode, name: "HK 02", server: "1.1.1.2" }
+            ]
+        });
+        const aiNoUs = withoutUs["proxy-groups"].find(g => g.name === "AI");
+        assert.equal(aiNoUs["default-selected"], undefined, `${crossRefLabel} 缺少 美国 组时 AI 不应输出悬空的 default-selected`);
+        assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Apple")["default-selected"], "直连");
+        assert.equal(withoutUs["proxy-groups"].find(g => g.name === "Microsoft")["default-selected"], "直连");
+    });
+
+    check(`${label}-shared: tcp-concurrent 默认开启，订阅关闭 IPv6 时不注入 ip-version 且过滤占位死节点`, () => {
+        const { main } = loadMain();
+        const outDnsV4 = main({
+            ipv6: true,
+            dns: { ipv6: false },
+            proxies: [
+                { name: "HK 01", type: "anytls", server: "1.1.1.1", port: 443, password: "p" },
+                { name: "HK 02", type: "anytls", server: "1.1.1.2", port: 443, password: "p", "ip-version": "ipv4" },
+                { name: "HK 03 [Premium]", type: "anytls", server: "9.9.9.9", port: 1, password: "p" },
+                { name: "HK 04 [Dummy]", type: "anytls", server: "127.0.0.1", port: 1, password: "p" }
+            ]
+        });
+        assert.equal(outDnsV4["tcp-concurrent"], true, `${crossRefLabel} tcp-concurrent 默认应为 true`);
+        assert.equal(outDnsV4.dns.ipv6, false);
+        const byNameDnsV4 = new Map(outDnsV4.proxies.map(p => [p.name, p]));
+        assert.equal(byNameDnsV4.get("HK 01")["ip-version"], undefined, `${crossRefLabel} dns.ipv6=false 时不应注入 ip-version`);
+        assert.equal(byNameDnsV4.get("HK 02")["ip-version"], "ipv4", `${crossRefLabel} 节点已显式设置的 ip-version 应保留`);
+        const staticProxies = outDnsV4["proxy-groups"].find(g => g.name === "静态").proxies;
+        const hkProxies = outDnsV4["proxy-groups"].find(g => g.name === "香港").proxies;
+        assert.ok(!staticProxies.includes("HK 03 [Premium]") && !staticProxies.includes("HK 04 [Dummy]"), `${crossRefLabel} 占位死节点不应进入静态组`);
+        assert.deepEqual(hkProxies, ["HK 01", "HK 02"], `${crossRefLabel} 占位死节点不应进入地区组`);
+
+        const outTopV4 = main({
+            ipv6: false,
+            proxies: [
+                { name: "JP 01", type: "trojan", server: "2.2.2.2", port: 443, password: "p" }
+            ]
+        });
+        assert.equal(outTopV4.proxies[0]["ip-version"], undefined, `${crossRefLabel} 顶层 ipv6=false 时不应注入 ip-version`);
+    });
+
+    check(`${label}-shared: hosts 域名别名展开到节点 server 并保留 TLS SNI/servername`, () => {
+        const { main } = loadMain();
+        const out = main({
+            hosts: {
+                "alias-a.example": "mid-a.example",
+                "mid-a.example": ["real-a.example"],
+                "ip-mapped.example": "1.2.3.4"
+            },
+            proxies: [
+                { name: "AnyTLS Explicit", type: "anytls", server: "alias-a.example", port: 443, password: "p", sni: "cdn.example" },
+                { name: "Trojan NoSNI", type: "trojan", server: "alias-a.example", port: 443, password: "p" },
+                { name: "VLESS TLS", type: "vless", server: "alias-a.example", port: 443, uuid: "u", tls: true },
+                { name: "IP Host", type: "trojan", server: "ip-mapped.example", port: 443, password: "p" }
+            ]
+        });
+        const byName = new Map(out.proxies.map(p => [p.name, p]));
+        assert.equal(byName.get("AnyTLS Explicit").server, "real-a.example", `${crossRefLabel} 链式域名别名应展开到最终目标域名`);
+        assert.equal(byName.get("AnyTLS Explicit").sni, "cdn.example", `${crossRefLabel} 已显式设置的 sni 不应被覆盖`);
+        assert.equal(byName.get("Trojan NoSNI").server, "real-a.example");
+        assert.equal(byName.get("Trojan NoSNI").sni, "alias-a.example", `${crossRefLabel} 未显式设置 sni 的 trojan 应保留原域名作为 sni`);
+        assert.equal(byName.get("VLESS TLS").server, "real-a.example");
+        assert.equal(byName.get("VLESS TLS").servername, "alias-a.example", `${crossRefLabel} 未显式设置 servername 的 VLESS TLS 应保留原域名`);
+        assert.equal(byName.get("IP Host").server, "ip-mapped.example", `${crossRefLabel} 映射到 IP 的 hosts 不应改写节点 server`);
+    });
+
+    check(`${label}-shared: 节点名零宽字符剥离、国内分发规则拆分与节点解析策略边界`, () => {
+        const { main } = loadMain();
+
+        const zwHk1 = "H\u200BK 01";
+        const zwHk2 = "香\u200B港\uFEFF 02";
+        const zwInfo = "剩\u200B余\u2060流量：50GB";
+        const outZw = main({
+            proxies: [
+                { ...okNode, name: zwHk1, server: "1.1.1.1" },
+                { ...okNode, name: zwHk2, server: "1.1.1.2", "dialer-proxy": zwHk1 },
+                { ...okNode, name: zwInfo, server: "1.1.1.3" }
+            ]
+        });
+        assert.deepEqual(
+            outZw["proxy-groups"].find(g => g.name === "香港").proxies,
+            [zwHk1, zwHk2],
+            `${crossRefLabel} 含零宽字符的香港节点应准确归入 香港 组并保留原名`
+        );
+        assert.ok(
+            !outZw["proxy-groups"].find(g => g.name === "静态").proxies.includes(zwInfo),
+            `${crossRefLabel} 含零宽字符的信息节点应被 excludeFilter 过滤`
+        );
+        assert.equal(
+            outZw.proxies.find(p => p.name === zwHk2)["dialer-proxy"],
+            zwHk1,
+            `${crossRefLabel} 不改写节点名时 dialer-proxy 引用应保持完整`
+        );
+
+        const fif = outZw.dns["fake-ip-filter"];
+        const appleFakeIdx = fif.indexOf("RULE-SET,apple-domain,fake-ip");
+        for (const cnSplit of [
+            "RULE-SET,games-download-cn-domain,real-ip",
+            "RULE-SET,apple-cn-domain,real-ip",
+            "RULE-SET,microsoft-cn-domain,real-ip"
+        ]) {
+            const idx = fif.indexOf(cnSplit);
+            assert.ok(idx !== -1 && idx < appleFakeIdx, `${crossRefLabel} fake-ip-filter ${cnSplit} 须位于 apple-domain,fake-ip 之前`);
+        }
+        const nsp = outZw.dns["nameserver-policy"];
+        for (const key of [
+            "rule-set:games-download-cn-domain",
+            "rule-set:apple-cn-domain",
+            "rule-set:microsoft-cn-domain"
+        ]) {
+            assert.deepEqual(
+                nsp[key],
+                ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"],
+                `${crossRefLabel} nameserver-policy ${key} 应指向国内 IP-DoH`
+            );
+        }
+
+        const outPolicy = main({
+            hosts: {
+                "alias-node.edge.example": "hk2.jichang.example"
+            },
+            proxies: [
+                { ...okNode, name: "HK 01", server: "hk1.jichang.example" },
+                { ...okNode, name: "HK 02", server: "alias-node.edge.example" },
+                { ...okNode, name: "JP 01", server: "solo.other.example" },
+                { ...okNode, name: "Covered 01", server: "special.jichang.example" }
+            ],
+            dns: {
+                nameserver: [
+                    "223.5.5.5",
+                    "https://dns.jichang.example/dns-query",
+                    "https://proxy-dns.example/dns-query#PROXY"
+                ],
+                "nameserver-policy": {
+                    "special.jichang.example": ["10.20.30.40"],
+                    "hk2.jichang.example": ["10.20.30.41"],
+                    "+.unrelated.example": ["223.5.5.5"]
+                }
+            }
+        });
+        assert.deepEqual(
+            outPolicy.dns.nameserver,
+            ["https://1.1.1.1/dns-query#代理", "https://8.8.8.8/dns-query#代理"],
+            `${crossRefLabel} 全局防泄漏 nameserver 应保持锁定`
+        );
+        assert.deepEqual(
+            outPolicy.dns["proxy-server-nameserver"],
+            ["https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"]
+        );
+        assert.deepEqual(outPolicy.dns["proxy-server-nameserver-policy"], {
+            "special.jichang.example": ["10.20.30.40"],
+            "hk2.jichang.example": ["10.20.30.41"]
+        });
+        assertScriptCrossReferences(outPolicy, crossRefLabel, extraBuiltins);
+
+        const outFallback = main({
+            proxies: [
+                { ...okNode, name: "HK 01", server: "hk1.fb.example" },
+                { ...okNode, name: "JP 01", server: "jp1.special.example" }
+            ],
+            dns: {
+                nameserver: ["223.5.5.5", "https://priv.fb.example/dns-query"],
+                fallback: ["https://1.1.1.1/dns-query"],
+                "nameserver-policy": {
+                    "+.special.example": ["10.99.0.1"],
+                    "+.unrelated.example": ["223.5.5.5"]
+                }
+            }
+        });
+        assert.deepEqual(outFallback.dns["proxy-server-nameserver-policy"], {
+            "+.special.example": ["10.99.0.1"]
+        });
+        assertScriptCrossReferences(outFallback, crossRefLabel, extraBuiltins);
+
+        const outNoPolicy = main({
+            proxies: [{ ...okNode, name: "HK 01", server: "hk1.pub.example" }],
+            dns: {
+                nameserver: ["223.5.5.5", "https://custom-dns.example/dns-query"]
+            }
+        });
+        assert.equal(outNoPolicy.dns["proxy-server-nameserver-policy"], undefined);
     });
 }

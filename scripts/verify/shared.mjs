@@ -219,7 +219,6 @@ const BUSINESS_GROUP_ORDER = [
     "Spotify", "Steam", "Telegram", "TikTok", "TV", "X", "YouTube"
 ];
 const CORE_FLAG_CODES = ["hk", "jp", "sg", "tw", "us"];
-const CORE_REGION_NAMES = { HK: "香港", JP: "日本", SG: "新加坡", TW: "台湾", US: "美国" };
 const REGION_ORDER = [
     "香港", "日本", "新加坡", "台湾", "美国",
     "韩国", "英国", "德国", "荷兰", "法国", "加拿大", "澳大利亚",
@@ -679,7 +678,6 @@ export {
     QX_PARSER_SHA,
     BUSINESS_GROUP_ORDER,
     CORE_FLAG_CODES,
-    CORE_REGION_NAMES,
     REGION_ORDER,
     REGION_ICON_CODES,
     check,

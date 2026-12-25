@@ -26,7 +26,6 @@ import {
     applyExcludePatch,
     countIR,
     mergeIR,
-    normalizeIR,
     parseCustomPatch,
     parseRulesetText
 } from "./parsers.mjs";
@@ -426,17 +425,7 @@ async function main() {
     });
     console.log(`[sync] 上游拉取完成。`);
 
-    // 2. 构建所有原子规则集 IR（按 upstream.format 解析并叠加 extra/exclude 补丁）
-    const irMap = new Map();
-    for (const rs of atomicRulesets) {
-        const url = rulesetUrlMap.get(rs.id);
-        const format = resolveUpstreamFormat(manifest, rs);
-        let ir = parseRulesetText(fetchedTexts.get(url), rs.type, rs.id, {
-            format,
-            warnings,
-            stats: pruneStats
-        });
-
+    const applyCustomPatches = (rs, ir) => {
         const extraPatch = readOptionalPatch(customDir, "extra", rs.id, rs.type);
         if (extraPatch) {
             patchStats.extraFiles += 1;
@@ -449,11 +438,24 @@ async function main() {
             patchStats.excludeEntries += excludePatch.count;
             ir = applyExcludePatch(ir, excludePatch.ir, {
                 sourceName: excludePatch.sourceName,
-                warnings
+                warnings,
+                preNormalized: true
             });
         }
-        ir = normalizeIR(ir);
-        irMap.set(rs.id, ir);
+        return ir;
+    };
+
+    // 2. 构建所有原子规则集 IR（按 upstream.format 解析并叠加 extra/exclude 补丁）
+    const irMap = new Map();
+    for (const rs of atomicRulesets) {
+        const url = rulesetUrlMap.get(rs.id);
+        const format = resolveUpstreamFormat(manifest, rs);
+        const ir = parseRulesetText(fetchedTexts.get(url), rs.type, rs.id, {
+            format,
+            warnings,
+            stats: pruneStats
+        });
+        irMap.set(rs.id, applyCustomPatches(rs, ir));
     }
 
     // 3. 构建聚合规则集 IR（如 tv）
@@ -465,25 +467,7 @@ async function main() {
             }
             return depIr;
         });
-        let ir = mergeIR(...parts);
-
-        const extraPatch = readOptionalPatch(customDir, "extra", rs.id, rs.type);
-        if (extraPatch) {
-            patchStats.extraFiles += 1;
-            patchStats.extraEntries += extraPatch.count;
-            ir = mergeIR(ir, extraPatch.ir);
-        }
-        const excludePatch = readOptionalPatch(customDir, "exclude", rs.id, rs.type);
-        if (excludePatch) {
-            patchStats.excludeFiles += 1;
-            patchStats.excludeEntries += excludePatch.count;
-            ir = applyExcludePatch(ir, excludePatch.ir, {
-                sourceName: excludePatch.sourceName,
-                warnings
-            });
-        }
-        ir = normalizeIR(ir);
-        irMap.set(rs.id, ir);
+        irMap.set(rs.id, applyCustomPatches(rs, mergeIR(...parts)));
     }
 
     // 4. 熔断校验（Safety Gate）

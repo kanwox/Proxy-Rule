@@ -57,13 +57,17 @@ export function runStaticConfigChecks() {
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 const BINARY_EXT_RE = /\.(?:png|jpe?g|webp|ico|mrs|srs|mmdb)$/i;
 
+let cachedRepoTextFiles = null;
+
 function listRepoTextFiles() {
+    if (cachedRepoTextFiles) return cachedRepoTextFiles;
     if (fs.existsSync(path.join(ROOT, ".git"))) {
         try {
-            return execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
+            cachedRepoTextFiles = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
                 .split(/\r?\n/)
                 .map(s => s.trim())
                 .filter(f => f && !BINARY_EXT_RE.test(f));
+            return cachedRepoTextFiles;
         } catch {
             // 非 git 归档或无 git 命令时回退到目录遍历
         }
@@ -76,7 +80,8 @@ function listRepoTextFiles() {
             const rel = path.relative(ROOT, full).replace(/\\/g, "/");
             return BINARY_EXT_RE.test(rel) ? [] : [rel];
         });
-    return walk(ROOT);
+    cachedRepoTextFiles = walk(ROOT);
+    return cachedRepoTextFiles;
 }
 
 check("encoding-and-lf: 全部文本文件为严格 UTF-8 无 BOM、LF 换行、零 Tab、非 Markdown 无尾随空格且末尾含换行符", () => {
@@ -1793,12 +1798,37 @@ check("regex-other-nodes: 9 端全部 13 业务组与兜底组过滤正则一致
     const allCoreSamples = Object.values(regionSamples).flat();
     const allAppAndFallback = [...BUSINESS_GROUP_ORDER, "兜底"];
 
+    const stashGroups = sliceSection(stash, "\nproxy-groups:\n", "\nrule-providers:\n", "Stash proxy-groups:");
+    const stashAnchors = new Map();
+    const extractStashFilter = g => {
+        const block = extractLineMatch(
+            stashGroups,
+            new RegExp(`(?:^|\\n)  - name: ${g}\\n([\\s\\S]*?)(?=\\n  - name:|$)`),
+            `Stash ${g} group block`
+        );
+        const raw = extractLineMatch(block, /^\s+filter:\s*(.+)$/m, `Stash ${g} other filter`).trim();
+        const defMatch = /^&([A-Za-z0-9_-]+)\s+'([^']+)'$/.exec(raw);
+        if (defMatch) {
+            assert.ok(!stashAnchors.has(defMatch[1]), `Stash 存在重复 YAML 锚点定义: &${defMatch[1]}`);
+            stashAnchors.set(defMatch[1], defMatch[2]);
+            return defMatch[2];
+        }
+        const aliasMatch = /^\*([A-Za-z0-9_-]+)$/.exec(raw);
+        if (aliasMatch) {
+            assert.ok(stashAnchors.has(aliasMatch[1]), `Stash ${g} 引用了未定义的 YAML 锚点: *${aliasMatch[1]}`);
+            return stashAnchors.get(aliasMatch[1]);
+        }
+        const plainMatch = /^'([^']+)'$/.exec(raw);
+        assert.ok(plainMatch, `Stash ${g} filter 格式非法: ${raw}`);
+        return plainMatch[1];
+    };
+
     const perGroupExtractors = [
         ["Surge", g => extractLineMatch(surge, new RegExp(`^${g} = select, .*?policy-regex-filter=([^,]+),`, "m"), `Surge ${g} other filter`)],
         ["Surfboard", g => extractLineMatch(surfboard, new RegExp(`^${g} = select, .*?policy-regex-filter="([^"]+)"`, "m"), `Surfboard ${g} other filter`)],
         ["Shadowrocket", g => extractLineMatch(shadowrocket, new RegExp(`^${g} = select,.*?policy-regex-filter=(.+)$`, "m"), `SR ${g} other filter`)],
         ["QuantumultX", g => extractLineMatch(qx, new RegExp(`^static = ${g}, .*?server-tag-regex=([^,]+),`, "m"), `QX ${g} other filter`)],
-        ["Stash", g => extractLineMatch(stash, new RegExp(`name: ${g}[\\s\\S]*?\\n\\s+filter:\\s*'([^']+)'`, "m"), `Stash ${g} other filter`)]
+        ["Stash", extractStashFilter]
     ];
 
     const canonicalPositiveClients = [];
@@ -1869,11 +1899,6 @@ check("regex-other-nodes: 9 端全部 13 业务组与兜底组过滤正则一致
 });
 
 check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、override-expr、YAML 锚点、sniffer 与 Concord 合规", () => {
-    execFileSync(process.execPath, ["--check", path.join(ROOT, "scripts/build-yaml.mjs")], {
-        encoding: "utf8",
-        stdio: ["pipe", "pipe", "pipe"]
-    });
-
     const allowedTopKeys = new Set([
         "mixed-port",
         "allow-lan",
@@ -1908,7 +1933,8 @@ check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、overr
 
     for (const target of YAML_TARGETS) {
         const disk = readUtf8(target.outputRel);
-        const expected = renderStaticYaml(target);
+        const cfg = buildStaticConfigObject(target);
+        const expected = renderStaticYaml(target, cfg);
         assert.equal(
             disk,
             expected,
@@ -1921,7 +1947,6 @@ check("clash-concord-yaml: ClashRule.yaml 与 ConcordRule.yaml 一致性、overr
         }
         assertNoLegacyThirdPartySources(disk, target.outputRel);
 
-        const cfg = buildStaticConfigObject(target);
         for (const key of Object.keys(cfg)) {
             assert.ok(allowedTopKeys.has(key), `${target.outputRel} 包含未预期顶层键: ${key}`);
         }

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ROOT, check, readUtf8 } from "./shared.mjs";
+import { ROOT, check, checkAsync, readUtf8 } from "./shared.mjs";
 import {
     parseMetaCubeXDomainList,
     parseAWAvenueDomainList,
@@ -677,18 +677,34 @@ export async function runRulesPipelineChecks() {
         }
     });
 
-    check("rules-syntax: scripts/rules/*.mjs 与 scripts/check-urls.mjs 全部通过 node --check 语法校验", () => {
-        for (const rel of [
-            "scripts/rules/parsers.mjs",
-            "scripts/rules/compilers.mjs",
-            "scripts/rules/validate.mjs",
-            "scripts/rules/sync.mjs",
-            "scripts/check-urls.mjs"
-        ]) {
-            execFileSync(process.execPath, ["--check", path.join(ROOT, rel)], {
-                encoding: "utf8",
-                stdio: ["pipe", "pipe", "pipe"]
+    await checkAsync("rules-syntax: scripts/rules/*.mjs 与 scripts/check-urls.mjs 全部通过 node --check 语法校验", async () => {
+        const execFileAsync = (file, args) =>
+            new Promise((resolve, reject) => {
+                execFile(file, args, { encoding: "utf8" }, (err, stdout, stderr) => {
+                    if (err) {
+                        const detail = [stderr, stdout].map(s => String(s || "").trim()).filter(Boolean).join("\n");
+                        const wrapped = new Error(
+                            `${path.basename(file)} ${args.join(" ")} 执行失败（exit=${err.code ?? "unknown"}）` +
+                                (detail ? `:\n${detail}` : `: ${err.message}`)
+                        );
+                        wrapped.cause = err;
+                        wrapped.stderr = stderr;
+                        wrapped.stdout = stdout;
+                        reject(wrapped);
+                        return;
+                    }
+                    resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
+                });
             });
-        }
+
+        await Promise.all(
+            [
+                "scripts/rules/parsers.mjs",
+                "scripts/rules/compilers.mjs",
+                "scripts/rules/validate.mjs",
+                "scripts/rules/sync.mjs",
+                "scripts/check-urls.mjs"
+            ].map(rel => execFileAsync(process.execPath, ["--check", path.join(ROOT, rel)]))
+        );
     });
 }

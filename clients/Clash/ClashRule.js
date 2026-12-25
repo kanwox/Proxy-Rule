@@ -88,6 +88,46 @@ const MULTI_PART_TLDS = new Set([
     "com.my", "com.tr", "co.in"
 ]);
 
+const VIRTUAL_PROXY_TYPES = new Set(["direct", "reject", "dns", "rematch"]);
+const NATURAL_CHUNK_RE = /(\d+)|(\D+)/g;
+
+// 提取 hosts 中精确域名到域名别名的映射（键与目标均去除尾点，排除通配符与 IP）
+const buildHostAliasMap = hosts => {
+    const map = new Map();
+    for (const key of Object.keys(hosts)) {
+        const normKey = key.trim().replace(/\.+$/, "").toLowerCase();
+        if (
+            !normKey ||
+            normKey.includes("*") ||
+            normKey.startsWith("+.") ||
+            normKey.startsWith(".")
+        ) {
+            continue;
+        }
+        const rawVal = hosts[key];
+        const valStr =
+            typeof rawVal === "string"
+                ? rawVal
+                : Array.isArray(rawVal) &&
+                    rawVal.length === 1 &&
+                    typeof rawVal[0] === "string"
+                  ? rawVal[0]
+                  : "";
+        const target = valStr.trim().replace(/\.+$/, "");
+        if (
+            !target ||
+            target === "lan" ||
+            target.startsWith("script:") ||
+            /\s/.test(target) ||
+            isIp(target)
+        ) {
+            continue;
+        }
+        map.set(normKey, target);
+    }
+    return map;
+};
+
 function main(params, profileName) {
     if (!params || typeof params !== "object") params = {};
     if (!Array.isArray(params.proxies)) params.proxies = [];
@@ -186,7 +226,7 @@ function main(params, profileName) {
 
     // 过滤节点名中的信息类条目（剩余流量、到期时间、群链接等）
     const excludeFilter =
-        "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)\\s*[:：\\s]*\\d+(\\.\\d+)?\\s*[MGT]B?|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*$)";
+        "(?i)(剩余|官网|套餐|已用|到期|过期|重置|更新|刷新|订阅|通知|公告|本站|网址|客服|售后|教程|工单|续费|发布页|欢迎|Expir(e|y|ation)|Traffic|Reset|(可用|查询|超出|总)流量|流量([:：]|\\s*(可用|耗尽|不足|提醒|查询|统计|清零))|有效(期|至|时间)|时间[:：]|(最新|发布|永久|备用)(地址|域名)|(地址|域名)[:：]|(QQ|TG|Telegram|电报|微信|交流|官方|用户|备用|讨论|聊天|反馈|吹水|福利)\\s*群|(^|[^一-龥])群([:：|｜\\s]|$)|[加入进]群|群聊|群号|群组|群链接|(TG|Telegram|电报|官方|备用)\\s*频道|频道[:：]|加入(我们|TG|电报|频道|Telegram|QQ)|失联|防走丢|(^|[^A-Za-z0-9])(Renew(al|ed|s)?|\\d+\\s*Days?|(Data|Used|Left|Remain(ing)?|Quota)[:：\\s]*\\d+(\\.\\d+)?\\s*[MGT]B?|\\d+(\\.\\d+)?\\s*(MB|GB|TB)\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*(MB|GB|TB))([^A-Za-z0-9]|$)|^\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*[/|｜]\\s*\\d+(\\.\\d+)?\\s*[MGT]B?\\s*$)";
 
     const QURE_ICON_BASE =
         `${CDN_PREFIX}/Koolson/Qure@4ec0bc969be9b0c12356f483a069cf02f9806c23/IconSet/Color`;
@@ -413,27 +453,24 @@ function main(params, profileName) {
     });
 
     // 旧名仍被最终节点占用时不改写引用：此时旧名指向原节点而非被改名的副本
-    const finalProxyNames = new Set(params.proxies.map(proxy => proxy.name));
-
-    [...proxyRenames.keys()].forEach(oldName => {
-        if (finalProxyNames.has(oldName)) proxyRenames.delete(oldName);
-    });
+    for (const oldName of proxyRenames.keys()) {
+        if (usedProxyNames.has(oldName)) proxyRenames.delete(oldName);
+    }
 
     // 自然排序：名字中的连续数字段按数值比较，保证多位数序号排在个位数之后。
     // 排序结果经下方各组的显式 proxies 列表带入最终配置
-    const naturalCompare = (a, b) => {
-        const chunk = s => {
-            const parts = [];
-            // /g 正则的 exec 状态不跨调用共享
-            const chunkRe = /(\d+)|(\D+)/g;
-            let m;
-            while ((m = chunkRe.exec(s)) !== null) {
-                parts.push(m[1] !== undefined ? Number(m[1]) : m[2]);
-            }
-            return parts;
-        };
-        const pa = chunk(a), pb = chunk(b);
-        for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+    const splitNaturalParts = s => {
+        const parts = [];
+        NATURAL_CHUNK_RE.lastIndex = 0;
+        let m;
+        while ((m = NATURAL_CHUNK_RE.exec(s)) !== null) {
+            parts.push(m[1] !== undefined ? Number(m[1]) : m[2]);
+        }
+        return parts;
+    };
+    const compareNaturalParts = (pa, pb) => {
+        const len = Math.min(pa.length, pb.length);
+        for (let i = 0; i < len; i++) {
             const x = pa[i], y = pb[i];
             if (x === y) continue;
             if (typeof x === "number" && typeof y === "number") return x - y;
@@ -442,7 +479,10 @@ function main(params, profileName) {
         return pa.length - pb.length;
     };
 
-    params.proxies.sort((a, b) => naturalCompare(a.name, b.name));
+    params.proxies = params.proxies
+        .map(proxy => ({ proxy, parts: splitNaturalParts(proxy.name) }))
+        .sort((a, b) => compareNaturalParts(a.parts, b.parts))
+        .map(entry => entry.proxy);
 
     // 内核用 Go 正则，JS 侧按是否有 (?i) 前缀决定是否开启大小写不敏感
     const toJsRegex = goStyleRegex => {
@@ -454,11 +494,7 @@ function main(params, profileName) {
     };
 
     const allProxies = params.proxies.filter(
-        proxy =>
-            proxy.type !== "direct" &&
-            proxy.type !== "reject" &&
-            proxy.type !== "dns" &&
-            proxy.type !== "rematch"
+        proxy => !VIRTUAL_PROXY_TYPES.has(proxy.type)
     );
     const excludeRe = toJsRegex(excludeFilter);
 
@@ -479,12 +515,15 @@ function main(params, profileName) {
         String(proxy.port).trim() !== "" &&
         Number(proxy.port) === 1;
 
-    const usableProxies = allProxies.filter(
-        proxy =>
-            !excludeRe.test(toMatchableName(proxy.name)) &&
-            !isPlaceholderProxy(proxy)
-    );
-    const usableNames = usableProxies.map(proxy => proxy.name);
+    const usableEntries = [];
+    const usableNames = [];
+    for (const proxy of allProxies) {
+        const matchName = toMatchableName(proxy.name);
+        if (!excludeRe.test(matchName) && !isPlaceholderProxy(proxy)) {
+            usableEntries.push({ name: proxy.name, matchName });
+            usableNames.push(proxy.name);
+        }
+    }
 
     const compiledRegions = regions.map(region => ({
         region,
@@ -500,42 +539,42 @@ function main(params, profileName) {
     // Pass 1：常规地区匹配，并记录已归属任一入表地区的节点（无论是否达建组下限）
     compiledRegions.forEach(item => {
         if (item.region.excludeOtherRegions) return;
-        const matched = usableProxies
-            .filter(proxy => {
-                const matchName = toMatchableName(proxy.name);
-                return (
-                    item.re.test(matchName) ||
-                    (item.codeRe &&
-                        item.codeRe.test(matchName) &&
-                        !(
-                            item.codeExcludeRe &&
-                            item.codeExcludeRe.test(matchName)
-                        ))
-                );
-            })
-            .map(proxy => proxy.name);
+        const matched = [];
+        for (const { name, matchName } of usableEntries) {
+            if (
+                item.re.test(matchName) ||
+                (item.codeRe &&
+                    item.codeRe.test(matchName) &&
+                    !(
+                        item.codeExcludeRe &&
+                        item.codeExcludeRe.test(matchName)
+                    ))
+            ) {
+                matched.push(name);
+                matchedByOtherRegion.add(name);
+            }
+        }
         rawRegionMatches.set(item.region.name, matched);
-        matched.forEach(name => matchedByOtherRegion.add(name));
     });
 
     // Pass 2：带 excludeOtherRegions 的地区（如 TR），codeRegex 自动排除已归属其他入表地区的节点
     compiledRegions.forEach(item => {
         if (!item.region.excludeOtherRegions) return;
-        const matched = usableProxies
-            .filter(proxy => {
-                const matchName = toMatchableName(proxy.name);
-                return (
-                    item.re.test(matchName) ||
-                    (item.codeRe &&
-                        item.codeRe.test(matchName) &&
-                        !matchedByOtherRegion.has(proxy.name) &&
-                        !(
-                            item.codeExcludeRe &&
-                            item.codeExcludeRe.test(matchName)
-                        ))
-                );
-            })
-            .map(proxy => proxy.name);
+        const matched = [];
+        for (const { name, matchName } of usableEntries) {
+            if (
+                item.re.test(matchName) ||
+                (item.codeRe &&
+                    !matchedByOtherRegion.has(name) &&
+                    item.codeRe.test(matchName) &&
+                    !(
+                        item.codeExcludeRe &&
+                        item.codeExcludeRe.test(matchName)
+                    ))
+            ) {
+                matched.push(name);
+            }
+        }
         rawRegionMatches.set(item.region.name, matched);
     });
 
@@ -1151,47 +1190,13 @@ function main(params, profileName) {
             isPlainObject(subDNS.hosts) ? subDNS.hosts : {},
             isPlainObject(params.hosts) ? params.hosts : {}
         );
-        const exactHostAlias = new Map();
-        for (const key of Object.keys(mergedHostsForDomains)) {
-            const normKey = key.trim().toLowerCase();
-            if (
-                !normKey ||
-                normKey.includes("*") ||
-                normKey.startsWith("+.") ||
-                normKey.startsWith(".")
-            ) {
-                continue;
-            }
-            const rawVal = mergedHostsForDomains[key];
-            const valStr =
-                typeof rawVal === "string"
-                    ? rawVal
-                    : Array.isArray(rawVal) &&
-                        rawVal.length === 1 &&
-                        typeof rawVal[0] === "string"
-                      ? rawVal[0]
-                      : "";
-            const target = valStr.trim();
-            if (
-                !target ||
-                target === "lan" ||
-                target.startsWith("script:") ||
-                /\s/.test(target) ||
-                isIp(target)
-            ) {
-                continue;
-            }
-            exactHostAlias.set(normKey, target);
-        }
+        const exactHostAlias = buildHostAliasMap(mergedHostsForDomains);
 
         const proxyDomains = new Set();
         for (const proxy of params.proxies) {
             if (
                 !proxy ||
-                proxy.type === "direct" ||
-                proxy.type === "reject" ||
-                proxy.type === "dns" ||
-                proxy.type === "rematch" ||
+                VIRTUAL_PROXY_TYPES.has(proxy.type) ||
                 typeof proxy.server !== "string"
             ) {
                 continue;
@@ -1200,9 +1205,7 @@ function main(params, profileName) {
             if (!cur) continue;
             const seen = new Set([cur.toLowerCase()]);
             while (exactHostAlias.has(cur.toLowerCase())) {
-                const next = exactHostAlias
-                    .get(cur.toLowerCase())
-                    .replace(/\.+$/, "");
+                const next = exactHostAlias.get(cur.toLowerCase());
                 if (!next || seen.has(next.toLowerCase())) break;
                 seen.add(next.toLowerCase());
                 cur = next;
@@ -1324,6 +1327,8 @@ function main(params, profileName) {
             return labels.every(label => label === "*");
         };
 
+        const proxyDomainList = [...proxyDomains];
+
         // 逐键按逗号分段清洗：丢弃通吃段、非法 DomainTrie 模式、rule-set:/geosite:/geoip: 段、自指上游与空服务器列表；
         // 另提取原本直连、非 rcode://、非宽泛且命中节点域名的子集 directSubPolicy 供节点解析借道/迁移
         for (const key of Object.keys(rawPolicy)) {
@@ -1358,11 +1363,11 @@ function main(params, profileName) {
                     )
                 )
                 .map(stripProxyRefs);
-            if (directServers.length > 0 && proxyDomains.size > 0) {
+            if (directServers.length > 0 && proxyDomainList.length > 0) {
                 const matchedNodePatterns = safeDomains.filter(
                     pattern =>
                         !isBroadDomainPattern(pattern) &&
-                        [...proxyDomains].some(domain =>
+                        proxyDomainList.some(domain =>
                             domainMatchesSinglePattern(domain, pattern)
                         )
                 );
@@ -1882,7 +1887,6 @@ function main(params, profileName) {
     // 仅这四类协议顶层按 TLS 补全默认指纹，hysteria2 / tuic 内核未提供该字段；
     // ss（shadow-tls/restls/jls，mihomo 读顶层 client-fingerprint）、snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
     const FP_OK = ["vless", "vmess", "trojan", "anytls"];
-    const NO_IP_VERSION_TYPES = new Set(["direct", "reject", "dns", "rematch"]);
     const SNELL_TLS_OBFS = new Set(["shadow-tls", "restls", "jls"]);
     const SS_TLS_PLUGINS = new Set(["shadow-tls", "restls", "jls"]);
 
@@ -1905,7 +1909,7 @@ function main(params, profileName) {
         // 订阅关闭 IPv6 或节点已显式设置时不注入
         if (
             dnsIPv6 &&
-            !NO_IP_VERSION_TYPES.has(proxy.type) &&
+            !VIRTUAL_PROXY_TYPES.has(proxy.type) &&
             !("ip-version" in proxy)
         ) {
             proxy["ip-version"] = DEFAULT_IP_VERSION;
@@ -2116,10 +2120,8 @@ function main(params, profileName) {
             if (!isDirectFromProxy) {
                 return chosen !== null ? [chosen] : [];
             }
-            // 直连 select 组时同时考察其直接成员与默认选定成员，防止节点指向包含自身的 select 组（如 静态）
-            const out = [...members];
-            if (chosen !== null && !out.includes(chosen)) out.push(chosen);
-            return out;
+            // 直连 select 组时遍历全部成员，防止节点指向包含自身的 select 组（如 静态）
+            return members;
         };
 
         // 统一有向图 DFS：在 proxy <-> group 混合路径上检测回边，每轮断开环上最早可达的 proxy.dialer-proxy 并重检直至无环
@@ -2325,38 +2327,7 @@ function main(params, profileName) {
     // hosts 域名别名展开到节点 server：proxy-server-nameserver 直查 DoH 时不经本地 DNS 监听的 hosts 别名改写，
     // 在配置期将域名到域名的映射直接展开到节点；成环时中止展开不改写 server，展开时保留原域名作为 TLS SNI 与 HTTP Host
     if (isPlainObject(params.hosts) && Array.isArray(params.proxies)) {
-        const hostAliasMap = new Map();
-        for (const key of Object.keys(params.hosts)) {
-            const normKey = key.trim().replace(/\.+$/, "").toLowerCase();
-            if (
-                !normKey ||
-                normKey.includes("*") ||
-                normKey.startsWith("+.") ||
-                normKey.startsWith(".")
-            ) {
-                continue;
-            }
-            const rawVal = params.hosts[key];
-            const valStr =
-                typeof rawVal === "string"
-                    ? rawVal
-                    : Array.isArray(rawVal) &&
-                        rawVal.length === 1 &&
-                        typeof rawVal[0] === "string"
-                      ? rawVal[0]
-                      : "";
-            const target = valStr.trim().replace(/\.+$/, "");
-            if (
-                !target ||
-                target === "lan" ||
-                target.startsWith("script:") ||
-                /\s/.test(target) ||
-                isIp(target)
-            ) {
-                continue;
-            }
-            hostAliasMap.set(normKey, target);
-        }
+        const hostAliasMap = buildHostAliasMap(params.hosts);
 
         if (hostAliasMap.size > 0) {
             const TLS_SNI_TYPES = new Set([

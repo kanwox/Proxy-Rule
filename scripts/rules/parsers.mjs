@@ -716,19 +716,29 @@ export function mergeIR(...irs) {
  * - 补丁中的后缀（`domainSuffixes`）会剔除目标中的同名及所有子域、子后缀；
  * - 补丁中的精确域名（`domains`）会精确剔除目标中的同名精确域名与同名后缀条目；
  * - 若子域或子后缀排除被目标中保留的上游父后缀遮蔽，则通过 `options.warnings` / `options.onWarning` 收集告警；
- * - 补丁中的 CIDR 通过区间差集执行超网覆盖删除与子网精确拆分。
+ * - 补丁中的 CIDR 通过区间差集执行超网覆盖删除与子网精确拆分；
+ * - 当调用方已确保 `ir` 与对象形式的 `excludePatch` 均为归一化 IR 时，可传入 `options.preNormalized = true` 跳过入口归一化。
  */
 export function applyExcludePatch(ir, excludePatch, options = {}) {
-    const base = normalizeIR(ir);
-    if (!excludePatch) return base;
+    const preNormalized = Boolean(options.preNormalized);
+    const base = preNormalized ? ir : normalizeIR(ir);
+    const cloneBase = () => ({
+        domains: base.domains.slice(),
+        domainSuffixes: base.domainSuffixes.slice(),
+        ipv4: base.ipv4.slice(),
+        ipv6: base.ipv6.slice()
+    });
+    if (!excludePatch) return preNormalized ? cloneBase() : base;
 
     const sourceName = options.sourceName || "exclude-patch";
     const excludeIR =
         typeof excludePatch === "string"
             ? parseCustomPatch(excludePatch, "auto", sourceName)
-            : normalizeIR(excludePatch);
+            : preNormalized
+              ? excludePatch
+              : normalizeIR(excludePatch);
 
-    if (countIR(excludeIR) === 0) return base;
+    if (countIR(excludeIR) === 0) return preNormalized ? cloneBase() : base;
 
     const exDomainSet = new Set(excludeIR.domains);
     const exSuffixSet = new Set(excludeIR.domainSuffixes);
@@ -760,13 +770,13 @@ export function applyExcludePatch(ir, excludePatch, options = {}) {
         }
     }
 
-    const nextIpv4 = excludeIR.ipv4.length > 0 ? subtractCidrs(base.ipv4, excludeIR.ipv4, 4) : base.ipv4;
-    const nextIpv6 = excludeIR.ipv6.length > 0 ? subtractCidrs(base.ipv6, excludeIR.ipv6, 6) : base.ipv6;
+    const nextIpv4 = excludeIR.ipv4.length > 0 ? subtractCidrs(base.ipv4, excludeIR.ipv4, 4) : base.ipv4.slice();
+    const nextIpv6 = excludeIR.ipv6.length > 0 ? subtractCidrs(base.ipv6, excludeIR.ipv6, 6) : base.ipv6.slice();
 
-    return normalizeIR({
+    return {
         domains: nextDomains,
         domainSuffixes: nextSuffixes,
         ipv4: nextIpv4,
         ipv6: nextIpv6
-    });
+    };
 }

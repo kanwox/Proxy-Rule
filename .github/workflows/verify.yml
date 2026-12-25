@@ -51,61 +51,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p .tmp/bin
-
-          # 1. 下载并校验官方 MetaCubeX/mihomo Linux amd64 最新稳定版
-          read -r MIHOMO_URL MIHOMO_SHA256 < <(
-            curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" \
-            | node -e '
-                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-                const assets = Array.isArray(data.assets) ? data.assets : [];
-                const pick =
-                  assets.find(a => /^mihomo-linux-amd64-compatible-v[\d.]+\.gz$/.test(a.name)) ||
-                  assets.find(a => /^mihomo-linux-amd64-v[\d.]+\.gz$/.test(a.name));
-                if (!pick) {
-                  console.error("未在 MetaCubeX/mihomo 最新 Release 中找到匹配的 Linux amd64 资产:", assets.map(a => a.name));
-                  process.exit(1);
-                }
-                if (typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
-                  console.error(`mihomo 资产 ${pick.name} 缺少有效的 SHA-256 digest: ${String(pick.digest)}`);
-                  process.exit(1);
-                }
-                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
-              '
-          )
-          curl -fsSL -o .tmp/bin/mihomo.gz "${MIHOMO_URL}"
-          printf '%s  %s\n' "${MIHOMO_SHA256}" ".tmp/bin/mihomo.gz" | sha256sum -c -
-          gzip -dc .tmp/bin/mihomo.gz > .tmp/bin/mihomo
-          chmod +x .tmp/bin/mihomo
+          node scripts/ci/fetch-release-bin.mjs \
+            --repo MetaCubeX/mihomo \
+            --asset '^mihomo-linux-amd64-compatible-v[\d.]+\.gz$' \
+            --asset '^mihomo-linux-amd64-v[\d.]+\.gz$' \
+            --mode gz \
+            --out .tmp/bin/mihomo
           .tmp/bin/mihomo -v
 
-          # 2. 下载并校验官方 concord-net/concord Linux x86_64 glibc 最新稳定版
-          read -r CONCORD_URL CONCORD_SHA256 < <(
-            curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/concord-net/concord/releases/latest" \
-            | node -e '
-                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-                const assets = Array.isArray(data.assets) ? data.assets : [];
-                const pick = assets.find(a => /^concord-v[\d.]+-x86_64-unknown-linux-gnu$/.test(a.name));
-                if (!pick) {
-                  console.error("未在 concord-net/concord 最新 Release 中找到匹配的 Linux x86_64 glibc 资产:", assets.map(a => a.name));
-                  process.exit(1);
-                }
-                if (typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
-                  console.error(`concord 资产 ${pick.name} 缺少有效的 SHA-256 digest: ${String(pick.digest)}`);
-                  process.exit(1);
-                }
-                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
-              '
-          )
-          curl -fsSL -o .tmp/bin/concord "${CONCORD_URL}"
-          printf '%s  %s\n' "${CONCORD_SHA256}" ".tmp/bin/concord" | sha256sum -c -
-          chmod +x .tmp/bin/concord
+          node scripts/ci/fetch-release-bin.mjs \
+            --repo concord-net/concord \
+            --asset '^concord-v[\d.]+-x86_64-unknown-linux-gnu$' \
+            --mode raw \
+            --out .tmp/bin/concord
           .tmp/bin/concord --version
 
       - name: Validate Clash and Concord configs with real kernels

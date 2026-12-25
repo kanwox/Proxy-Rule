@@ -39,62 +39,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p .tmp/bin
-
-          # 1. 下载并校验官方 MetaCubeX/mihomo Linux amd64 最新稳定版
-          read -r MIHOMO_URL MIHOMO_SHA256 < <(
-            curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest" \
-            | node -e '
-                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-                const assets = Array.isArray(data.assets) ? data.assets : [];
-                const pick =
-                  assets.find(a => /^mihomo-linux-amd64-compatible-v[\d.]+\.gz$/.test(a.name)) ||
-                  assets.find(a => /^mihomo-linux-amd64-v[\d.]+\.gz$/.test(a.name));
-                if (!pick) {
-                  console.error("未在 MetaCubeX/mihomo 最新 Release 中找到匹配的 Linux amd64 资产:", assets.map(a => a.name));
-                  process.exit(1);
-                }
-                if (typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
-                  console.error(`mihomo 资产 ${pick.name} 缺少有效的 SHA-256 digest: ${String(pick.digest)}`);
-                  process.exit(1);
-                }
-                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
-              '
-          )
-          curl -fsSL -o .tmp/bin/mihomo.gz "${MIHOMO_URL}"
-          printf '%s  %s\n' "${MIHOMO_SHA256}" ".tmp/bin/mihomo.gz" | sha256sum -c -
-          gzip -dc .tmp/bin/mihomo.gz > .tmp/bin/mihomo
-          chmod +x .tmp/bin/mihomo
+          node scripts/ci/fetch-release-bin.mjs \
+            --repo MetaCubeX/mihomo \
+            --asset '^mihomo-linux-amd64-compatible-v[\d.]+\.gz$' \
+            --asset '^mihomo-linux-amd64-v[\d.]+\.gz$' \
+            --mode gz \
+            --out .tmp/bin/mihomo
           .tmp/bin/mihomo -v
 
-          # 2. 下载并校验官方 SagerNet/sing-box Linux amd64 最新稳定版
-          read -r SINGBOX_URL SINGBOX_SHA256 < <(
-            curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/SagerNet/sing-box/releases/latest" \
-            | node -e '
-                const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-                const assets = Array.isArray(data.assets) ? data.assets : [];
-                const pick = assets.find(a => /^sing-box-[\d.]+-linux-amd64\.tar\.gz$/.test(a.name));
-                if (!pick) {
-                  console.error("未在 SagerNet/sing-box 最新 Release 中找到匹配的 Linux amd64 资产:", assets.map(a => a.name));
-                  process.exit(1);
-                }
-                if (typeof pick.digest !== "string" || !/^sha256:[0-9a-f]{64}$/i.test(pick.digest)) {
-                  console.error(`sing-box 资产 ${pick.name} 缺少有效的 SHA-256 digest: ${String(pick.digest)}`);
-                  process.exit(1);
-                }
-                process.stdout.write(`${pick.browser_download_url} ${pick.digest.slice(7).toLowerCase()}\n`);
-              '
-          )
-          curl -fsSL -o .tmp/bin/sing-box.tar.gz "${SINGBOX_URL}"
-          printf '%s  %s\n' "${SINGBOX_SHA256}" ".tmp/bin/sing-box.tar.gz" | sha256sum -c -
-          tar -xzf .tmp/bin/sing-box.tar.gz -C .tmp/bin --strip-components=1 --wildcards "*/sing-box"
-          chmod +x .tmp/bin/sing-box
+          node scripts/ci/fetch-release-bin.mjs \
+            --repo SagerNet/sing-box \
+            --asset '^sing-box-[\d.]+-linux-amd64\.tar\.gz$' \
+            --mode tar-gz \
+            --out .tmp/bin/sing-box
           .tmp/bin/sing-box version
 
       - name: Fetch existing rules branch metadata

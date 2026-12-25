@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 import { findLoopbackOverlap, parseCidr } from "./rules/parsers.mjs";
-import { SRS_VERSION } from "./rules/validate.mjs";
+import { SRS_MAGIC, SRS_VERSION, ZSTD_MAGIC } from "./rules/validate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP_SURGE_API = process.argv.includes("--skip-surge-api");
@@ -56,8 +56,6 @@ const DOH_QUERY = "AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB"; // RFC 8484: w
 const USER_AGENT = "Proxy-Rule-URL-Checker (+https://github.com/kanwox/Proxy-Rule)";
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
-const SRS_MAGIC = Buffer.from([0x53, 0x52, 0x53]);
 const MMDB_METADATA_MARKER = Buffer.concat([
     Buffer.from([0xab, 0xcd, 0xef]),
     Buffer.from("MaxMind.com", "ascii")
@@ -76,8 +74,13 @@ const qxAllRuleUrls = new Set();
 const egernYamlRuleUrls = new Set();
 const textRulesetUrls = new Set();
 
+const fileCache = new Map();
+
 function readUtf8(relPath) {
-    return fs.readFileSync(path.join(ROOT, relPath), "utf8");
+    if (!fileCache.has(relPath)) {
+        fileCache.set(relPath, fs.readFileSync(path.join(ROOT, relPath), "utf8"));
+    }
+    return fileCache.get(relPath);
 }
 
 function normalizeUrl(raw) {
@@ -149,7 +152,7 @@ function recordUrl(raw) {
 for (const file of FILES) {
     const full = path.join(ROOT, file);
     if (!fs.existsSync(full)) continue;
-    const text = fs.readFileSync(full, "utf8");
+    const text = readUtf8(file);
     for (const match of text.matchAll(URL_RE)) {
         recordUrl(match[0]);
     }
@@ -162,14 +165,12 @@ if (fs.existsSync(manifestPath)) {
     const upstreams = manifest.upstreams || {};
     const cdnBase = (manifest.cdnBase || "https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules").replace(/\/+$/, "");
 
-    for (const ruleSet of manifest.rulesets || manifest.ruleSets || []) {
+    for (const ruleSet of manifest.rulesets || []) {
         if (ruleSet.upstream) {
             const upstreamDef = upstreams[ruleSet.upstream];
             if (upstreamDef) {
                 let url = null;
-                if (ruleSet.sourceUrl) {
-                    url = ruleSet.sourceUrl;
-                } else if (upstreamDef.url && !ruleSet.sourcePath) {
+                if (upstreamDef.url && !ruleSet.sourcePath) {
                     url = upstreamDef.url;
                 } else if (upstreamDef.baseUrl && ruleSet.sourcePath) {
                     const base = upstreamDef.baseUrl.replace(/\/+$/, "");
@@ -391,11 +392,7 @@ function validateAssetPayload(canonicalUrl, buf) {
     }
 
     if (pathname.endsWith(".mmdb")) {
-        const searchStart = Math.max(0, buf.length - 131072);
-        if (
-            buf.lastIndexOf(MMDB_METADATA_MARKER, buf.length - 1) < searchStart &&
-            buf.indexOf(MMDB_METADATA_MARKER) === -1
-        ) {
+        if (buf.lastIndexOf(MMDB_METADATA_MARKER) === -1) {
             return "Invalid MMDB payload (missing MaxMind.com metadata marker)";
         }
         return null;
@@ -607,9 +604,31 @@ const directFailures = [];
 const protocolFailures = [];
 let surgeApiResult = { skipped: SKIP_SURGE_API, ok: true, detail: "skipped (--skip-surge-api)" };
 
-// cdn.jsdmirror.com 对高并发突发易返回瞬时 WAF 403，放低并发并做克制退避
+// cdn.jsdmirror.com 对高并发突发易返回瞬时 WAF 403，放低并发并保持最小派发间隔与克制退避
 const CONCURRENCY_CDN = 3;
+const CDN_DISPATCH_INTERVAL_MS = 300;
 const CONCURRENCY_DIRECT = 6;
+
+async function runWithConcurrency(items, concurrency, worker, minIntervalMs = 0) {
+    let nextIndex = 0;
+    let nextDispatchAt = 0;
+    const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (nextIndex < items.length) {
+            const current = nextIndex++;
+            if (minIntervalMs > 0) {
+                const now = Date.now();
+                const scheduled = Math.max(now, nextDispatchAt);
+                nextDispatchAt = scheduled + minIntervalMs;
+                const waitMs = scheduled - now;
+                if (waitMs > 0) {
+                    await new Promise(resolve => setTimeout(resolve, waitMs));
+                }
+            }
+            await worker(items[current], current);
+        }
+    });
+    await Promise.all(workers);
+}
 
 async function checkOneCdn(cdnUrl) {
     const m = GH_MIRROR_RE.exec(cdnUrl);
@@ -622,7 +641,11 @@ async function checkOneCdn(cdnUrl) {
     const rawUrl = `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}/${m[4]}`;
     const timeoutMs = /\.mmdb$/i.test(m[4]) ? 45000 : 20000;
 
-    const rawRes = await checkResource(rawUrl, "asset", { retries: 3, timeoutMs, canonicalUrl: cdnUrl });
+    const [rawRes, cdnRes] = await Promise.all([
+        checkResource(rawUrl, "asset", { retries: 3, timeoutMs, canonicalUrl: cdnUrl }),
+        checkResource(cdnUrl, "asset", { retries: 4, timeoutMs, canonicalUrl: cdnUrl })
+    ]);
+
     if (!rawRes.ok) {
         upstreamFailures.push({ url: rawUrl, error: rawRes.error });
         console.error(`::error::Upstream check failed: ${rawUrl} (${rawRes.error})`);
@@ -630,7 +653,6 @@ async function checkOneCdn(cdnUrl) {
         console.log(`PASS [upstream] ${rawUrl} (${rawRes.status}, ${rawRes.bytes}B)`);
     }
 
-    const cdnRes = await checkResource(cdnUrl, "asset", { retries: 4, timeoutMs, canonicalUrl: cdnUrl });
     if (!cdnRes.ok) {
         mirrorFailures.push({ url: cdnUrl, error: cdnRes.error });
         console.error(`::error::CDN mirror check failed: ${cdnUrl} (${cdnRes.error})`);
@@ -738,16 +760,8 @@ async function checkSurgeOfficialApi() {
     console.error(`::error::Surge official config validation failed: ${surgeApiResult.detail}`);
 }
 
-for (let i = 0; i < sortedCdnUrls.length; i += CONCURRENCY_CDN) {
-    await Promise.all(sortedCdnUrls.slice(i, i + CONCURRENCY_CDN).map(checkOneCdn));
-    if (i + CONCURRENCY_CDN < sortedCdnUrls.length) {
-        await new Promise(resolve => setTimeout(resolve, 300));
-    }
-}
-
-for (let i = 0; i < sortedDirectUrls.length; i += CONCURRENCY_DIRECT) {
-    await Promise.all(sortedDirectUrls.slice(i, i + CONCURRENCY_DIRECT).map(checkOneDirect));
-}
+await runWithConcurrency(sortedCdnUrls, CONCURRENCY_CDN, checkOneCdn, CDN_DISPATCH_INTERVAL_MS);
+await runWithConcurrency(sortedDirectUrls, CONCURRENCY_DIRECT, checkOneDirect);
 
 await Promise.all([
     ...sortedH3Urls.map(checkOneH3),
