@@ -1,0 +1,23 @@
+# Proxy-Rule: synology
+# Description: 群晖官方服务与 DDNS
+# Total: 20
+HOST-SUFFIX,diskstation.me,synology
+HOST-SUFFIX,dscloud.biz,synology
+HOST-SUFFIX,dscloud.me,synology
+HOST-SUFFIX,dscloud.mobi,synology
+HOST-SUFFIX,dsmynas.com,synology
+HOST-SUFFIX,dsmynas.net,synology
+HOST-SUFFIX,dsmynas.org,synology
+HOST-SUFFIX,familyds.com,synology
+HOST-SUFFIX,familyds.net,synology
+HOST-SUFFIX,familyds.org,synology
+HOST-SUFFIX,gofile.me,synology
+HOST-SUFFIX,i234.me,synology
+HOST-SUFFIX,myds.me,synology
+HOST-SUFFIX,quickconnect.cn,synology
+HOST-SUFFIX,quickconnect.to,synology
+HOST-SUFFIX,synology.cn,synology
+HOST-SUFFIX,synology.com,synology
+HOST-SUFFIX,synology.me,synology
+HOST-SUFFIX,synologydownload.com,synology
+HOST-SUFFIX,synologyupdate.com,synology
