@@ -710,6 +710,242 @@ check("clash-runtime: DNS 自指监听展开、5 段隔离序、非法 #target �
     assertScriptCrossReferences(outTargets, "Clash");
 });
 
+check("clash-runtime: TUN route-address-set 清洗、DNS disable-reuse 与 overlay 上游同步改名", () => {
+    const patchedInherit = clashJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
+    const { main: mainInherit } = loadClashMain(patchedInherit);
+
+    const out = mainInherit({
+        proxies: [
+            { name: "日本", type: "tailscale", "auth-key": "k" },
+            { name: "香港 01", type: "ss", server: "1.1.1.1", port: 443 }
+        ],
+        "rule-providers": {
+            "cn-ip": { type: "http", behavior: "ipcidr", url: "https://example.com/sub-cn.mrs", path: "./cn.mrs" },
+            "sub-extra": { type: "http", behavior: "ipcidr", url: "https://example.com/extra.mrs", path: "./extra.mrs" }
+        },
+        tun: {
+            enable: true,
+            "route-address-set": ["cn-ip", "private-ip", "sub-extra", "gone-set"],
+            "route-exclude-address-set": ["gone-only"]
+        },
+        listeners: [
+            {
+                name: "tun-in",
+                type: "TUN",
+                "route-address-set": ["cn-ip", "gone-a"],
+                "route-exclude-address-set": ["private-ip", "gone-b"]
+            },
+            {
+                name: "tun-empty",
+                type: "tun",
+                "route-address-set": ["gone-c"]
+            }
+        ],
+        dns: {
+            "respect-rules": true,
+            nameserver: [
+                "tls://8.8.8.8#disable-reuse",
+                "ts://日本",
+                "tailscale://%E6%97%A5%E6%9C%AC#disable-ipv6",
+                "et://日本",
+                "easytier://日本#disable-reuse"
+            ],
+            "proxy-server-nameserver": [
+                "tls://223.5.5.5#disable-reuse&代理"
+            ],
+            "proxy-server-nameserver-policy": {
+                "rule-set:cn-ip,sub-extra": ["223.5.5.5"]
+            },
+            "fake-ip-filter-mode": "rule",
+            "fake-ip-filter": [
+                "DOMAIN-REGEX,^foo\\.example$,real-ip",
+                "DOMAIN,ok.regex.example,real-ip"
+            ]
+        }
+    });
+
+    assert.deepEqual(
+        out.tun["route-address-set"],
+        ["sub-cn-ip", "private-ip", "sub-extra"],
+        "params.tun.route-address-set 应按 renamedRS 重写并剔除悬空项"
+    );
+    assert.equal(out.tun["route-exclude-address-set"], undefined, "清空后的 route-exclude-address-set 应删除");
+    assert.deepEqual(out.listeners[0]["route-address-set"], ["sub-cn-ip"]);
+    assert.deepEqual(out.listeners[0]["route-exclude-address-set"], ["private-ip"]);
+    assert.equal(out.listeners[1]["route-address-set"], undefined, "tun listener 清空后的 route-address-set 应删除");
+
+    assert.ok(
+        out.dns.nameserver.includes("tls://8.8.8.8#RULES&disable-reuse=true"),
+        "#disable-reuse 应归一化为 disable-reuse=true"
+    );
+    assert.ok(
+        out.dns.nameserver.includes("ts://节点·日本"),
+        "ts:// 应按 proxyRenames 同步更新 host 且不追加 #RULES"
+    );
+    assert.ok(
+        out.dns.nameserver.includes(
+            "tailscale://" + encodeURIComponent("节点·日本") + "#disable-ipv6=true"
+        ),
+        "百分号编码的 tailscale:// 应保持编码并同步改名且不追加 #RULES"
+    );
+    assert.ok(
+        out.dns.nameserver.includes("et://节点·日本"),
+        "et:// 应按 proxyRenames 同步更新 host 且不追加 #RULES"
+    );
+    assert.ok(
+        out.dns.nameserver.includes("easytier://节点·日本#disable-reuse=true"),
+        "easytier:// 应同步改名并保留归一化参数且不追加 #RULES"
+    );
+    assert.deepEqual(
+        out.dns["proxy-server-nameserver"],
+        ["tls://223.5.5.5#disable-reuse=true"],
+        "proxy-server-nameserver 应将 #disable-reuse 归一化为 =true"
+    );
+
+    // ts/tailscale/et/easytier 不得被 isOriginallyDirectDns 迁入 proxy-server-nameserver
+    const outNoPsn = mainInherit({
+        proxies: [{ name: "日本", type: "tailscale", "auth-key": "k" }],
+        dns: {
+            nameserver: [
+                "ts://日本",
+                "tailscale://日本",
+                "et://日本",
+                "easytier://日本",
+                "https://223.5.5.5/dns-query"
+            ]
+        }
+    });
+    assert.deepEqual(
+        outNoPsn.dns["proxy-server-nameserver"],
+        ["https://223.5.5.5/dns-query"],
+        "ts/tailscale/et/easytier 不应迁入 proxy-server-nameserver"
+    );
+
+    assert.ok(
+        !out.dns["fake-ip-filter"].some(r => r.startsWith("DOMAIN-REGEX,")),
+        "rule 模式 fake-ip-filter 应防御性丢弃 DOMAIN-REGEX"
+    );
+    assert.ok(out.dns["fake-ip-filter"].includes("DOMAIN,ok.regex.example,real-ip"));
+    assertScriptCrossReferences(out, "Clash");
+});
+
+check("clash-runtime: 指纹补全扩展、hosts 展开边界与 wireguard/download-settings 域名收集", () => {
+    const { main } = loadClashMain();
+    const out = main({
+        hosts: {
+            "alias.example": "real.example",
+            "wg-peer.example": "wg-real.example",
+            "dl-alias.example": "dl-real.example"
+        },
+        proxies: [
+            { name: "SocksTLS", type: "socks5", server: "alias.example", port: 443, tls: true },
+            { name: "SocksPlain", type: "socks5", server: "alias.example", port: 1080 },
+            { name: "TTNode", type: "trusttunnel", server: "alias.example", port: 443 },
+            { name: "NaiveNode", type: "naive", server: "alias.example", port: 443 },
+            { name: "JuicityNode", type: "juicity", server: "alias.example", port: 443 },
+            { name: "GostTLSWS", type: "gost-relay", server: "alias.example", port: 443, tls: true, ws: true },
+            { name: "GostPlain", type: "gost-relay", server: "alias.example", port: 80 },
+            { name: "VlessXhttpTls", type: "vless", server: "alias.example", port: 443, uuid: "u", tls: true, network: "xhttp" },
+            { name: "VlessXhttpExplicitSNI", type: "vless", server: "alias.example", port: 443, uuid: "u", tls: true, servername: "cdn.example", network: "xhttp" },
+            { name: "VlessXhttpPlain", type: "vless", server: "alias.example", port: 80, uuid: "u", network: "xhttp" },
+            { name: "VlessGrpcPlain", type: "vless", server: "alias.example", port: 80, uuid: "u", network: "grpc" },
+            { name: "VmessGrpcPlain", type: "vmess", server: "alias.example", port: 80, uuid: "u", network: "grpc" },
+            { name: "VmessH2", type: "vmess", server: "alias.example", port: 443, uuid: "u", tls: true, network: "h2" },
+            { name: "VmessH2Keep", type: "vmess", server: "alias.example", port: 443, uuid: "u", tls: true, network: "h2", "h2-opts": { host: ["keep.example"] } },
+            { name: "VmessDS", type: "vmess", server: "1.1.1.1", port: 80, uuid: "u", "xhttp-opts": { "download-settings": { tls: true } } },
+            { name: "SSGost", type: "ss", server: "alias.example", port: 443, cipher: "aes-128-gcm", password: "p", plugin: "gost-plugin", "plugin-opts": {} },
+            {
+                name: "WGNode",
+                type: "wireguard",
+                ip: "10.0.0.2",
+                "private-key": "k",
+                peers: [{ server: "wg-peer.example", port: 51820, "public-key": "pk" }]
+            },
+            {
+                name: "VlessXhttpDS",
+                type: "vless",
+                server: "alias.example",
+                port: 443,
+                uuid: "u",
+                tls: true,
+                network: "xhttp",
+                "xhttp-opts": {
+                    "download-settings": {
+                        server: "dl-alias.example",
+                        port: 443,
+                        tls: true
+                    }
+                }
+            }
+        ],
+        dns: {
+            "nameserver-policy": {
+                "wg-real.example": ["10.10.10.1"],
+                "dl-real.example": ["10.10.10.2"],
+                "unrelated.example": ["10.10.10.3"]
+            }
+        }
+    });
+
+    const byName = new Map(out.proxies.map(p => [p.name, p]));
+
+    // socks5 + tls 跳过展开；普通 socks5 正常展开
+    assert.equal(byName.get("SocksTLS").server, "alias.example", "socks5+tls 应跳过 hosts 展开");
+    assert.equal(byName.get("SocksTLS").sni, undefined, "socks5+tls 不应写入 sni");
+    assert.equal(byName.get("SocksPlain").server, "real.example");
+    assert.equal(byName.get("SocksPlain").sni, undefined);
+
+    // TLS_SNI_TYPES 与 FP_OK
+    assert.equal(byName.get("TTNode").server, "real.example");
+    assert.equal(byName.get("TTNode").sni, "alias.example", "trusttunnel 应保留 sni");
+    assert.equal(byName.get("TTNode")["client-fingerprint"], "chrome", "trusttunnel 应补全 chrome 指纹");
+    assert.equal(byName.get("NaiveNode").server, "real.example");
+    assert.equal(byName.get("NaiveNode").sni, "alias.example", "naive 应保留 sni");
+    assert.equal(byName.get("NaiveNode")["client-fingerprint"], undefined, "naive 不应补全指纹");
+    assert.equal(byName.get("JuicityNode").sni, undefined, "juicity 不应在 TLS_SNI_TYPES 中");
+
+    // gost-relay 指纹与 ws Host
+    assert.equal(byName.get("GostTLSWS")["client-fingerprint"], "chrome", "gost-relay tls:true 应补全 chrome 指纹");
+    assert.equal(byName.get("GostTLSWS").sni, "alias.example");
+    assert.equal(byName.get("GostTLSWS")["ws-opts"].headers.Host, "alias.example", "gost-relay ws:true 应保留 Host");
+    assert.equal(byName.get("GostPlain")["client-fingerprint"], undefined, "无 tls 的 gost-relay 不应补全指纹");
+
+    // vless xhttp-opts.host 仅在未设置 opts.host 且未显式设置 servername 时写入
+    assert.equal(byName.get("VlessXhttpTls").servername, "alias.example");
+    assert.equal(byName.get("VlessXhttpTls")["xhttp-opts"].host, "alias.example", "未显式设置 servername 的 TLS xhttp 应写 xhttp-opts.host");
+    assert.equal(byName.get("VlessXhttpExplicitSNI").servername, "cdn.example");
+    assert.equal(byName.get("VlessXhttpExplicitSNI")["xhttp-opts"], undefined, "显式 servername 时不应写 xhttp-opts.host");
+    assert.equal(byName.get("VlessXhttpPlain")["xhttp-opts"].host, "alias.example", "非 TLS 且无 servername 的 xhttp 应写 xhttp-opts.host");
+
+    // 非 TLS vless/vmess grpc 与 h2
+    assert.equal(byName.get("VlessGrpcPlain").servername, "alias.example", "非 TLS vless grpc 应保留 servername");
+    assert.equal(byName.get("VmessGrpcPlain").servername, "alias.example", "非 TLS vmess grpc 应保留 servername");
+    assert.deepEqual(byName.get("VmessH2")["h2-opts"].host, ["alias.example"], "h2 无 host 时应补写 [origServer]");
+    assert.deepEqual(byName.get("VmessH2Keep")["h2-opts"].host, ["keep.example"], "h2 已有 host 应保留");
+
+    // download-settings 指纹收窄为 vless
+    assert.equal(byName.get("VmessDS")["xhttp-opts"]["download-settings"]["client-fingerprint"], undefined, "vmess 不应触发 xhttp download-settings 指纹补全");
+
+    // ss gost-plugin 不写入 host
+    assert.equal(byName.get("SSGost").server, "real.example");
+    assert.equal(byName.get("SSGost")["plugin-opts"].host, undefined, "ss gost-plugin 不应写入 host");
+
+    // wireguard.peers[].server 与 vless download-settings.server 展开与 proxyDomains 收集
+    assert.equal(byName.get("WGNode").peers[0].server, "wg-real.example", "wireguard peer server 应展开");
+    const ds = byName.get("VlessXhttpDS")["xhttp-opts"]["download-settings"];
+    assert.equal(ds.server, "dl-real.example", "vless download-settings.server 应展开");
+    assert.equal(ds.servername, "dl-alias.example", "vless download-settings 展开应保留原 servername");
+    assert.deepEqual(
+        out.dns["proxy-server-nameserver-policy"],
+        {
+            "wg-real.example": ["10.10.10.1"],
+            "dl-real.example": ["10.10.10.2"]
+        },
+        "wireguard peers 与 vless download-settings 域名应纳入 proxyDomains 收集"
+    );
+    assertScriptCrossReferences(out, "Clash");
+});
+
 runSharedScriptRuntimeChecks({
     label: "clash",
     sourceCode: clashJs,

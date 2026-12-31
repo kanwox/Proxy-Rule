@@ -48,8 +48,8 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Stash/Stash.yam
     All:
       url: "你的真实订阅链接"
   ```
-- **切换为 `smart` 智能组（5.1+）**：`iOS / tvOS / macOS 5.1+` 可将五个地区组的 `type: url-test` 改为 `type: smart`。
-- **提前拦截广告（5.0+）**：规则层默认使用 `RULE-SET,ads-domain,REJECT,no-track`（立即拒绝并内置高频重试自动升级静默丢弃），`5.0+` 可在末尾按需追加 `,pre-matching`；也可配合 [带参数覆写（`.stoverride`）](https://stash.wiki/configuration/override) 在线跟随配置更新。
+- **切换为 `smart` 智能组（5.1+）**：`iOS / tvOS / macOS 5.1+` 可将五个地区组的 `type: url-test` 改为 `type: smart`，并同步移除 `interval`、`tolerance`、`lazy`。
+- **提前拦截广告（5.0+）**：规则层默认使用 `RULE-SET,ads-domain,REJECT,no-track`（立即拒绝，`5.1+` 内置高频重试自动升级静默丢弃），`5.0+` 可在末尾按需追加 `,pre-matching`；也可配合 [带参数覆写（`.stoverride`）](https://stash.wiki/configuration/override) 在线跟随配置更新。
 - **单节点放行代理 QUIC**：默认会拦截代理 QUIC，如需针对特定节点放行可设置 `block-quic: off`（详见 [Stash 协议说明](https://stash.wiki/proxy-protocols/proxy-types)）。
 - **海外 App 推送与镜像排障**：海外推送异常可参考 [Stash 推送指引](https://stash.wiki/faq/ios-push-notifications)；首次拉取若个别文件出现 `403`，多为 `cdn.jsdmirror.com` 瞬时限流，稍后重试或改用 GitHub 原链。
 

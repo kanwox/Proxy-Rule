@@ -32,7 +32,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/QuantumultX/Qua
 - **原生规则直读**：全部 23 条远程规则集均编译为 Quantumult X 原生格式并设为 `opt-parser=false`（含去广告与无回环私网 IP 规则），直接读取，不经外部脚本转译。
 - **防 DNS 泄漏排序**：`[filter_local]` 仅保留本地域名、认证门户与 NTP 规则；全部 IP 规则集（`private-ip.list`、`telegram-ip.list`、`cn-ip.list`）均置于 `[filter_remote]` 的 `cn.list` 之后，避免域名分流前触发本地 DNS 解析。
 - **兼容常见订阅**：锁定 Commit SHA 配置 `resource_parser_url`，支持常见订阅格式；预置地区测速组与 13 个业务组，`Apple` 与 `Microsoft` 默认直连。
-- **加密 DNS 与双栈支持**：默认开启 IPv6、`prefer-doh3` 与污染响应过滤；局域网、认证门户与运营商一键登录走系统 DNS 或真实 IP，NTP 对时域名走明文国内 DNS。
+- **加密 DNS 与双栈支持**：默认开启 IPv6、`prefer-doh3` 与污染响应过滤；局域网、认证门户与运营商一键登录走系统 DNS 或真实 IP，NTP 对时域名走系统或明文国内 DNS。
 
 ## 注意事项
 

@@ -42,7 +42,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Surge/Surge.con
 
 - **Surge iOS 无订阅改用 `url-test`**：将 `香港` / `日本` / `新加坡` / `台湾` / `美国` 五行的 `smart` 替换为 `url-test`（其余地区照此修改，`proxy-test-url` 已在 `[General]` 统一设置）：
   ```ini
-  香港 = url-test, include-other-group="订阅节点", policy-regex-filter=(?i)^.*(香港|九龙|九龍|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan).*$, interval=300, tolerance=50, no-alert=true, category=地区, icon-url=https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
+  香港 = url-test, include-other-group="订阅节点", policy-regex-filter=(?i)^.*(香港|九龙|九龍|荃湾|荃灣|🇭🇰|(^|[^A-Za-z])HKG?([^A-Za-z]|$)|Hong[ -]?Kong|Kowloon|Tsuen[ -]?Wan).*$, interval=300, tolerance=50, no-alert=true, category=地区, icon-url=https://cdn.jsdmirror.com/gh/open-assets-hub/country-flag-collection@645795fc97c0e90b57fd2796653b79428e2a5cec/circle/128/hk.png
   ```
 - **HTTPS 测速地址**：为兼容旧版本，默认测速地址使用 `http://`；iOS 5.23.0+ / Mac 6.10.0+ 可改为 `https://www.gstatic.com/generate_204`。
 - **拉取限流排障**：若集中刷新规则时遇到镜像站偶发 `403`，等待片刻重试，或将规则链接前缀 `https://cdn.jsdmirror.com/gh/kanwox/Proxy-Rule@rules/` 替换为 `https://raw.githubusercontent.com/kanwox/Proxy-Rule/rules/`。

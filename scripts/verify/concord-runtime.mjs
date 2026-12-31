@@ -41,7 +41,7 @@ const CONCORD_EXTRA_BUILTINS = [
     "REJECT-NO-DROP", "REJECT-TINYGIF", "REJECT-IMG", "REJECT-DICT", "REJECT-ARRAY", "REJECT-200", "REJECT-VIDEO"
 ];
 
-check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对齐、ts://、ECH、chrome120）", () => {
+check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对齐、ts:///et://、ECH、chrome120）", () => {
     const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
     assert.notEqual(patchedInherit, concordJs, "clients/Concord/ConcordRule.js 应包含 INHERIT_SUB_DNS 常量");
     const { main, warnings } = loadConcord(patchedInherit);
@@ -53,7 +53,8 @@ check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对
             { name: "KP", type: "vmess", server: "x", port: 1, uuid: "u", cipher: "auto", network: "kcp" },
             { name: "ST", type: "vless", server: "x", port: 1, uuid: "u", "restls-opts": { password: "p" } },
             { name: "ST_EMPTY", type: "vless", server: "x", port: 443, uuid: "u", "restls-opts": {}, "tlsmirror-opts": {} },
-            { name: "TM_ACTIVE", type: "vless", server: "x", port: 443, uuid: "u", "tlsmirror-opts": { "primary-key": "k" } },
+            { name: "TM_ACTIVE", type: "vmess", server: "x", port: 443, uuid: "u", cipher: "auto", "tlsmirror-opts": { "primary-key": "k" } },
+            { name: "TM_VLESS_OK", type: "vless", server: "x", port: 443, uuid: "u", "tlsmirror-opts": { "primary-key": "k" } },
             { name: "PL", type: "ss", server: "x", port: 1, cipher: "aes-128-gcm", password: "p", plugin: "kcptun" },
             { name: "FP", type: "trojan", server: "x", port: 443, password: "p", "client-fingerprint": "chrome_psk" },
             { name: "FP120", type: "trojan", server: "x", port: 443, password: "p", "client-fingerprint": "chrome120" },
@@ -79,7 +80,7 @@ check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对
             { name: "SNE", type: "ss", server: "x", port: 1, cipher: "aes-128-gcm", password: "p", plugin: "v2ray-plugin", "plugin-opts": { mode: "websocket", tls: true, "ech-opts": { enable: true } } },
             { name: "SNEOFF", type: "ss", server: "x", port: 1, cipher: "aes-128-gcm", password: "p", plugin: "v2ray-plugin", "plugin-opts": { mode: "websocket", tls: true, "ech-opts": { enable: false } } },
             { name: "OVPN", type: "openvpn", server: "x", port: 1194, ca: "c", username: "u", password: "p" },
-            { name: "WG_AMZ31", type: "wireguard", server: "1.1.1.9", port: 51820, ip: "10.0.0.2", "private-key": "k", "public-key": "p", "amnezia-wg-option": { version: 3.1, jc: 4, "disable-cookies": true }, dns: ["udp://223.5.5.5:0", "udp://223.5.5.5:53"] }
+            { name: "WG_AMZ3", type: "wireguard", server: "1.1.1.9", port: 51820, ip: "10.0.0.2", "private-key": "k", "public-key": "p", "amnezia-wg-option": { version: 3, jc: 4, "disable-cookies": true }, dns: ["udp://223.5.5.5:0", "udp://223.5.5.5:53"] }
         ],
         "geodata-mode": true,
         "tuic-server": { enable: true },
@@ -108,7 +109,7 @@ check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对
             "dns-mode": "hijack",
             mtu: 9000,
             "auto-redirect": true,
-            "route-address-set": ["cn"],
+            "route-address-set": ["cn-ip", "missing-rs"],
             "include-mac-address": ["aa:bb:cc:dd:ee:ff"]
         },
         experimental: { "quic-go-disable-ecn": false },
@@ -125,11 +126,11 @@ check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对
         "不支持的节点类型与选项组合应剔除"
     );
     // Concord v0.1.1 支持的节点组合应保留
-    for (const kept of ["MU", "RE", "ST_EMPTY", "TR_SS_OFF", "RH_TLS", "H2OFF", "SNE", "SNEOFF", "FP120", "XF120", "OVPN", "WG_AMZ31"]) {
+    for (const kept of ["MU", "RE", "ST_EMPTY", "TM_VLESS_OK", "TR_SS_OFF", "RH_TLS", "H2OFF", "SNE", "SNEOFF", "FP120", "XF120", "OVPN", "WG_AMZ3"]) {
         assert.ok(names.includes(kept), kept + " 内核可构建，不应误删");
     }
-    const wgAmz = out.proxies.find(p => p.name === "WG_AMZ31");
-    assert.equal(wgAmz["amnezia-wg-option"]["disable-cookies"], undefined, "AmneziaWG 3.1 不支持子键应清理");
+    const wgAmz = out.proxies.find(p => p.name === "WG_AMZ3");
+    assert.equal(wgAmz["amnezia-wg-option"]["disable-cookies"], undefined, "AmneziaWG v3 不支持子键应清理");
     assert.deepEqual(wgAmz.dns, ["udp://223.5.5.5:53"], "isUdpOrTcpDns 应排除端口 0");
     assert.equal(out["geo-auto-update"], false, "Concord 应显式关闭 geo-auto-update");
     // 废弃指纹被改写，chrome120 保留不动
@@ -165,7 +166,7 @@ check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对
     assert.equal(out.tun.gso, true, "受支持的 tun.gso 应透传");
     assert.equal(out.tun["gso-max-size"], 65536, "tun.gso-max-size 应原样透传");
     assert.equal(out.tun["auto-redirect"], true, "Concord v0.1.1 tun.auto-redirect 应透传");
-    assert.deepEqual(out.tun["route-address-set"], ["cn"], "Concord v0.1.1 tun.route-address-set 应透传");
+    assert.deepEqual(out.tun["route-address-set"], ["cn-ip"], "tun.route-address-set 应仅保留存在的 rule-providers");
     assert.deepEqual(out.tun["include-mac-address"], ["aa:bb:cc:dd:ee:ff"], "Concord v0.1.1 tun.include-mac-address 应透传");
     assert.equal(out.tun["dns-mode"], undefined);
     assert.equal(out.tun.stack, "mixed", "tun.stack 应原样透传");
@@ -175,9 +176,7 @@ check("concord-contract: 不支持节点与字段清洗（含 Concord v0.1.1 对
     assert.equal(out["geox-url"].geoip, "geoip.dat", "geox-url.geoip 应原样透传");
     assert.equal(out.tls.certificate, undefined);
     assert.ok(out.dns.nameserver.includes("system://"), "dhcp:// 应改写为 system://");
-    assert.ok(!out.dns.nameserver.some(s => /^(ts|tailscale):\/\//i.test(s)), "ts:// 与 tailscale:// DNS 应丢弃");
-    assert.ok(out.dns.nameserver.includes("et://office"), "et:// DNS 应保留");
-    assert.ok(out.dns.nameserver.includes("easytier://office"), "easytier:// DNS 应保留");
+    assert.ok(!out.dns.nameserver.some(s => /^(ts|tailscale|et|easytier):\/\//i.test(s)), "ts:// / tailscale:// / et:// / easytier:// DNS 应丢弃");
     assert.ok(out.dns.nameserver.includes("223.5.5.5"), "no-ecs=true 应被剥离并保留 223.5.5.5");
     assert.ok(!out.dns.nameserver.some(s => s.includes("no-ecs")), "Concord DNS 不应保留 no-ecs=*");
     assert.equal(warnings.length, 0, "清洗不应产生日志: " + warnings.join("; "));
@@ -962,6 +961,130 @@ check("concord-contract: DNS 自指监听展开、5 段隔离序、非法 #targe
         "纯 ts:// proxy-server-nameserver 清空后应回退迁移直连 nameserver-policy"
     );
     assertScriptCrossReferences(outTargetsAndPreClean, "Concord", CONCORD_EXTRA_BUILTINS);
+});
+
+check("concord-contract: TUN 规则集清洗、naive/ssh/masque L4/gost-relay、DNS disable-reuse 与 hosts 展开增强", () => {
+    const patchedInherit = concordJs.replace(/const INHERIT_SUB_DNS = false;/, "const INHERIT_SUB_DNS = true;");
+    const { main } = loadConcord();
+    const { main: mainInherit } = loadConcord(patchedInherit);
+
+    // 1) TUN route-address-set / route-exclude-address-set 按 renamedRS 重写并过滤悬空名称
+    const outTun = main({
+        proxies: [C_OK],
+        "rule-providers": {
+            "cn-domain": { type: "http", behavior: "domain", url: "https://example.com/cn.yaml", path: "./cn.yaml" }
+        },
+        tun: {
+            enable: true,
+            "route-address-set": ["cn-domain", "cn-ip", "gone-rs", "cn-ip"],
+            "route-exclude-address-set": ["only-gone"]
+        },
+        dns: {
+            "proxy-server-nameserver": ["223.5.5.5#disable-reuse"],
+            "proxy-server-nameserver-policy": {
+                "rule-set:cn-domain": ["223.5.5.5"]
+            }
+        }
+    });
+    assert.deepEqual(outTun.tun["route-address-set"], ["sub-cn-domain", "cn-ip"], "TUN route-address-set 应按 renamedRS 重写、去重并过滤无效名");
+    assert.equal(outTun.tun["route-exclude-address-set"], undefined, "TUN route-exclude-address-set 全部失效时应删除");
+    assert.deepEqual(outTun.dns["proxy-server-nameserver"], ["223.5.5.5#disable-reuse=true"], "proxy-server-nameserver #disable-reuse 应归一化为 =true");
+
+    // 2) naive / ssh / masque L4 / gost-relay / 精准 restls & tlsmirror & reality / disable-reuse
+    const outNodes = mainInherit({
+        proxies: [
+            C_OK,
+            { name: "NaiveBbr2", type: "naive", server: "1.1.1.2", port: 443, username: "u", password: "p", quic: true, "quic-congestion-control": "bbr2" },
+            { name: "NaiveCubic", type: "naive", server: "1.1.1.3", port: 443, username: "u", password: "p", quic: true, "quic-congestion-control": "cubic" },
+            { name: "NaiveBadCC", type: "naive", server: "1.1.1.4", port: 443, username: "u", password: "p", quic: true, "quic-congestion-control": "westwood" },
+            { name: "NaiveReality", type: "naive", server: "1.1.1.5", port: 443, username: "u", password: "p", "reality-opts": {} },
+            { name: "NaiveCert", type: "naive", server: "1.1.1.6", port: 443, username: "u", password: "p", certificate: "pem" },
+            { name: "NaiveKey", type: "naive", server: "1.1.1.7", port: 443, username: "u", password: "p", "private-key": "key" },
+            { name: "GostTls", type: "gost-relay", server: "1.1.1.8", port: 443, tls: true },
+            { name: "GostPlain", type: "gost-relay", server: "1.1.1.9", port: 80, tls: false },
+            { name: "SSRestlsKeep", type: "ss", server: "1.1.1.10", port: 443, cipher: "aes-128-gcm", password: "p", "restls-opts": { password: "p" } },
+            { name: "VlessTcpDsRestlsKeep", type: "vless", server: "1.1.1.11", port: 443, uuid: "u", network: "tcp", "xhttp-opts": { "download-settings": { "restls-opts": { password: "p" } } } },
+            { name: "AnytlsWsRealityKeep", type: "anytls", server: "1.1.1.12", port: 443, password: "p", network: "ws", "reality-opts": { "public-key": "A".repeat(43) } },
+            { name: "MasqueL4", type: "masque", server: "1.1.1.13", port: 443, network: "h3-l4proxy", "private-key": "k", "public-key": "p", dns: ["udp://1.1.1.1:53", "1.1.1.1", "tcp://1.1.1.1:53", "https://1.1.1.1/dns-query"] },
+            { name: "MasqueL3", type: "masque", server: "1.1.1.14", port: 443, "private-key": "k", "public-key": "p", dns: ["udp://1.1.1.1:53", "1.1.1.1", "tcp://8.8.8.8:53"] },
+            { name: "SshRsaKey", type: "ssh", server: "1.1.1.15", port: 22, username: "u", "host-key": ["ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ=="] },
+            { name: "SshPrefixedRsaKey", type: "ssh", server: "1.1.1.16", port: 22, username: "u", "host-key": ['example.com ssh-rsa AAAAB3NzaC1yc2E='] },
+            { name: "SshRsaAlgoOnly", type: "ssh", server: "1.1.1.17", port: 22, username: "u", "host-key-algorithms": ["ssh-rsa", "rsa-sha2-512"] },
+            { name: "SshEd25519Ok", type: "ssh", server: "1.1.1.18", port: 22, username: "u", "host-key": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI user@ssh-rsa"], "host-key-algorithms": ["ssh-rsa", "ssh-ed25519"] }
+        ],
+        dns: {
+            nameserver: ["https://1.1.1.1/dns-query#disable-reuse", "et://mesh", "easytier://mesh"]
+        }
+    });
+    const nodeMap = new Map(outNodes.proxies.map(p => [p.name, p]));
+    assert.equal(nodeMap.get("NaiveBbr2")["quic-congestion-control"], "bbr", "naive bbr2 应降级为 bbr");
+    assert.ok(nodeMap.has("NaiveCubic"), "naive cubic 应保留");
+    for (const dropped of ["NaiveBadCC", "NaiveReality", "NaiveCert", "NaiveKey", "SshRsaKey", "SshPrefixedRsaKey", "SshRsaAlgoOnly"]) {
+        assert.equal(nodeMap.get(dropped), undefined, `${dropped} 应剔除`);
+    }
+    assert.ok(nodeMap.has("SshEd25519Ok"), "非 RSA host-key 且含非 RSA 算法的 ssh 节点应保留");
+    assert.equal(nodeMap.get("GostTls")["client-fingerprint"], "chrome", "gost-relay tls: true 应补全 chrome 指纹");
+    assert.equal(nodeMap.get("GostPlain")["client-fingerprint"], undefined, "gost-relay 非 TLS 不应补全指纹");
+    assert.ok(nodeMap.has("SSRestlsKeep"), "ss 顶层 restls-opts 不应误杀");
+    assert.ok(nodeMap.has("VlessTcpDsRestlsKeep"), "非 xhttp 的 download-settings.restls-opts 不应误杀");
+    assert.ok(nodeMap.has("AnytlsWsRealityKeep"), "非 vmess/vless/trojan 的 ws + reality-opts 不应误杀");
+    assert.deepEqual(nodeMap.get("MasqueL4").dns, ["tcp://1.1.1.1:53"], "masque h3-l4proxy 远程 DNS 仅保留 tcp://");
+    assert.deepEqual(nodeMap.get("MasqueL3").dns, ["udp://1.1.1.1:53", "1.1.1.1", "tcp://8.8.8.8:53"], "常规 masque 远程 DNS 保留 UDP/TCP");
+    assert.deepEqual(outNodes.dns.nameserver, ["https://1.1.1.1/dns-query#disable-reuse=true"], "nameserver 应归一化 #disable-reuse 并过滤 et:///easytier://");
+
+    // 3) hosts 拒载防御（domain::check 与单标签别名）及展开增强（socks5+tls、grpc 非 TLS、h2、xhttp servername、wireguard.peers、vless download-settings）
+    const outHosts = main({
+        hosts: {
+            "a..b.com": "1.1.1.1",
+            "a*.com": "1.1.1.1",
+            "a.+.com": "1.1.1.1",
+            "+": "1.1.1.1",
+            "single-alias.example": "localhost",
+            "dot-single.example": ".localhost.",
+            "alias-socks.example": "real-socks.example",
+            "alias-grpc.example": "real-grpc.example",
+            "alias-h2.example": "real-h2.example",
+            "alias-xhttp.example": "real-xhttp.example",
+            "alias-peer.example": "real-peer.example",
+            "alias-ds.example": "real-ds.example"
+        },
+        proxies: [
+            { name: "SocksTls", type: "socks5", server: "alias-socks.example", port: 443, tls: true },
+            { name: "SocksPlain", type: "socks5", server: "alias-socks.example", port: 1080, tls: false },
+            { name: "VlessGrpcPlain", type: "vless", server: "alias-grpc.example", port: 80, uuid: "u", tls: false, network: "grpc" },
+            { name: "VmessH2", type: "vmess", server: "alias-h2.example", port: 443, uuid: "u", cipher: "auto", tls: true, network: "h2" },
+            { name: "VlessXhttpWithSni", type: "vless", server: "alias-xhttp.example", port: 443, uuid: "u", tls: true, servername: "custom-sni.example", network: "xhttp" },
+            { name: "VlessXhttpPlain", type: "vless", server: "alias-xhttp.example", port: 80, uuid: "u", tls: false, network: "xhttp", "xhttp-opts": { "download-settings": { server: "alias-ds.example", port: 443, tls: true } } },
+            { name: "WgPeers", type: "wireguard", server: "1.1.1.20", port: 51820, ip: "10.0.0.2", "private-key": "k", peers: [{ server: "alias-peer.example", port: 51820, "public-key": "p" }] }
+        ],
+        dns: {
+            "nameserver-policy": {
+                "real-peer.example": ["223.5.5.5"],
+                "real-ds.example": ["119.29.29.29"]
+            }
+        }
+    });
+    for (const badKey of ["a..b.com", "a*.com", "a.+.com", "+", "single-alias.example", "dot-single.example"]) {
+        assert.equal(outHosts.hosts[badKey], undefined, `非法 hosts 条目 ${badKey} 应清理`);
+    }
+    const hm = new Map(outHosts.proxies.map(p => [p.name, p]));
+    assert.equal(hm.get("SocksTls").server, "alias-socks.example", "socks5 + tls: true 应跳过 hosts 展开");
+    assert.equal(hm.get("SocksTls").sni, undefined, "socks5 + tls: true 不应注入 sni");
+    assert.equal(hm.get("SocksPlain").server, "real-socks.example", "非 TLS socks5 应正常展开 hosts");
+    assert.equal(hm.get("VlessGrpcPlain").server, "real-grpc.example");
+    assert.equal(hm.get("VlessGrpcPlain").servername, "alias-grpc.example", "非 TLS vless grpc 展开应保留 servername");
+    assert.equal(hm.get("VmessH2").server, "real-h2.example");
+    assert.deepEqual(hm.get("VmessH2")["h2-opts"].host, ["alias-h2.example"], "network: h2 展开应补写 h2-opts.host");
+    assert.equal(hm.get("VlessXhttpWithSni").server, "real-xhttp.example");
+    assert.equal(hm.get("VlessXhttpWithSni")["xhttp-opts"], undefined, "vless xhttp 已有 servername 时不应额外写入 xhttp-opts.host");
+    assert.equal(hm.get("VlessXhttpPlain").server, "real-xhttp.example");
+    assert.equal(hm.get("VlessXhttpPlain")["xhttp-opts"].host, "alias-xhttp.example", "非 TLS vless xhttp 无 servername 时应写入 xhttp-opts.host");
+    assert.equal(hm.get("VlessXhttpPlain")["xhttp-opts"]["download-settings"].server, "real-ds.example", "vless download-settings.server 应展开 hosts");
+    assert.equal(hm.get("VlessXhttpPlain")["xhttp-opts"]["download-settings"].servername, "alias-ds.example", "vless download-settings TLS 展开应保留 servername");
+    assert.equal(hm.get("WgPeers").peers[0].server, "real-peer.example", "wireguard.peers[].server 应展开 hosts");
+    assert.deepEqual(outHosts.dns["proxy-server-nameserver-policy"]["real-peer.example"], ["223.5.5.5"], "wireguard.peers[].server 应参与 proxyDomains 收集");
+    assert.deepEqual(outHosts.dns["proxy-server-nameserver-policy"]["real-ds.example"], ["119.29.29.29"], "vless download-settings.server 应参与 proxyDomains 收集");
+    assertScriptCrossReferences(outHosts, "Concord", CONCORD_EXTRA_BUILTINS);
 });
 
 runSharedScriptRuntimeChecks({

@@ -132,7 +132,7 @@ jobs:
               const output = `${r.stdout || ""}${r.stderr || ""}`;
               process.stdout.write(`=== mihomo -t [${label}] (exit=${r.status}) ===\n${output}\n`);
               if (r.status !== 0) {
-                throw new Error(`mihomo -t 校验失败 (${label}), exit=${r.status}`);
+                throw new Error(`mihomo -t 校验失败 (${label}), exit=${r.status}, err=${r.error?.message || "none"}`);
               }
               if (/\blevel=(?:error|fatal|warning)\b/i.test(output)) {
                 throw new Error(`mihomo -t 输出包含错误或告警 (${label})`);
@@ -147,7 +147,7 @@ jobs:
               process.stdout.write(`=== concord ${args.join(" ")} [${label}] (exit=${r.status}) ===\n${stdout}\n`);
               if (stderr) process.stderr.write(`${stderr}\n`);
               if (r.status !== 0) {
-                throw new Error(`concord -t 校验失败 (${label}), exit=${r.status}`);
+                throw new Error(`concord -t 校验失败 (${label}), exit=${r.status}, err=${r.error?.message || "none"}`);
               }
               const parsed = JSON.parse(stdout);
               if (parsed.error) {

@@ -63,7 +63,10 @@ function listRepoTextFiles() {
     if (cachedRepoTextFiles) return cachedRepoTextFiles;
     if (fs.existsSync(path.join(ROOT, ".git"))) {
         try {
-            cachedRepoTextFiles = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
+            cachedRepoTextFiles = execFileSync("git", ["-c", "core.quotepath=false", "ls-files"], {
+                cwd: ROOT,
+                encoding: "utf8"
+            })
                 .split(/\r?\n/)
                 .map(s => s.trim())
                 .filter(f => f && !BINARY_EXT_RE.test(f));
@@ -195,6 +198,8 @@ check("surfboard: DoH3+DoH、20 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve �
     );
     assert.match(surfboard, /^ipv6 = true$/m);
     assert.match(surfboard, /^skip-proxy = .*192\.168\.0\.0\/16.*fe80::\/10.*\*\.local.*\*\.lan.*\*\.home\.arpa.*\*\.home/m);
+    assert.ok(!/^skip-proxy = .*127\.0\.0\.0\/8/m.test(surfboard), "Surfboard skip-proxy 不应包含 127.0.0.0/8");
+    assert.ok(!/^skip-proxy = .*[\s,]::1(?:\/128)?(?:[\s,]|$)/m.test(surfboard), "Surfboard skip-proxy 不应包含 ::1");
     assert.match(surfboard, /^proxy-test-url = http:\/\/www\.gstatic\.com\/generate_204$/m);
     assert.match(surfboard, /^test-timeout = 5$/m);
 
@@ -213,8 +218,10 @@ check("surfboard: DoH3+DoH、20 DOMAIN-SET + 2 IP RULE-SET、cn-ip-no-resolve �
     );
 
     const groupSection = sliceSection(surfboard, "\n[Proxy Group]\n", "\n[Rule]\n", "Surfboard [Proxy Group]");
-    const httpUrlTests = groupSection.match(/url=http:\/\/www\.gstatic\.com\/generate_204/g) || [];
-    assert.equal(httpUrlTests.length, 5, "Surfboard 5 个地区 url-test 组均应使用 http:// 测速地址");
+    assert.ok(
+        !/(?:^|,\s*)url=/m.test(groupSection),
+        "Surfboard 地区 url-test 组应继承 [General] proxy-test-url，不应重复配置 url="
+    );
     const noAlerts = groupSection.match(/,\s*no-alert=true$/gm) || [];
     assert.equal(noAlerts.length, 5, "Surfboard 5 个地区 url-test 组均应开启 no-alert=true");
 
@@ -311,8 +318,10 @@ check("loon: 零 MMDB（无 geoip-url/FILTER_REGION）、22 条自托管远程�
     assert.ok(remoteProxySection.includes("block-quic=true"), "Loon [Remote Proxy] 应启用 block-quic=true");
 
     const groupSection = sliceSection(loon, "\n[Proxy Group]\n", "\n[Rule]\n", "Loon [Proxy Group]");
-    const httpUrlTests = groupSection.match(/url=http:\/\/www\.gstatic\.com\/generate_204/g) || [];
-    assert.equal(httpUrlTests.length, 5, "Loon 5 个地区 url-test 组均应使用 http:// 测速地址");
+    assert.ok(
+        !/(?:^|,\s*)url=/m.test(groupSection),
+        "Loon 地区 url-test 组应继承 [General] proxy-test-url，不应重复配置 url="
+    );
 
     const localRuleSection = sliceSection(loon, "\n[Rule]\n", "\n[Remote Rule]\n", "Loon [Rule]");
     assert.ok(localRuleSection.includes("DOMAIN-SUFFIX,local,DIRECT"), "Loon [Rule] 缺少内联 local 规则");

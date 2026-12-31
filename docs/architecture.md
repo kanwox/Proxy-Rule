@@ -22,6 +22,7 @@ main 分支（配置、脚本与文档）
 │   ├── manifest.json                # 29 个规则集的来源与格式清单
 │   └── custom/                      # 本地增补（extra）与白名单排除（exclude）
 ├── scripts/
+│   ├── ci/                          # CI 二进制下载与校验（fetch-release-bin.mjs）
 │   ├── rules/                       # 解析、编译、校验与同步脚本
 │   ├── verify/                      # 静态配置、脚本运行时与规则管线校验模块
 │   ├── build-yaml.mjs               # Clash / Concord 配置格式同步与一致性校验
@@ -36,7 +37,8 @@ rules 分支（每日自动发布的编译产物）
 ├── surge/*.list                     # Loon 与各端 IP 规则（含 cn-ip-no-resolve.list）
 ├── quantumult-x/*.list              # Quantumult X 原生规则（全量 opt-parser=false）
 ├── egern/*.yaml                     # Egern 原生 YAML 规则
-└── metadata.json                    # 当次发布的条目统计与指纹
+├── metadata.json                    # 当次发布的条目统计与指纹
+└── README.md                        # 分支说明与产物目录
 ```
 
 ## 规则构建流程
@@ -52,7 +54,7 @@ flowchart LR
 - **清单驱动（`rules/manifest.json`）**：声明 2 个上游来源与全部 29 个规则集，指定 `private-ip` 在 Quantumult X 格式中通过 CIDR 差集剔除回环与未指定网段、`cn-ip` 额外为 Surfboard 生成带 `no-resolve` 的版本。
 - **清洗与补丁（`scripts/rules/parsers.mjs`）**：统一解析域名与 IP 网段，合并 `rules/custom/extra/` 增补条目、剔除 `rules/custom/exclude/` 白名单条目，去重排序并剪除被父后缀覆盖的子域名。
 - **多格式编译（`scripts/rules/compilers.mjs`）**：基于同一份清洗结果输出 6 种客户端原生格式，并调用官方 `mihomo` 与 `sing-box` 二进制工具生成 `.mrs` 与 `.srs`。
-- **发布前校验（`scripts/rules/validate.mjs`）**：检查每份产物的条目下限、语法与 `.mrs` / `.srs` 文件魔数，拦截 Quantumult X 中的回环段与 `no-resolve`；若任一规则集条目数相比上次骤降超过 50%，立即中止发布。
+- **发布前校验（`scripts/rules/validate.mjs`）**：检查每份产物的条目下限、语法与 `.mrs` / `.srs` 文件魔数，拦截 Quantumult X 中的回环段与 `no-resolve`；与上次发布统计对比，若出现规则集意外消失、单集条数骤降超过 50% 或高基数（≥50）暴增超过 3 倍，立即中止发布。
 
 ## 规则集构成
 

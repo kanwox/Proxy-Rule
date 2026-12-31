@@ -315,6 +315,16 @@ export function runSharedScriptRuntimeChecks({
                     network: "xhttp"
                 },
                 {
+                    name: "XHTTP Explicit SNI",
+                    type: "vless",
+                    server: "alias-dot.example",
+                    port: 443,
+                    uuid: "u",
+                    tls: true,
+                    servername: "cdn.example",
+                    network: "xhttp"
+                },
+                {
                     name: "Loop Node",
                     type: "trojan",
                     server: "loop-a.example",
@@ -329,6 +339,9 @@ export function runSharedScriptRuntimeChecks({
         assert.equal(hMap.get("WS Node")["ws-opts"].headers.Host, "alias-dot.example");
         assert.equal(hMap.get("XHTTP Node").server, "real-dot.example");
         assert.equal(hMap.get("XHTTP Node")["xhttp-opts"].host, "alias-dot.example");
+        assert.equal(hMap.get("XHTTP Explicit SNI").server, "real-dot.example");
+        assert.equal(hMap.get("XHTTP Explicit SNI").servername, "cdn.example");
+        assert.equal(hMap.get("XHTTP Explicit SNI")["xhttp-opts"], undefined, `${label}: 显式 servername 时不应额外写入 xhttp-opts.host`);
         assert.equal(hMap.get("Loop Node").server, "loop-a.example", `${label}: hosts 成环时应中止展开不改写 server`);
     });
 

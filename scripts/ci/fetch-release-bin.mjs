@@ -3,7 +3,7 @@
  * 下载并校验 GitHub Release 二进制资产（零外部依赖）。
  *
  * 用法：
- *   node scripts/ci/fetch-release-bin.mjs --repo <owner/name> --asset <regex> [--asset <regex> ...] --mode <gz|raw|tar-gz> --out <path> [--entry <filename>]
+ *   node scripts/ci/fetch-release-bin.mjs --repo <owner/name> [--tag <tag>] --asset <regex> [--asset <regex> ...] --mode <gz|raw|tar-gz> --out <path> [--entry <filename>]
  *
  * 环境变量：
  *   GH_TOKEN  可选；仅在请求 api.github.com 查询 Release 元数据时附带 Authorization 头，不会随二进制下载或跨站重定向发送。
@@ -14,24 +14,74 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 
 const API_ORIGIN = "https://api.github.com";
+const GITHUB_API_VERSION = "2022-11-28";
 const USER_AGENT = "Proxy-Rule-CI (+https://github.com/kanwox/Proxy-Rule)";
 const VALID_MODES = new Set(["gz", "raw", "tar-gz"]);
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SHA256_DIGEST_RE = /^sha256:([0-9a-f]{64})$/i;
+const MAX_REDIRECTS = 5;
 const USAGE =
-    "用法: node scripts/ci/fetch-release-bin.mjs --repo <owner/name> --asset <regex> [--asset <regex> ...] --mode <gz|raw|tar-gz> --out <path> [--entry <filename>]";
+    "用法: node scripts/ci/fetch-release-bin.mjs --repo <owner/name> [--tag <tag>] --asset <regex> [--asset <regex> ...] --mode <gz|raw|tar-gz> --out <path> [--entry <filename>]";
+
+class NonRetryableError extends Error {}
+
+function isRetryableHttpStatus(status) {
+    return status === 408 || status === 429 || (status >= 500 && status <= 599);
+}
+
+function parseRetryAfterMs(headerValue) {
+    if (!headerValue) return null;
+    const trimmed = headerValue.trim();
+    if (/^\d+$/.test(trimmed)) {
+        return Math.min(Math.max(Number(trimmed) * 1000, 1000), 30000);
+    }
+    const dateMs = Date.parse(trimmed);
+    if (!Number.isNaN(dateMs)) {
+        return Math.min(Math.max(dateMs - Date.now(), 1000), 30000);
+    }
+    return null;
+}
+
+async function withRetry(fn, { maxAttempts = 3, baseDelayMs = 1000 } = {}) {
+    let lastError;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            return await fn(attempt);
+        } catch (err) {
+            if (err instanceof NonRetryableError) {
+                throw err;
+            }
+            lastError = err;
+            if (attempt < maxAttempts) {
+                const retryAfterMs = typeof err?.retryAfterMs === "number" ? err.retryAfterMs : null;
+                const delayMs = retryAfterMs ?? baseDelayMs * 2 ** (attempt - 1);
+                await new Promise(resolve => setTimeout(resolve, delayMs));
+            }
+        }
+    }
+    throw lastError;
+}
 
 function sanitizeSecret(message, token) {
     const text = String(message ?? "");
     return token ? text.replaceAll(token, "***") : text;
 }
 
-function parseArgs(argv) {
+export function buildReleaseApiUrl(repo, tag = "") {
+    if (tag) {
+        return `${API_ORIGIN}/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`;
+    }
+    return `${API_ORIGIN}/repos/${repo}/releases/latest`;
+}
+
+export function parseArgs(argv) {
     const args = {
         repo: "",
+        tag: "",
         assets: [],
         mode: "",
         out: "",
@@ -45,6 +95,9 @@ function parseArgs(argv) {
             process.exit(0);
         } else if (flag === "--repo") {
             args.repo = argv[++i] || "";
+        } else if (flag === "--tag") {
+            args.tag = argv[++i] || "";
+            if (!args.tag) throw new Error("--tag 需要提供非空标签名");
         } else if (flag === "--asset") {
             const pattern = argv[++i] || "";
             if (!pattern) throw new Error("--asset 需要提供非空正则表达式");
@@ -89,6 +142,7 @@ function parseArgs(argv) {
 
     return {
         repo: args.repo,
+        tag: args.tag,
         assetRegexes,
         mode: args.mode,
         outPath,
@@ -96,51 +150,60 @@ function parseArgs(argv) {
     };
 }
 
-async function fetchReleaseJson(repo, token, timeoutMs = 30000) {
-    let currentUrl = new URL(`${API_ORIGIN}/repos/${repo}/releases/latest`);
-    const maxRedirects = 5;
+export async function fetchReleaseJson(repo, token, { tag = "", timeoutMs = 30000, maxAttempts = 3 } = {}) {
+    const releaseLabel = tag ? `Release (${tag})` : "最新 Release";
+    return await withRetry(async () => {
+        let currentUrl = new URL(buildReleaseApiUrl(repo, tag));
 
-    for (let hop = 0; hop <= maxRedirects; hop++) {
-        if (currentUrl.protocol !== "https:") {
-            throw new Error(`拒绝访问非 HTTPS API 地址: ${currentUrl.origin}`);
-        }
-        const headers = {
-            Accept: "application/vnd.github+json",
-            "User-Agent": USER_AGENT
-        };
-        if (token && currentUrl.origin === API_ORIGIN) {
-            headers.Authorization = `Bearer ${token}`;
-        }
-
-        const res = await fetch(currentUrl, {
-            method: "GET",
-            headers,
-            redirect: "manual",
-            signal: AbortSignal.timeout(timeoutMs)
-        });
-
-        if (res.status >= 300 && res.status < 400) {
-            await res.body?.cancel?.();
-            const location = res.headers.get("location");
-            if (!location) {
-                throw new Error(`GitHub API 重定向缺少 Location 头（HTTP ${res.status}）`);
+        for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (currentUrl.protocol !== "https:") {
+                throw new NonRetryableError(`拒绝访问非 HTTPS API 地址: ${currentUrl.origin}`);
             }
-            currentUrl = new URL(location, currentUrl);
-            continue;
+            const headers = {
+                Accept: "application/vnd.github+json",
+                "User-Agent": USER_AGENT,
+                "X-GitHub-Api-Version": GITHUB_API_VERSION
+            };
+            if (token && currentUrl.origin === API_ORIGIN) {
+                headers.Authorization = `Bearer ${token}`;
+            }
+
+            const res = await fetch(currentUrl, {
+                method: "GET",
+                headers,
+                redirect: "manual",
+                signal: AbortSignal.timeout(timeoutMs)
+            });
+
+            if (res.status >= 300 && res.status < 400) {
+                await res.body?.cancel?.();
+                const location = res.headers.get("location");
+                if (!location) {
+                    throw new NonRetryableError(`GitHub API 重定向缺少 Location 头（HTTP ${res.status}）`);
+                }
+                currentUrl = new URL(location, currentUrl);
+                continue;
+            }
+
+            if (!res.ok) {
+                await res.body?.cancel?.();
+                const msg = `查询 ${repo} ${releaseLabel} 失败（HTTP ${res.status}）`;
+                if (isRetryableHttpStatus(res.status)) {
+                    const err = new Error(msg);
+                    err.retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+                    throw err;
+                }
+                throw new NonRetryableError(msg);
+            }
+
+            return await res.json();
         }
 
-        if (!res.ok) {
-            await res.body?.cancel?.();
-            throw new Error(`查询 ${repo} 最新 Release 失败（HTTP ${res.status}）`);
-        }
-
-        return await res.json();
-    }
-
-    throw new Error(`查询 ${repo} 最新 Release 重定向次数超过上限`);
+        throw new NonRetryableError(`查询 ${repo} ${releaseLabel} 重定向次数超过上限`);
+    }, { maxAttempts });
 }
 
-function selectAsset(repo, releaseData, assetRegexes) {
+export function selectAsset(repo, releaseData, assetRegexes) {
     const assets = Array.isArray(releaseData?.assets) ? releaseData.assets : [];
     let picked = null;
     for (const re of assetRegexes) {
@@ -149,7 +212,7 @@ function selectAsset(repo, releaseData, assetRegexes) {
     }
     if (!picked) {
         const names = assets.map(a => a?.name).filter(Boolean).join(", ");
-        throw new Error(`未在 ${repo} 最新 Release 中找到匹配资产（现有: ${names || "无"}）`);
+        throw new Error(`未在 ${repo} Release 中找到匹配资产（现有: ${names || "无"}）`);
     }
 
     const digestMatch = typeof picked.digest === "string" ? SHA256_DIGEST_RE.exec(picked.digest) : null;
@@ -172,26 +235,55 @@ function selectAsset(repo, releaseData, assetRegexes) {
     };
 }
 
-async function downloadVerifiedAsset(asset, timeoutMs = 120000) {
-    const res = await fetch(asset.url, {
-        method: "GET",
-        headers: { "User-Agent": USER_AGENT },
-        redirect: "follow",
-        signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!res.ok) {
-        await res.body?.cancel?.();
-        throw new Error(`下载资产 ${asset.name} 失败（HTTP ${res.status}）`);
-    }
+export async function downloadVerifiedAsset(asset, { timeoutMs = 120000, maxAttempts = 3 } = {}) {
+    return await withRetry(async () => {
+        let currentUrl = new URL(asset.url);
 
-    const buf = Buffer.from(await res.arrayBuffer());
-    const actualSha256 = crypto.createHash("sha256").update(buf).digest("hex");
-    if (actualSha256 !== asset.expectedSha256) {
-        throw new Error(
-            `资产 ${asset.name} SHA-256 校验失败（期望 ${asset.expectedSha256}，实际 ${actualSha256}）`
-        );
-    }
-    return buf;
+        for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (currentUrl.protocol !== "https:") {
+                throw new NonRetryableError(`拒绝从非 HTTPS 地址下载资产 ${asset.name}: ${currentUrl.origin}`);
+            }
+
+            const res = await fetch(currentUrl, {
+                method: "GET",
+                headers: { "User-Agent": USER_AGENT },
+                redirect: "manual",
+                signal: AbortSignal.timeout(timeoutMs)
+            });
+
+            if (res.status >= 300 && res.status < 400) {
+                await res.body?.cancel?.();
+                const location = res.headers.get("location");
+                if (!location) {
+                    throw new NonRetryableError(`下载资产 ${asset.name} 重定向缺少 Location 头（HTTP ${res.status}）`);
+                }
+                currentUrl = new URL(location, currentUrl);
+                continue;
+            }
+
+            if (!res.ok) {
+                await res.body?.cancel?.();
+                const msg = `下载资产 ${asset.name} 失败（HTTP ${res.status}）`;
+                if (isRetryableHttpStatus(res.status)) {
+                    const err = new Error(msg);
+                    err.retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+                    throw err;
+                }
+                throw new NonRetryableError(msg);
+            }
+
+            const buf = Buffer.from(await res.arrayBuffer());
+            const actualSha256 = crypto.createHash("sha256").update(buf).digest("hex");
+            if (actualSha256 !== asset.expectedSha256) {
+                throw new NonRetryableError(
+                    `资产 ${asset.name} SHA-256 校验失败（期望 ${asset.expectedSha256}，实际 ${actualSha256}）`
+                );
+            }
+            return buf;
+        }
+
+        throw new NonRetryableError(`下载资产 ${asset.name} 重定向次数超过上限`);
+    }, { maxAttempts });
 }
 
 function findFileRecursive(dir, targetName) {
@@ -252,7 +344,7 @@ async function main() {
     const token = process.env.GH_TOKEN || "";
     try {
         const args = parseArgs(process.argv.slice(2));
-        const releaseData = await fetchReleaseJson(args.repo, token);
+        const releaseData = await fetchReleaseJson(args.repo, token, { tag: args.tag });
         const asset = selectAsset(args.repo, releaseData, args.assetRegexes);
         const buf = await downloadVerifiedAsset(asset);
         installAsset(buf, args.mode, args.outPath, args.entryName);
@@ -266,4 +358,8 @@ async function main() {
     }
 }
 
-main();
+const isMain =
+    process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+    main();
+}

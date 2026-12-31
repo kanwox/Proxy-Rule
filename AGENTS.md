@@ -6,7 +6,7 @@
 
 - `clients/`：9 款客户端配置与使用说明（Clash、Concord、Shadowrocket、Surge、Stash、Loon、Quantumult X、Egern、Surfboard）
 - `rules/`：规则清单（`manifest.json`）、本地增补（`custom/extra/`）与白名单排除（`custom/exclude/`）
-- `scripts/`：离线校验（`verify.mjs`、`verify/`）、静态 YAML 同步（`build-yaml.mjs`）、规则编译管线（`rules/`）与外链巡检（`check-urls.mjs`）
+- `scripts/`：离线校验（`verify.mjs`、`verify/`）、静态 YAML 同步（`build-yaml.mjs`）、规则编译管线（`rules/`）、CI 二进制下载校验（`ci/fetch-release-bin.mjs`）与外链巡检（`check-urls.mjs`）
 - `docs/`：架构说明（`architecture.md`）与客户端能力矩阵（`client-capability-matrix.md`）
 - `.github/workflows/`：离线回归校验、每日规则发布与每周外链巡检工作流
 

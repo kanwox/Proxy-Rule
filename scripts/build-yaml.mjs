@@ -283,7 +283,7 @@ function writeKeyValue(key, value, indent, lines, { inlineArraysForKeys, anchorS
 export function buildClashOverrideExpr(defaultIpVersion) {
     return [
         `(select((.ip-version == null or .ip-version == "") and ((.type // "") | downcase | test("^(direct|reject|dns|rematch)$") | not)) | .ip-version) = ${JSON.stringify(defaultIpVersion)}`,
-        '(select((.client-fingerprint == null or .client-fingerprint == "") and (((.type // "") | downcase | test("^(trojan|anytls)$")) or (((.type // "") | downcase | test("^(vless|vmess)$")) and (.tls == true or (.reality-opts.public-key != null and .reality-opts.public-key != ""))) or (((.type // "") | downcase) == "ss" and ((.plugin // "") | downcase | test("^(shadow-tls|restls|jls)$"))) or (((.type // "") | downcase) == "snell" and ((.obfs-opts.mode // "") | downcase | test("^(shadow-tls|restls|jls)$"))))) | .client-fingerprint) = "chrome"',
+        '(select((.client-fingerprint == null or .client-fingerprint == "") and (((.type // "") | downcase | test("^(trojan|anytls|trusttunnel)$")) or (((.type // "") | downcase | test("^(vless|vmess)$")) and (.tls == true or (.reality-opts.public-key != null and .reality-opts.public-key != ""))) or (((.type // "") | downcase) == "gost-relay" and .tls == true) or (((.type // "") | downcase) == "ss" and ((.plugin // "") | downcase | test("^(shadow-tls|restls|jls)$"))) or (((.type // "") | downcase) == "snell" and ((.obfs-opts.mode // "") | downcase | test("^(shadow-tls|restls|jls)$"))))) | .client-fingerprint) = "chrome"',
         '(select(((.type // "") | downcase | test("^(vless|vmess|trojan)$")) and (.client-fingerprint == null or .client-fingerprint == "") and (.xhttp-opts.download-settings.client-fingerprint == null or .xhttp-opts.download-settings.client-fingerprint == "") and (.xhttp-opts.download-settings.tls == true or (.xhttp-opts.download-settings.reality-opts.public-key != null and .xhttp-opts.download-settings.reality-opts.public-key != ""))) | .xhttp-opts.download-settings.client-fingerprint) = "chrome"'
     ];
 }
@@ -297,7 +297,13 @@ export function buildStaticConfigObject(target) {
     const defaultIpVersion = extractStringConst(sourceCode, "DEFAULT_IP_VERSION", target.sourceRel);
     const testUrlProxy = extractStringConst(sourceCode, "TEST_URL_PROXY", target.sourceRel);
     const regionRegexes = extractCoreRegionRegexes(sourceCode, target.sourceRel);
-    const coreRegionsExcludeFilter = `(?i)(${CORE_REGIONS.map(r => regionRegexes.get(r).slice(4)).join("|")})`;
+    const coreRegionsExcludeFilter = `(?i)(${CORE_REGIONS.map(r => {
+        const pattern = regionRegexes.get(r);
+        if (!pattern.startsWith("(?i)")) {
+            throw new Error(`${target.sourceRel} 核心地区 ${r} 的正则缺少 (?i) 前缀: ${pattern}`);
+        }
+        return pattern.slice(4);
+    }).join("|")})`;
 
     const proxyGroups = out["proxy-groups"].map(group => {
         if (group.name === "直连") {

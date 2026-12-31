@@ -34,7 +34,7 @@ https://raw.githubusercontent.com/kanwox/Proxy-Rule/main/clients/Loon/Loon.conf
 ## 注意事项
 
 - **AI 地区切换**：`AI` 组默认指向 `代理`（首选 `香港`），首次使用请将 `AI` 切至非香港地区（如 `日本`、`新加坡`、`台湾` 或 `美国`）。
-- **Clash 格式订阅**：默认不加载外部解析脚本；如果机场仅提供 Clash YAML 订阅，请先在 `[General]` 配置解析器，再将订阅行的 `parser-enabled=false` 改为 `true`。
+- **Clash 格式订阅**：默认不加载外部解析脚本；如果机场仅提供 Clash YAML 订阅，请先在 `[General]` 配置 `resource-parser`，再将订阅行的 `parser-enabled=false` 改为 `true`（Loon `3.5.0 (969)+` 亦支持在 `[Remote Proxy]` 通过 `parser-plugin` 指定解析插件）。
 
 <details>
 <summary>进阶配置与可调参数</summary>

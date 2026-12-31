@@ -383,10 +383,8 @@ function validateAssetPayload(canonicalUrl, buf) {
         if (buf.length < 8 || !buf.subarray(0, 3).equals(SRS_MAGIC)) {
             return "Invalid SRS payload (missing SRS magic header)";
         }
-        const isSingleByteVersion = buf[3] === SRS_VERSION && buf[4] === 0x78;
-        const isUint16BeVersion = buf.readUInt16BE(3) === SRS_VERSION;
-        if (!isSingleByteVersion && !isUint16BeVersion) {
-            return `Invalid SRS version header (expected ${SRS_VERSION}, got ${buf.subarray(3, 5).toString("hex")})`;
+        if (buf[3] !== SRS_VERSION || buf[4] !== 0x78) {
+            return `Invalid SRS version header (expected ${SRS_VERSION} + 0x78 zlib header, got ${buf.subarray(3, 5).toString("hex")})`;
         }
         return null;
     }

@@ -50,7 +50,7 @@
 ### Egern
 
 - **最低版本**：`2.20.0+`（需支持 `smart` 策略组、`hidden` / `flatten` 载体组与 `proxy_nameservers`；系统需 iOS / iPadOS 16+、macOS 13+ Apple Silicon 或 visionOS 1.0+）。
-- **规则格式**：全部 22 条规则统一采用本仓原生 `egern/*.yaml`（含 `synology`、国内分发直连集 `games-download-cn` / `apple-cn` / `microsoft-cn`、聚合 `tv`、`cn` 与 `cn-ip`）。
+- **规则格式**：全部 23 条规则统一采用本仓原生 `egern/*.yaml`（含 `private`、`synology`、国内分发直连集 `games-download-cn` / `apple-cn` / `microsoft-cn`、聚合 `tv`、`cn` 与 `cn-ip`）。
 - **去广告与 DNS**：`dns.forward` 使用 `egern/ads.yaml` 拒绝广告（24 小时更新），`egern/synology.yaml`、国内分发直连集与 `egern/cn.yaml` 走国内加密 DNS（启用 `h3://` + DoH），NTP 与局域网/门户域名走 `bootstrap`（含系统与国内公共 DNS）/ `system`，海外查询仅用 DoH 经 `代理`；`dns.block_ips` 仅拦截 `0.0.0.0`。
 - **QUIC 与注意点**：遵循原生三层 `block_quic` 默认策略——TCP 代理默认拦截 QUIC，UDP 代理默认放行；隐藏载体组 `订阅节点`（`hidden: true`）通过 `flatten: true` 供 `静态` 与 5 大 `smart` 地区组复用；同时配置 `bypass_tunnel_proxy` 与 `vif_excluded_routes`。
 

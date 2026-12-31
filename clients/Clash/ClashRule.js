@@ -649,6 +649,7 @@ function main(params, profileName) {
         "skip-cert-verify",
         "disable-ipv4",
         "disable-ipv6",
+        "disable-reuse",
         "respect-rules"
     ]);
     const isDnsBareFlag = part => {
@@ -801,7 +802,8 @@ function main(params, profileName) {
     };
 
     // 清洗订阅已有的 rule 模式 fake-ip-filter 条目：按白名单仅保留 mihomo 允许的纯域名规则，
-    // 剔除 IP-CIDR / DST-PORT / AND / RULE-SET / GEOSITE / GEOIP / MATCH / 非法域名与空白
+    // 剔除 IP-CIDR / DST-PORT / AND / RULE-SET / GEOSITE / GEOIP / MATCH / 非法域名与空白；
+    // DOMAIN-REGEX 因 Go RE2 与 JS RegExp 语法差异无法在 JS 侧可靠校验 RE2 合法性，防御性丢弃
     const sanitizeFakeIpRule = rule => {
         const parts = String(rule)
             .split(",")
@@ -859,10 +861,33 @@ function main(params, profileName) {
         }
     };
 
+    const OVERLAY_DNS_SCHEME_RE = /^(ts|tailscale|et|easytier):\/\//i;
+    const isOverlayDnsScheme = s => OVERLAY_DNS_SCHEME_RE.test(s);
+
     // 特殊内建 DNS 协议不走代理路由，无需补 #RULES
     const isSpecialDnsScheme = s =>
-        /^(system|rcode|dhcp):\/\//i.test(s) ||
+        /^(system|rcode|dhcp|ts|tailscale|et|easytier):\/\//i.test(s) ||
         s.toLowerCase() === "system";
+
+    // Tailscale / EasyTier DNS 上游以 URL host 指定节点名，按 proxyRenames 同步改名
+    const rewriteOverlayDnsBase = base => {
+        const match = /^(ts|tailscale|et|easytier):\/\/([^/?#]*)(.*)$/i.exec(
+            base
+        );
+        if (!match) return base;
+        const scheme = match[1];
+        const rawHost = match[2];
+        const rest = match[3];
+        if (!rawHost) return base;
+        const decodedHost = safeDecode(rawHost);
+        const renamed = proxyRenames.get(decodedHost);
+        if (renamed === undefined) return base;
+        const nextHost =
+            rawHost !== decodedHost || /[\s#&%/?]/.test(renamed)
+                ? encodeURIComponent(renamed)
+                : renamed;
+        return `${scheme}://${nextHost}${rest}`;
+    };
 
     // 解析 DNS 片段含 "=" 的键值参数；键名小写化，值去除首尾空白
     const parseDnsParam = decoded => {
@@ -876,18 +901,20 @@ function main(params, profileName) {
 
     // # 后按 "&" 分段：含 "=" 的参数与网卡绑定原样保留，已知裸布尔标志归一化为 `${flag}=true`
     // （respect-rules 或 respect-rules=true 转为 #RULES）；代理/策略组名经百分号解码并优先查 proxyRenames 后校验，
-    // 全部失效、或原订阅 respect-rules / 条目含 respect-rules 且无有效目标时补 #RULES
+    // 全部失效、或原订阅 respect-rules / 条目含 respect-rules 且无有效目标时补 #RULES；
+    // ts/tailscale/et/easytier 按 proxyRenames 同步更新 host 且不追加 #RULES
     const stripDanglingRef = (entry, respectRules = false) => {
         const s = String(entry).trim();
         const hash = s.indexOf("#");
 
         if (hash === -1) {
-            return respectRules && !isSpecialDnsScheme(s)
-                ? s + "#RULES"
-                : s;
+            const base = rewriteOverlayDnsBase(s);
+            return respectRules && !isSpecialDnsScheme(base)
+                ? base + "#RULES"
+                : base;
         }
 
-        const base = s.slice(0, hash);
+        const base = rewriteOverlayDnsBase(s.slice(0, hash));
         const rawParts = s
             .slice(hash + 1)
             .split("&")
@@ -961,8 +988,9 @@ function main(params, profileName) {
         const s = String(entry).trim();
         const hash = s.indexOf("#");
 
-        if (hash === -1) return s;
+        if (hash === -1) return rewriteOverlayDnsBase(s);
 
+        const base = rewriteOverlayDnsBase(s.slice(0, hash));
         const kept = [];
         s.slice(hash + 1)
             .split("&")
@@ -986,9 +1014,7 @@ function main(params, profileName) {
                 }
             });
 
-        return kept.length > 0
-            ? s.slice(0, hash) + "#" + kept.join("&")
-            : s.slice(0, hash);
+        return kept.length > 0 ? base + "#" + kept.join("&") : base;
     };
 
     const normalizeDnsHost = rawHost => {
@@ -1128,13 +1154,20 @@ function main(params, profileName) {
     const isRcodeDns = entry =>
         /^rcode:\/\//i.test(String(entry || "").split("#")[0].trim());
 
-    // 判断原始订阅 DNS 上游是否原本就走直连且适合借道/迁移至节点解析（排除 rcode://、自指与代理/规则路由项）
+    // 判断原始订阅 DNS 上游是否原本就走直连且适合借道/迁移至节点解析（排除 rcode://、ts/tailscale/et/easytier、自指与代理/规则路由项）
     const isOriginallyDirectDns = (rawEntry, respectRules, isSelfListen) => {
         const s = String(rawEntry || "").trim();
         if (!s) return false;
         const hash = s.indexOf("#");
         const base = (hash === -1 ? s : s.slice(0, hash)).trim();
-        if (!base || isRcodeDns(base) || isSelfListen(s)) return false;
+        if (
+            !base ||
+            isRcodeDns(base) ||
+            isOverlayDnsScheme(base) ||
+            isSelfListen(s)
+        ) {
+            return false;
+        }
         if (isSpecialDnsScheme(base)) return true;
         if (hash === -1) return !respectRules;
 
@@ -1193,16 +1226,10 @@ function main(params, profileName) {
         const exactHostAlias = buildHostAliasMap(mergedHostsForDomains);
 
         const proxyDomains = new Set();
-        for (const proxy of params.proxies) {
-            if (
-                !proxy ||
-                VIRTUAL_PROXY_TYPES.has(proxy.type) ||
-                typeof proxy.server !== "string"
-            ) {
-                continue;
-            }
-            let cur = proxy.server.trim().replace(/\.+$/, "");
-            if (!cur) continue;
+        const addProxyDomain = rawServer => {
+            if (typeof rawServer !== "string") return;
+            let cur = rawServer.trim().replace(/\.+$/, "");
+            if (!cur) return;
             const seen = new Set([cur.toLowerCase()]);
             while (exactHostAlias.has(cur.toLowerCase())) {
                 const next = exactHostAlias.get(cur.toLowerCase());
@@ -1219,6 +1246,25 @@ function main(params, profileName) {
                 isValidDomainPattern(lower)
             ) {
                 proxyDomains.add(lower);
+            }
+        };
+
+        for (const proxy of params.proxies) {
+            if (!proxy || VIRTUAL_PROXY_TYPES.has(proxy.type)) {
+                continue;
+            }
+            addProxyDomain(proxy.server);
+            if (proxy.type === "wireguard" && Array.isArray(proxy.peers)) {
+                for (const peer of proxy.peers) {
+                    if (isPlainObject(peer)) addProxyDomain(peer.server);
+                }
+            }
+            if (
+                proxy.type === "vless" &&
+                isPlainObject(proxy["xhttp-opts"]) &&
+                isPlainObject(proxy["xhttp-opts"]["download-settings"])
+            ) {
+                addProxyDomain(proxy["xhttp-opts"]["download-settings"].server);
             }
         }
 
@@ -1884,9 +1930,57 @@ function main(params, profileName) {
         }
     }
 
-    // 仅这四类协议顶层按 TLS 补全默认指纹，hysteria2 / tuic 内核未提供该字段；
-    // ss（shadow-tls/restls/jls，mihomo 读顶层 client-fingerprint）、snell（shadow-tls/restls/jls）与 xhttp download-settings 同步规范化废弃指纹并按需补全
-    const FP_OK = ["vless", "vmess", "trojan", "anytls"];
+    // 清理 TUN 的 route-address-set / route-exclude-address-set：按 renamedRS 同步改名并剔除不在最终 rule-providers 中的悬空引用
+    const cleanTunAddressSets = tunObj => {
+        if (!isPlainObject(tunObj)) return;
+        const providers = params["rule-providers"];
+        Object.keys(tunObj).forEach(key => {
+            const lower = key.toLowerCase();
+            if (
+                lower !== "route-address-set" &&
+                lower !== "route-exclude-address-set"
+            ) {
+                return;
+            }
+            const kept = [
+                ...new Set(
+                    stringList(tunObj[key])
+                        .map(name =>
+                            hasOwn(renamedRS, name) ? renamedRS[name] : name
+                        )
+                        .filter(name => hasOwn(providers, name))
+                )
+            ];
+            if (kept.length > 0) {
+                tunObj[key] = kept;
+            } else {
+                delete tunObj[key];
+            }
+        });
+    };
+
+    cleanTunAddressSets(params.tun);
+    if (Array.isArray(params.listeners)) {
+        params.listeners.forEach(listener => {
+            if (
+                isPlainObject(listener) &&
+                String(listener.type || "").trim().toLowerCase() === "tun"
+            ) {
+                cleanTunAddressSets(listener);
+            }
+        });
+    }
+
+    // 仅这六类协议顶层按 TLS 补全默认指纹，hysteria2 / tuic / naive 等内核未提供该字段；
+    // ss（shadow-tls/restls/jls，mihomo 读顶层 client-fingerprint）、snell（shadow-tls/restls/jls）与 vless xhttp download-settings 同步规范化废弃指纹并按需补全
+    const FP_OK = [
+        "vless",
+        "vmess",
+        "trojan",
+        "anytls",
+        "trusttunnel",
+        "gost-relay"
+    ];
     const SNELL_TLS_OBFS = new Set(["shadow-tls", "restls", "jls"]);
     const SS_TLS_PLUGINS = new Set(["shadow-tls", "restls", "jls"]);
 
@@ -1924,6 +2018,7 @@ function main(params, profileName) {
             const usesTLS =
                 proxy.type === "trojan" ||
                 proxy.type === "anytls" ||
+                proxy.type === "trusttunnel" ||
                 proxy.tls === true ||
                 hasRealityKey(proxy["reality-opts"]);
 
@@ -1950,9 +2045,7 @@ function main(params, profileName) {
         }
 
         if (
-            (proxy.type === "vless" ||
-                proxy.type === "vmess" ||
-                proxy.type === "trojan") &&
+            proxy.type === "vless" &&
             isPlainObject(proxy["xhttp-opts"]) &&
             isPlainObject(proxy["xhttp-opts"]["download-settings"])
         ) {
@@ -2336,18 +2429,19 @@ function main(params, profileName) {
                 "hysteria",
                 "hysteria2",
                 "tuic",
-                "juicity",
-                "shadowquic"
+                "shadowquic",
+                "trusttunnel",
+                "naive"
             ]);
             const hasHeaderKey = (headers, name) =>
                 isPlainObject(headers) &&
                 Object.keys(headers).some(
                     k => k.toLowerCase() === name && Boolean(headers[k])
                 );
-            for (const proxy of params.proxies) {
-                if (!proxy || typeof proxy.server !== "string") continue;
-                const origServer = proxy.server.trim().replace(/\.+$/, "");
-                if (!origServer) continue;
+            const resolveHostAlias = rawServer => {
+                if (typeof rawServer !== "string") return null;
+                const origServer = rawServer.trim().replace(/\.+$/, "");
+                if (!origServer) return null;
                 let cur = origServer;
                 const seen = new Set([cur.toLowerCase()]);
                 let cycled = false;
@@ -2361,14 +2455,71 @@ function main(params, profileName) {
                     cur = next;
                 }
                 if (cycled || cur.toLowerCase() === origServer.toLowerCase()) {
-                    continue;
+                    return null;
+                }
+                return { origServer, target: cur };
+            };
+
+            for (const proxy of params.proxies) {
+                if (!proxy) continue;
+
+                if (proxy.type === "wireguard" && Array.isArray(proxy.peers)) {
+                    for (const peer of proxy.peers) {
+                        if (!isPlainObject(peer)) continue;
+                        const resolvedPeer = resolveHostAlias(peer.server);
+                        if (resolvedPeer) {
+                            peer.server = resolvedPeer.target;
+                        }
+                    }
                 }
 
+                if (
+                    proxy.type === "vless" &&
+                    isPlainObject(proxy["xhttp-opts"]) &&
+                    isPlainObject(proxy["xhttp-opts"]["download-settings"])
+                ) {
+                    const ds = proxy["xhttp-opts"]["download-settings"];
+                    const resolvedDs = resolveHostAlias(ds.server);
+                    if (resolvedDs) {
+                        const dsUsesTLS =
+                            (typeof ds.tls === "boolean"
+                                ? ds.tls
+                                : proxy.tls === true) ||
+                            hasRealityKey(ds["reality-opts"]) ||
+                            hasRealityKey(proxy["reality-opts"]);
+                        if (dsUsesTLS && !ds.servername && !proxy.servername) {
+                            ds.servername = resolvedDs.origServer;
+                        }
+                        if (
+                            !ds.host &&
+                            !proxy["xhttp-opts"].host &&
+                            !ds.servername &&
+                            !proxy.servername
+                        ) {
+                            ds.host = resolvedDs.origServer;
+                        }
+                        ds.server = resolvedDs.target;
+                    }
+                }
+
+                // socks5 + tls 无独立 sni 字段，直接以 server 校验 TLS 证书，跳过展开
+                if (proxy.type === "socks5" && proxy.tls === true) continue;
+
+                const resolved = resolveHostAlias(proxy.server);
+                if (!resolved) continue;
+                const { origServer, target: cur } = resolved;
+
+                const net = String(proxy.network || "").toLowerCase();
+                const hadExplicitServername = Boolean(proxy.servername);
                 if (proxy.type === "vmess" || proxy.type === "vless") {
                     const usesTLS =
                         proxy.tls === true ||
                         hasRealityKey(proxy["reality-opts"]);
-                    if (usesTLS && !proxy.servername && !proxy.sni) {
+                    if (
+                        (usesTLS || net === "grpc") &&
+                        !proxy.servername &&
+                        !proxy.sni
+                    ) {
                         proxy.servername = origServer;
                     }
                 } else if (
@@ -2380,8 +2531,11 @@ function main(params, profileName) {
                 }
 
                 // 保留传输层 HTTP Host，避免展开 server 后 CDN/反代因缺少原 Host 返回 403/404
-                const net = String(proxy.network || "").toLowerCase();
-                if (net === "ws" || isPlainObject(proxy["ws-opts"])) {
+                if (
+                    net === "ws" ||
+                    (proxy.type === "gost-relay" && proxy.ws === true) ||
+                    isPlainObject(proxy["ws-opts"])
+                ) {
                     const opts = isPlainObject(proxy["ws-opts"])
                         ? proxy["ws-opts"]
                         : (proxy["ws-opts"] = {});
@@ -2399,11 +2553,29 @@ function main(params, profileName) {
                         opts.headers.Host = [origServer];
                     }
                 }
-                if (net === "xhttp" || isPlainObject(proxy["xhttp-opts"])) {
+                if (net === "h2" || isPlainObject(proxy["h2-opts"])) {
+                    const opts = isPlainObject(proxy["h2-opts"])
+                        ? proxy["h2-opts"]
+                        : (proxy["h2-opts"] = {});
+                    const hasHost =
+                        (Array.isArray(opts.host) && opts.host.length > 0) ||
+                        (typeof opts.host === "string" &&
+                            opts.host.trim() !== "");
+                    if (!hasHost) {
+                        opts.host = [origServer];
+                    }
+                }
+                if (
+                    proxy.type === "vless" &&
+                    (net === "xhttp" || isPlainObject(proxy["xhttp-opts"]))
+                ) {
                     const opts = isPlainObject(proxy["xhttp-opts"])
                         ? proxy["xhttp-opts"]
-                        : (proxy["xhttp-opts"] = {});
-                    if (!opts.host) opts.host = origServer;
+                        : null;
+                    if ((!opts || !opts.host) && !hadExplicitServername) {
+                        const targetOpts = opts || (proxy["xhttp-opts"] = {});
+                        targetOpts.host = origServer;
+                    }
                 }
                 if (
                     proxy.type === "ss" &&

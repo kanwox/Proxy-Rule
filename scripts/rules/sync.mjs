@@ -380,8 +380,9 @@ async function main() {
     const args = parseArgs(process.argv.slice(2));
     const manifest = JSON.parse(fs.readFileSync(args.manifest, "utf8"));
     const manifestDir = path.dirname(args.manifest);
+    // customDir 声明时按仓库根目录（ROOT）解析（绝对路径原样保留），未声明时默认取 manifest 同级 custom/
     const customDir = manifest.customDir
-        ? path.resolve(path.isAbsolute(manifest.customDir) ? manifest.customDir : ROOT, manifest.customDir)
+        ? path.resolve(ROOT, manifest.customDir)
         : path.resolve(manifestDir, "custom");
     const prevMetadata = loadPreviousMetadata(args.prevMetadata);
 

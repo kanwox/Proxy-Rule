@@ -102,13 +102,10 @@ export function validateCompiledOutput({
         if (buf.byteLength < 8 || !buf.subarray(0, 3).equals(SRS_MAGIC)) {
             throw new Error(`${label}: 无效的 .srs 二进制文件（缺少 SRS 魔数 53 52 53）`);
         }
-        // sing-box SRS 头格式为 3 字节魔数 "SRS" + 1 字节版本（v1–v3，后接 0x78 zlib 头）；
-        // 同时兼容 2 字节大端版本头（如 0x00 0x02）。
-        const isSingleByteVersion = buf[3] === SRS_VERSION && buf[4] === 0x78;
-        const isUint16BeVersion = buf.readUInt16BE(3) === SRS_VERSION;
-        if (!isSingleByteVersion && !isUint16BeVersion) {
+        // sing-box SRS 头格式为 3 字节魔数 "SRS" + 1 字节 uint8 版本号 + 0x78 zlib 压缩流头
+        if (buf[3] !== SRS_VERSION || buf[4] !== 0x78) {
             throw new Error(
-                `${label}: 无效的 .srs 版本头（期望版本 ${SRS_VERSION}，实际头字节 ${buf.subarray(3, 5).toString("hex")}）`
+                `${label}: 无效的 .srs 版本头（期望版本 ${SRS_VERSION} 后接 0x78 zlib 头，实际头字节 ${buf.subarray(3, 5).toString("hex")}）`
             );
         }
         return { valid: true, count: buf.byteLength };

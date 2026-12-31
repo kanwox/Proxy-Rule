@@ -36,6 +36,11 @@ import {
     validateCompiledOutput,
     checkSafetyGate
 } from "../rules/validate.mjs";
+import {
+    buildReleaseApiUrl,
+    parseArgs as parseFetchReleaseArgs,
+    selectAsset as selectReleaseAsset
+} from "../ci/fetch-release-bin.mjs";
 
 const ALL_DOMAIN_FORMATS = ["mrs", "surge", "domain-set", "quantumult-x", "egern", "sing-box"];
 const ALL_IP_FORMATS = ["mrs", "surge", "quantumult-x", "egern", "sing-box"];
@@ -446,14 +451,14 @@ export async function runRulesPipelineChecks() {
         assert.equal(validateCompiledOutput({ format: "sing-box", content: compileSingBoxJson(domainIr), type: "domain", id: "t", minCount: 3 }).valid, true);
         assert.equal(validateCompiledOutput({ format: "sing-box", content: compileSingBoxJson(ipIr), type: "ip", id: "t", minCount: 3 }).valid, true);
 
-        // 二进制魔数与 .srs 版本头检验（支持 sing-box 真实 1 字节版本+zlib 与 2 字节大端版本头，拒绝错误版本）
+        // 二进制魔数与 .srs 版本头检验（仅放行 1 字节 uint8 版本号 + 0x78 zlib 头，拒绝非法版本头）
         const fakeMrs = Buffer.concat([ZSTD_MAGIC, Buffer.alloc(16)]);
         const fakeSrsRealLayout = Buffer.concat([SRS_MAGIC, Buffer.from([SRS_VERSION, 0x78, 0xda, 0x00, 0x00, 0x00])]);
         const fakeSrsUint16Be = Buffer.concat([SRS_MAGIC, Buffer.from([0x00, SRS_VERSION, 0x00, 0x00, 0x00])]);
-        const badSrsVersion = Buffer.concat([SRS_MAGIC, Buffer.from([0x00, 0x01, 0x00, 0x00, 0x00])]);
+        const badSrsVersion = Buffer.concat([SRS_MAGIC, Buffer.from([0x01, 0x78, 0xda, 0x00, 0x00, 0x00])]);
         assert.equal(validateCompiledOutput({ format: "mrs", content: fakeMrs, id: "t" }).valid, true);
         assert.equal(validateCompiledOutput({ format: "srs", content: fakeSrsRealLayout, id: "t" }).valid, true);
-        assert.equal(validateCompiledOutput({ format: "srs", content: fakeSrsUint16Be, id: "t" }).valid, true);
+        assert.throws(() => validateCompiledOutput({ format: "srs", content: fakeSrsUint16Be, id: "t" }), /版本头/);
         assert.throws(() => validateCompiledOutput({ format: "mrs", content: Buffer.from("not-zstd-payload-12345"), id: "t" }), /Zstd/);
         assert.throws(() => validateCompiledOutput({ format: "srs", content: Buffer.from("not-srs-payload"), id: "t" }), /SRS/);
         assert.throws(() => validateCompiledOutput({ format: "srs", content: badSrsVersion, id: "t" }), /版本头/);
@@ -677,7 +682,131 @@ export async function runRulesPipelineChecks() {
         }
     });
 
-    await checkAsync("rules-syntax: scripts/rules/*.mjs 与 scripts/check-urls.mjs 全部通过 node --check 语法校验", async () => {
+    check("ci-fetch-release-bin: parseArgs（含 --tag）、buildReleaseApiUrl 与 selectAsset 离线单测", () => {
+        const parsedDefault = parseFetchReleaseArgs([
+            "--repo",
+            "MetaCubeX/mihomo",
+            "--asset",
+            "^mihomo-linux-amd64-compatible-v[\\d.]+\\.gz$",
+            "--asset",
+            "^mihomo-linux-amd64-v[\\d.]+\\.gz$",
+            "--mode",
+            "gz",
+            "--out",
+            ".tmp/bin/mihomo"
+        ]);
+        assert.equal(parsedDefault.repo, "MetaCubeX/mihomo");
+        assert.equal(parsedDefault.tag, "");
+        assert.equal(parsedDefault.assetRegexes.length, 2);
+        assert.equal(parsedDefault.mode, "gz");
+        assert.equal(parsedDefault.entryName, "mihomo");
+
+        const parsedTagged = parseFetchReleaseArgs([
+            "--repo",
+            "SagerNet/sing-box",
+            "--tag",
+            "v1.12.0+rc.1",
+            "--asset",
+            "^sing-box-[\\d.]+-linux-amd64\\.tar\\.gz$",
+            "--mode",
+            "tar-gz",
+            "--out",
+            ".tmp/bin/sing-box",
+            "--entry",
+            "sing-box"
+        ]);
+        assert.equal(parsedTagged.tag, "v1.12.0+rc.1");
+        assert.equal(parsedTagged.entryName, "sing-box");
+
+        assert.equal(
+            buildReleaseApiUrl("MetaCubeX/mihomo"),
+            "https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
+        );
+        assert.equal(
+            buildReleaseApiUrl("SagerNet/sing-box", "v1.12.0+rc.1"),
+            "https://api.github.com/repos/SagerNet/sing-box/releases/tags/v1.12.0%2Brc.1"
+        );
+
+        assert.throws(
+            () => parseFetchReleaseArgs(["--repo", "bad", "--asset", "^a$", "--mode", "raw", "--out", "x"]),
+            /无效的 --repo/
+        );
+        assert.throws(
+            () => parseFetchReleaseArgs(["--repo", "a/b", "--tag", "", "--asset", "^a$", "--mode", "raw", "--out", "x"]),
+            /--tag 需要提供非空标签名/
+        );
+        assert.throws(
+            () => parseFetchReleaseArgs(["--repo", "a/b", "--asset", "^a$", "--mode", "zip", "--out", "x"]),
+            /无效的 --mode/
+        );
+        assert.throws(
+            () => parseFetchReleaseArgs(["--repo", "a/b", "--asset", "^a$", "--mode", "raw", "--out", "x", "--entry", "../evil"]),
+            /无效的 --entry/
+        );
+
+        const validDigest = `sha256:${"A".repeat(64)}`;
+        const releaseData = {
+            assets: [
+                {
+                    name: "mihomo-linux-amd64-v1.19.0.gz",
+                    digest: validDigest,
+                    browser_download_url: "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.0/mihomo-linux-amd64-v1.19.0.gz"
+                },
+                {
+                    name: "mihomo-linux-amd64-compatible-v1.19.0.gz",
+                    digest: `sha256:${"b".repeat(64)}`,
+                    browser_download_url: "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.0/mihomo-linux-amd64-compatible-v1.19.0.gz"
+                }
+            ]
+        };
+        const selected = selectReleaseAsset("MetaCubeX/mihomo", releaseData, parsedDefault.assetRegexes);
+        assert.equal(selected.name, "mihomo-linux-amd64-compatible-v1.19.0.gz", "应按 assetRegexes 声明顺序优先匹配首个命中的正则");
+        assert.equal(selected.expectedSha256, "b".repeat(64));
+
+        const selectedUpper = selectReleaseAsset("MetaCubeX/mihomo", releaseData, [/^mihomo-linux-amd64-v[\d.]+\.gz$/]);
+        assert.equal(selectedUpper.expectedSha256, "a".repeat(64), "SHA-256 摘要应归一化为小写");
+
+        assert.throws(
+            () => selectReleaseAsset("MetaCubeX/mihomo", { assets: [] }, [/^foo$/]),
+            /未在 MetaCubeX\/mihomo Release 中找到匹配资产/
+        );
+        assert.throws(
+            () =>
+                selectReleaseAsset(
+                    "MetaCubeX/mihomo",
+                    {
+                        assets: [
+                            {
+                                name: "foo",
+                                digest: "md5:1234",
+                                browser_download_url: "https://example.com/foo"
+                            }
+                        ]
+                    },
+                    [/^foo$/]
+                ),
+            /缺少有效的 SHA-256 digest/
+        );
+        assert.throws(
+            () =>
+                selectReleaseAsset(
+                    "MetaCubeX/mihomo",
+                    {
+                        assets: [
+                            {
+                                name: "foo",
+                                digest: validDigest,
+                                browser_download_url: "http://example.com/foo"
+                            }
+                        ]
+                    },
+                    [/^foo$/]
+                ),
+            /非 HTTPS/
+        );
+    });
+
+    await checkAsync("rules-syntax: scripts/rules/*.mjs、scripts/ci/fetch-release-bin.mjs 与 scripts/check-urls.mjs 全部通过 node --check 语法校验", async () => {
         const execFileAsync = (file, args) =>
             new Promise((resolve, reject) => {
                 execFile(file, args, { encoding: "utf8" }, (err, stdout, stderr) => {
@@ -703,6 +832,7 @@ export async function runRulesPipelineChecks() {
                 "scripts/rules/compilers.mjs",
                 "scripts/rules/validate.mjs",
                 "scripts/rules/sync.mjs",
+                "scripts/ci/fetch-release-bin.mjs",
                 "scripts/check-urls.mjs"
             ].map(rel => execFileAsync(process.execPath, ["--check", path.join(ROOT, rel)]))
         );
