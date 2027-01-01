@@ -1,0 +1,27 @@
+# Proxy-Rule: games-download-cn
+# Description: 游戏平台中国大陆下载分发
+# Total: 24
+HOST,alibaba.cdn.steampipe.steamcontent.com,games-download-cn
+HOST,assets1.xboxlive.cn,games-download-cn
+HOST,assets2.xboxlive.cn,games-download-cn
+HOST,blzdist-d3.necdn.leihuo.netease.com,games-download-cn
+HOST,blzdist-di.necdn.leihuo.netease.com,games-download-cn
+HOST,blzdist-hs.necdn.leihuo.netease.com,games-download-cn
+HOST,blzdist-ow.necdn.leihuo.netease.com,games-download-cn
+HOST,blzdist-phx.necdn.leihuo.netease.com,games-download-cn
+HOST,blzdist-wow.necdn.leihuo.netease.com,games-download-cn
+HOST,cdn-ali.content.steamchina.com,games-download-cn
+HOST,cdn-qc.content.steamchina.com,games-download-cn
+HOST,cdn-ws.content.steamchina.com,games-download-cn
+HOST,dl.delivery.mp.microsoft.com,games-download-cn
+HOST,dl.steam.clngaa.com,games-download-cn
+HOST,epicgames-download1-1251447533.file.myqcloud.com,games-download-cn
+HOST,lv.queniujq.cn,games-download-cn
+HOST,st-bak.viv.wanwang.space,games-download-cn
+HOST,st.dl.bscstorage.net,games-download-cn
+HOST,st.dl.eccdnx.com,games-download-cn
+HOST,tlu.dl.delivery.mp.microsoft.com,games-download-cn
+HOST,trts.baishancdnx.cn,games-download-cn
+HOST,ubisoftconnect.eo-edgefunctions7.com,games-download-cn
+HOST,uplaypc-s-ubisoft.cdn.ubionline.com.cn,games-download-cn
+HOST,xz.pphimalayanrt.com,games-download-cn

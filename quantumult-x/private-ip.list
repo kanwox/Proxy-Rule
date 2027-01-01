@@ -1,0 +1,28 @@
+# Proxy-Rule: private-ip
+# Description: 局域网与保留地址 IP 段
+# Total: 25
+IP-CIDR,10.0.0.0/8,private-ip
+IP-CIDR,100.64.0.0/10,private-ip
+IP-CIDR,169.254.0.0/16,private-ip
+IP-CIDR,172.16.0.0/12,private-ip
+IP-CIDR,192.0.0.0/24,private-ip
+IP-CIDR,192.0.2.0/24,private-ip
+IP-CIDR,192.31.196.0/24,private-ip
+IP-CIDR,192.52.193.0/24,private-ip
+IP-CIDR,192.88.99.0/24,private-ip
+IP-CIDR,192.168.0.0/16,private-ip
+IP-CIDR,198.18.0.0/15,private-ip
+IP-CIDR,198.51.100.0/24,private-ip
+IP-CIDR,203.0.113.0/24,private-ip
+IP-CIDR,224.0.0.0/3,private-ip
+IP6-CIDR,64:ff9b::/96,private-ip
+IP6-CIDR,64:ff9b:1::/48,private-ip
+IP6-CIDR,100::/64,private-ip
+IP6-CIDR,2001::/23,private-ip
+IP6-CIDR,2001:db8::/32,private-ip
+IP6-CIDR,2620:4f:8000::/48,private-ip
+IP6-CIDR,3fff::/20,private-ip
+IP6-CIDR,5f00::/16,private-ip
+IP6-CIDR,fc00::/7,private-ip
+IP6-CIDR,fe80::/10,private-ip
+IP6-CIDR,ff00::/8,private-ip

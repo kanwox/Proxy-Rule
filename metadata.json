@@ -1,0 +1,917 @@
+{
+  "generatedAt": "2027-01-01T09:45:13.921Z",
+  "binaryCompiled": true,
+  "singBoxRuleSetVersion": 2,
+  "contentHash": "7849bb48b5ab8f4417ce21c110717202e18e784d3ed77c3b12bbcf9d295cbf7e",
+  "tools": {
+    "mihomo": "Mihomo Meta v1.19.36 linux amd64 with go1.26.12 Thu Dec 24 13:32:49 UTC 2026",
+    "singBox": "sing-box version 1.14.13"
+  },
+  "summary": {
+    "totalRulesets": 29,
+    "domainRulesets": 26,
+    "ipRulesets": 3,
+    "totalRules": 146563,
+    "totalFiles": 172
+  },
+  "diagnostics": {
+    "pruneStats": {
+      "prunedSubSuffixes": 655,
+      "prunedDomains": 594,
+      "mergedIpv4": 0,
+      "mergedIpv6": 0
+    },
+    "patchStats": {
+      "extraFiles": 0,
+      "extraEntries": 0,
+      "excludeFiles": 0,
+      "excludeEntries": 0
+    },
+    "warningCount": 0
+  },
+  "upstreams": {
+    "metacubex": {
+      "name": "MetaCubeX/meta-rules-dat",
+      "repo": "MetaCubeX/meta-rules-dat",
+      "ref": "meta",
+      "baseUrl": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo",
+      "format": "metacubex-list",
+      "license": "GPL-3.0"
+    },
+    "awavenue": {
+      "name": "TG-Twilight/AWAvenue-Ads-Rule",
+      "repo": "TG-Twilight/AWAvenue-Ads-Rule",
+      "ref": "main",
+      "url": "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Surge.list",
+      "format": "awavenue-surge-domain-set",
+      "license": "GPL-3.0"
+    }
+  },
+  "rulesets": {
+    "private": {
+      "id": "private",
+      "name": "局域网与私网域名",
+      "type": "domain",
+      "count": 132,
+      "counts": {
+        "domains": 14,
+        "domainSuffixes": 118,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/private.list",
+        "egern/private.yaml",
+        "mrs/domain/private.mrs",
+        "quantumult-x/private.list",
+        "sing-box/domain/private.srs",
+        "surge/private.list"
+      ],
+      "sha256": "9697c59f7700d827071122c35cb76b017cda9ebb5111c4684d60bf06834cf438"
+    },
+    "ads": {
+      "id": "ads",
+      "name": "秋风广告拦截",
+      "type": "domain",
+      "count": 957,
+      "counts": {
+        "domains": 0,
+        "domainSuffixes": 957,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/ads.list",
+        "egern/ads.yaml",
+        "mrs/domain/ads.mrs",
+        "quantumult-x/ads.list",
+        "sing-box/domain/ads.srs",
+        "surge/ads.list"
+      ],
+      "sha256": "8fa1338c8387f6ce1549f6a42edbbaf510b2087316d24c8acb2afdc51077963a"
+    },
+    "synology": {
+      "id": "synology",
+      "name": "群晖官方服务与 DDNS",
+      "type": "domain",
+      "count": 20,
+      "counts": {
+        "domains": 0,
+        "domainSuffixes": 20,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/synology.list",
+        "egern/synology.yaml",
+        "mrs/domain/synology.mrs",
+        "quantumult-x/synology.list",
+        "sing-box/domain/synology.srs",
+        "surge/synology.list"
+      ],
+      "sha256": "70932d6043e13316ef5f20c7133193e701db530a1b9bec4da91d67524519d414"
+    },
+    "youtube": {
+      "id": "youtube",
+      "name": "YouTube",
+      "type": "domain",
+      "count": 193,
+      "counts": {
+        "domains": 7,
+        "domainSuffixes": 186,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/youtube.list",
+        "egern/youtube.yaml",
+        "mrs/domain/youtube.mrs",
+        "quantumult-x/youtube.list",
+        "sing-box/domain/youtube.srs",
+        "surge/youtube.list"
+      ],
+      "sha256": "c7758b8cd5118214d8c43df8dfeb49d10600841194aab4d6d92806f09b429812"
+    },
+    "twitter": {
+      "id": "twitter",
+      "name": "X / Twitter",
+      "type": "domain",
+      "count": 25,
+      "counts": {
+        "domains": 1,
+        "domainSuffixes": 24,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/twitter.list",
+        "egern/twitter.yaml",
+        "mrs/domain/twitter.mrs",
+        "quantumult-x/twitter.list",
+        "sing-box/domain/twitter.srs",
+        "surge/twitter.list"
+      ],
+      "sha256": "7110af97c70bfffa15c2f327af9e360a4e97eee3eb67c729f4399bd628eb0387"
+    },
+    "tiktok": {
+      "id": "tiktok",
+      "name": "TikTok",
+      "type": "domain",
+      "count": 39,
+      "counts": {
+        "domains": 6,
+        "domainSuffixes": 33,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/tiktok.list",
+        "egern/tiktok.yaml",
+        "mrs/domain/tiktok.mrs",
+        "quantumult-x/tiktok.list",
+        "sing-box/domain/tiktok.srs",
+        "surge/tiktok.list"
+      ],
+      "sha256": "84ab4505631b210b343e701525df23897538cd4b93798e95d88e41a35369e506"
+    },
+    "telegram": {
+      "id": "telegram",
+      "name": "Telegram 域名",
+      "type": "domain",
+      "count": 22,
+      "counts": {
+        "domains": 0,
+        "domainSuffixes": 22,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/telegram.list",
+        "egern/telegram.yaml",
+        "mrs/domain/telegram.mrs",
+        "quantumult-x/telegram.list",
+        "sing-box/domain/telegram.srs",
+        "surge/telegram.list"
+      ],
+      "sha256": "094779e07e7db3f660b9d99cf38f21b2d55ab7ac8eccfbadcce4343367ec2fec"
+    },
+    "spotify": {
+      "id": "spotify",
+      "name": "Spotify",
+      "type": "domain",
+      "count": 25,
+      "counts": {
+        "domains": 7,
+        "domainSuffixes": 18,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/spotify.list",
+        "egern/spotify.yaml",
+        "mrs/domain/spotify.mrs",
+        "quantumult-x/spotify.list",
+        "sing-box/domain/spotify.srs",
+        "surge/spotify.list"
+      ],
+      "sha256": "1a88b4bebc126093294a5458601ce5e7b8018b7af8557d612001748492b8233d"
+    },
+    "ai": {
+      "id": "ai",
+      "name": "AI 服务（非中国大陆）",
+      "type": "domain",
+      "count": 257,
+      "counts": {
+        "domains": 55,
+        "domainSuffixes": 202,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/ai.list",
+        "egern/ai.yaml",
+        "mrs/domain/ai.mrs",
+        "quantumult-x/ai.list",
+        "sing-box/domain/ai.srs",
+        "surge/ai.list"
+      ],
+      "sha256": "9a3e41b502abfcfa83b65fc3814b9e5e87514a7a6d3c4b74b353066b12920b12"
+    },
+    "github": {
+      "id": "github",
+      "name": "GitHub",
+      "type": "domain",
+      "count": 40,
+      "counts": {
+        "domains": 9,
+        "domainSuffixes": 31,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/github.list",
+        "egern/github.yaml",
+        "mrs/domain/github.mrs",
+        "quantumult-x/github.list",
+        "sing-box/domain/github.srs",
+        "surge/github.list"
+      ],
+      "sha256": "fa11856b54dd82141fd3233963a14727584d4715cbd306c192b21112d815ebdf"
+    },
+    "steam": {
+      "id": "steam",
+      "name": "Steam",
+      "type": "domain",
+      "count": 60,
+      "counts": {
+        "domains": 18,
+        "domainSuffixes": 42,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/steam.list",
+        "egern/steam.yaml",
+        "mrs/domain/steam.mrs",
+        "quantumult-x/steam.list",
+        "sing-box/domain/steam.srs",
+        "surge/steam.list"
+      ],
+      "sha256": "db714537d820e82f4fa5ab42a63eb9cf43ed755d72c8d8916a5c280243b63d25"
+    },
+    "paypal": {
+      "id": "paypal",
+      "name": "PayPal",
+      "type": "domain",
+      "count": 245,
+      "counts": {
+        "domains": 1,
+        "domainSuffixes": 244,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/paypal.list",
+        "egern/paypal.yaml",
+        "mrs/domain/paypal.mrs",
+        "quantumult-x/paypal.list",
+        "sing-box/domain/paypal.srs",
+        "surge/paypal.list"
+      ],
+      "sha256": "b68b719d436a648d27e481e0f2c7902c5f82a396ca7c90332523fb002f6f7fbb"
+    },
+    "netflix": {
+      "id": "netflix",
+      "name": "Netflix",
+      "type": "domain",
+      "count": 24,
+      "counts": {
+        "domains": 0,
+        "domainSuffixes": 24,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/netflix.list",
+        "egern/netflix.yaml",
+        "mrs/domain/netflix.mrs",
+        "quantumult-x/netflix.list",
+        "sing-box/domain/netflix.srs",
+        "surge/netflix.list"
+      ],
+      "sha256": "d43d5f45da17fdbf088334eea0cf54ba465abfe3635dc20375d45e59358caa06"
+    },
+    "disney": {
+      "id": "disney",
+      "name": "Disney+",
+      "type": "domain",
+      "count": 222,
+      "counts": {
+        "domains": 4,
+        "domainSuffixes": 218,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/disney.list",
+        "egern/disney.yaml",
+        "mrs/domain/disney.mrs",
+        "quantumult-x/disney.list",
+        "sing-box/domain/disney.srs",
+        "surge/disney.list"
+      ],
+      "sha256": "d05ac28ee3c353e6e1ceb0502ef9911a18dc5fa9785142771eee7519a3129036"
+    },
+    "primevideo": {
+      "id": "primevideo",
+      "name": "Amazon Prime Video",
+      "type": "domain",
+      "count": 24,
+      "counts": {
+        "domains": 10,
+        "domainSuffixes": 14,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/primevideo.list",
+        "egern/primevideo.yaml",
+        "mrs/domain/primevideo.mrs",
+        "quantumult-x/primevideo.list",
+        "sing-box/domain/primevideo.srs",
+        "surge/primevideo.list"
+      ],
+      "sha256": "56e3f2c1e27ba45fb046a847cfdc0dcb87cbd1fa5887b6480cd1ff39d22dcb27"
+    },
+    "apple-tvplus": {
+      "id": "apple-tvplus",
+      "name": "Apple TV+",
+      "type": "domain",
+      "count": 8,
+      "counts": {
+        "domains": 7,
+        "domainSuffixes": 1,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/apple-tvplus.list",
+        "egern/apple-tvplus.yaml",
+        "mrs/domain/apple-tvplus.mrs",
+        "quantumult-x/apple-tvplus.list",
+        "sing-box/domain/apple-tvplus.srs",
+        "surge/apple-tvplus.list"
+      ],
+      "sha256": "cf4a2241d28faf13f360002a4121158d25d51d73ba0a98ba7c254d91b59d20d4"
+    },
+    "hbo": {
+      "id": "hbo",
+      "name": "HBO / Max",
+      "type": "domain",
+      "count": 66,
+      "counts": {
+        "domains": 1,
+        "domainSuffixes": 65,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/hbo.list",
+        "egern/hbo.yaml",
+        "mrs/domain/hbo.mrs",
+        "quantumult-x/hbo.list",
+        "sing-box/domain/hbo.srs",
+        "surge/hbo.list"
+      ],
+      "sha256": "c3f2c33585ad40bf8e576c1ebec44e3e4530768c2cbf4150413244cddce6f96b"
+    },
+    "games-download-cn": {
+      "id": "games-download-cn",
+      "name": "游戏平台中国大陆下载分发",
+      "type": "domain",
+      "count": 24,
+      "counts": {
+        "domains": 24,
+        "domainSuffixes": 0,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/games-download-cn.list",
+        "egern/games-download-cn.yaml",
+        "mrs/domain/games-download-cn.mrs",
+        "quantumult-x/games-download-cn.list",
+        "sing-box/domain/games-download-cn.srs",
+        "surge/games-download-cn.list"
+      ],
+      "sha256": "f2b20ac31eadd5ee2de6adc907e9ec0cd3310e8a436023ac38dd66d2472f4849"
+    },
+    "apple-cn": {
+      "id": "apple-cn",
+      "name": "Apple 中国大陆服务",
+      "type": "domain",
+      "count": 305,
+      "counts": {
+        "domains": 243,
+        "domainSuffixes": 62,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/apple-cn.list",
+        "egern/apple-cn.yaml",
+        "mrs/domain/apple-cn.mrs",
+        "quantumult-x/apple-cn.list",
+        "sing-box/domain/apple-cn.srs",
+        "surge/apple-cn.list"
+      ],
+      "sha256": "167e10044115d5072d19ff0393a98d8ce1dd88e91566c811fd206fa43f6ee12d"
+    },
+    "microsoft-cn": {
+      "id": "microsoft-cn",
+      "name": "Microsoft 中国大陆服务",
+      "type": "domain",
+      "count": 189,
+      "counts": {
+        "domains": 50,
+        "domainSuffixes": 139,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/microsoft-cn.list",
+        "egern/microsoft-cn.yaml",
+        "mrs/domain/microsoft-cn.mrs",
+        "quantumult-x/microsoft-cn.list",
+        "sing-box/domain/microsoft-cn.srs",
+        "surge/microsoft-cn.list"
+      ],
+      "sha256": "a2dd2fbdbd7db0e56d1646102f301fd5b3f3ebd3ef6b131875ae6b5dc31ad27c"
+    },
+    "google": {
+      "id": "google",
+      "name": "Google",
+      "type": "domain",
+      "count": 869,
+      "counts": {
+        "domains": 19,
+        "domainSuffixes": 850,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/google.list",
+        "egern/google.yaml",
+        "mrs/domain/google.mrs",
+        "quantumult-x/google.list",
+        "sing-box/domain/google.srs",
+        "surge/google.list"
+      ],
+      "sha256": "ea9a59d6804b22ca49f00fc7cdffd6f4d0feaba496f276e3f438ee13253eb567"
+    },
+    "apple": {
+      "id": "apple",
+      "name": "Apple",
+      "type": "domain",
+      "count": 1426,
+      "counts": {
+        "domains": 11,
+        "domainSuffixes": 1415,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/apple.list",
+        "egern/apple.yaml",
+        "mrs/domain/apple.mrs",
+        "quantumult-x/apple.list",
+        "sing-box/domain/apple.srs",
+        "surge/apple.list"
+      ],
+      "sha256": "2345316dd99399637a3c99ffb5e83c53657ea3d92d8c256d1d064708d9aa1587"
+    },
+    "microsoft": {
+      "id": "microsoft",
+      "name": "Microsoft",
+      "type": "domain",
+      "count": 644,
+      "counts": {
+        "domains": 17,
+        "domainSuffixes": 627,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/microsoft.list",
+        "egern/microsoft.yaml",
+        "mrs/domain/microsoft.mrs",
+        "quantumult-x/microsoft.list",
+        "sing-box/domain/microsoft.srs",
+        "surge/microsoft.list"
+      ],
+      "sha256": "e64aec431b13cf3e2e5b8a9a2a39a8e0a7945d86dbd527144a7390d78b3649a1"
+    },
+    "proxy": {
+      "id": "proxy",
+      "name": "海外代理域名（geolocation-!cn）",
+      "type": "domain",
+      "count": 26758,
+      "counts": {
+        "domains": 102,
+        "domainSuffixes": 26656,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/proxy.list",
+        "egern/proxy.yaml",
+        "mrs/domain/proxy.mrs",
+        "quantumult-x/proxy.list",
+        "sing-box/domain/proxy.srs",
+        "surge/proxy.list"
+      ],
+      "sha256": "599f348bf00f72ff916d24d6c694927064c27e2a11ba4f244b05c4ef018353ae"
+    },
+    "cn": {
+      "id": "cn",
+      "name": "中国大陆域名",
+      "type": "domain",
+      "count": 108198,
+      "counts": {
+        "domains": 6,
+        "domainSuffixes": 108192,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 47,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/cn.list",
+        "egern/cn.yaml",
+        "mrs/domain/cn.mrs",
+        "quantumult-x/cn.list",
+        "sing-box/domain/cn.srs",
+        "surge/cn.list"
+      ],
+      "sha256": "85520964f951737956feacafe962018476eedff0df1954e0ce8c6c7f10c8ba3c"
+    },
+    "tv": {
+      "id": "tv",
+      "name": "国际流媒体聚合（Netflix / Disney+ / Prime Video / Apple TV+ / HBO）",
+      "type": "domain",
+      "count": 344,
+      "counts": {
+        "domains": 22,
+        "domainSuffixes": 322,
+        "ipv4": 0,
+        "ipv6": 0
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "domain-set",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "domain-set/tv.list",
+        "egern/tv.yaml",
+        "mrs/domain/tv.mrs",
+        "quantumult-x/tv.list",
+        "sing-box/domain/tv.srs",
+        "surge/tv.list"
+      ],
+      "sha256": "4103c35362aab1f5d3aa5339f6457f147aa7d0ade73c2153be536bf1bb1f8ce6"
+    },
+    "private-ip": {
+      "id": "private-ip",
+      "name": "局域网与保留地址 IP 段",
+      "type": "ip",
+      "count": 28,
+      "counts": {
+        "domains": 0,
+        "domainSuffixes": 0,
+        "ipv4": 16,
+        "ipv6": 12
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "egern/private-ip.yaml",
+        "mrs/ip/private-ip.mrs",
+        "quantumult-x/private-ip.list",
+        "sing-box/ip/private-ip.srs",
+        "surge/private-ip.list"
+      ],
+      "sha256": "0b3af665c091ffc84ed4dd8d3e3818a997dd6b72c421a7e07bb9047c76919322"
+    },
+    "telegram-ip": {
+      "id": "telegram-ip",
+      "name": "Telegram IP 段",
+      "type": "ip",
+      "count": 12,
+      "counts": {
+        "domains": 0,
+        "domainSuffixes": 0,
+        "ipv4": 8,
+        "ipv6": 4
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "egern/telegram-ip.yaml",
+        "mrs/ip/telegram-ip.mrs",
+        "quantumult-x/telegram-ip.list",
+        "sing-box/ip/telegram-ip.srs",
+        "surge/telegram-ip.list"
+      ],
+      "sha256": "266a72cf58a4505f9e60045ceb63514702af98ac45a91e0c82271ac7b2c5ae10"
+    },
+    "cn-ip": {
+      "id": "cn-ip",
+      "name": "中国大陆 IP 段",
+      "type": "ip",
+      "count": 5407,
+      "counts": {
+        "domains": 0,
+        "domainSuffixes": 0,
+        "ipv4": 4102,
+        "ipv6": 1305
+      },
+      "delta": 0,
+      "formats": [
+        "mrs",
+        "surge",
+        "quantumult-x",
+        "egern",
+        "sing-box"
+      ],
+      "files": [
+        "egern/cn-ip.yaml",
+        "mrs/ip/cn-ip.mrs",
+        "quantumult-x/cn-ip.list",
+        "sing-box/ip/cn-ip.srs",
+        "surge/cn-ip-no-resolve.list",
+        "surge/cn-ip.list"
+      ],
+      "sha256": "c15dc1a587fcb03980e0019c29942f3d0c28df166cf9b00db979e1caf3dc65a2"
+    }
+  }
+}
